@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Issue backlog triage helper for noctalia-dev/noctalia. Requires an authenticated `gh`.
+Issue backlog triage helper for CodyWan1990/noc-x. Requires an authenticated `gh`.
 
   candidates --out DIR
       Read-only. Fetches open issues and writes one TSV of candidates per list into DIR:
@@ -44,7 +44,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO = "noctalia-dev/noctalia"
+REPO = "CodyWan1990/noc-x"
 ROOT = Path(__file__).resolve().parents[1]
 
 VOTE_GUARD = 3
@@ -60,15 +60,12 @@ REPLY_RETEST = AUTOMATED_NOTE + (
     "Hi, and thanks for the report! We are going through older bug reports, and this one was filed "
     "against {version} while the latest release is {latest}. Even if you commented recently, a lot "
     "has changed since, so it may already be fixed. Could you give {latest} a try and let us know "
-    "whether it still happens? If we do not hear back within 14 days, this issue will be closed "
-    "automatically. No hard feelings, you can reopen it or comment at any time."
+    "whether it still happens?"
 )
 REPLY_NEEDS_INFO = AUTOMATED_NOTE + (
-    "Hi, and thanks for the report! We are missing a few details to be able to act on it. Could you "
-    "tell us which Noctalia version you run (the latest release is {latest}), your compositor, the "
-    "steps to reproduce, and the logs from the terminal where Noctalia was started? If we do not "
-    "hear back within 14 days, this issue will be closed automatically. You can reopen it or comment "
-    "at any time."
+    "Thanks for the report! Which Noc-X version and X11 window manager are you using? "
+    "The latest release is {latest}. Please include steps to reproduce the issue and the "
+    "logs from the terminal where you started Noc-X."
 )
 REPLY_FIXED_TAGGED = AUTOMATED_NOTE + (
     "Good news: this was fixed in {sha} and shipped in {tag}, so we are closing it as completed. If "
@@ -80,16 +77,14 @@ REPLY_FIXED_UNRELEASED = AUTOMATED_NOTE + (
 )
 REPLY_OUT_OF_SCOPE = AUTOMATED_NOTE + (
     "Thanks for the suggestion! We went through our open requests against [SCOPE.md](" + SCOPE_URL + ") "
-    "and this one falls outside what Noctalia core takes on: {reason}. We are closing it to keep this "
-    "tracker for bugs and accepted work. That is not a verdict on the idea, and you are welcome to "
-    "talk it through with us on [Discord](https://discord.noctalia.dev)."
+    "and this one falls outside what Noc-X core takes on: {reason}. We are closing it to keep this "
+    "tracker for bugs and accepted work. You can discuss the idea further in this issue."
 )
 REPLY_PLUGIN = AUTOMATED_NOTE + (
     "Thanks for the suggestion! Per [SCOPE.md](" + SCOPE_URL + "), features that are useful to some "
     "users but not essential to the shell belong in plugins, so we will not track this one in core. "
-    "If the [plugin API](https://docs.noctalia.dev) is missing something you need to build it, we are "
-    "happy to add new endpoints for it, so please open an issue describing what you need. You are "
-    "also welcome to talk it through with us on [Discord](https://discord.noctalia.dev)."
+    f"If the [plugin API](https://github.com/{REPO}/blob/main/docs/user/plugins/development/index.mdx) "
+    "is missing something you need, please open an issue here describing it."
 )
 REPLY_DUPLICATE = AUTOMATED_NOTE + (
     "Thanks for the report! This is a duplicate of {dup}, so we are closing it in favor of that "
@@ -108,7 +103,7 @@ CLOSE_ACTIONS = {"fixed", "out-of-scope", "plugin", "duplicate"}
 ACTIONS = {"retest", "needs-info", "fixed", "out-of-scope", "plugin", "duplicate", "keep"}
 
 TITLE_PREFIX = re.compile(r"^\s*\[(?:bug|feature)\]\s*:?\s*", re.IGNORECASE)
-VERSION_FIELD = re.compile(r"###\s*Noctalia version\s*\r?\n+([^\n\r]+)", re.IGNORECASE)
+VERSION_FIELD = re.compile(r"###\s*Noc-X version\s*\r?\n+([^\n\r]+)", re.IGNORECASE)
 VERSION_NUMBER = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 FIX_REFERENCE = re.compile(r"(?i)\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s*:?\s*#(\d+)")
 STOPWORDS = {

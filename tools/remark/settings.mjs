@@ -1,6 +1,4 @@
-// Parser plugins match the docs site (../noctalia-docs/astro.config.mjs): MDX, GFM, directives (Starlight asides),
-// custom heading ids, and frontmatter. Math (`$...$`, `$$...$$`) is parsed so GitHub-rendered formulas are kept
-// verbatim. Stringify options follow the existing docs style.
+// Keep GitHub formulas intact when formatting Markdown and MDX.
 import { remark } from 'remark';
 import remarkDirective from 'remark-directive';
 import remarkFrontmatter from 'remark-frontmatter';

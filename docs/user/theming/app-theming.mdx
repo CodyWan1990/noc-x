@@ -1,19 +1,19 @@
 ---
 title: App Theming
-description: Built-in, community, and user templates for applying Noctalia colors to other apps.
+description: Built-in, community, and user templates for applying Noc-X colors to other apps.
 sidebar:
   order: 10
 ---
 
-Noctalia can render the resolved theme colors into external app config files whenever the palette changes. This lets terminals, editors, browsers, launchers, and other apps follow the same colors as the shell.
+Noc-X can render the resolved theme colors into external app config files whenever the palette changes. This lets terminals, editors, browsers, launchers, and other apps follow the same colors as the shell.
 
-Templates always render the variant selected by [`[theme].mode`](/noctalia/theming/#mode), never [`shell_mode`](/noctalia/theming/#shell_mode), so pinning Noctalia to dark keeps your apps on whatever `mode` resolves to.
+Templates always render the variant selected by [`[theme].mode`](index.mdx#mode), never [`shell_mode`](index.mdx#shell_mode), so pinning Noc-X to dark keeps your apps on whatever `mode` resolves to.
 
-To rerender enabled templates for the current palette without changing the theme, use [Media & UI → Theme](/noctalia/ipc/media-and-ui/#theme).
+To rerender enabled templates for the current palette without changing the theme, use [Media & UI → Theme](../ipc/media-and-ui.mdx#theme).
 
 ## Built-in Templates
 
-Built-in templates ship with Noctalia. Enable the built-in catalog, then opt in to the template IDs you want:
+Built-in templates ship with Noc-X. Enable the built-in catalog, then opt in to the template IDs you want:
 
 ```toml
 [theme.templates]
@@ -29,11 +29,11 @@ Documentation and community README links use the system browser.
 
 Hover highlights the external-link button separately from its template tile, including on enabled templates. The entry stays highlighted while the pointer is over its link button, with a continuous highlight when moving between them. The link glyph follows the tile's text color when hovering or pressing the surrounding entry. Link tooltips are positioned at the link button rather than the center of the tile.
 
-Disabling a built-in template removes its generated Noctalia theme file and undoes any Noctalia-owned include or theme selection that the template added to the application's config. Disabling `enable_builtin_templates` performs the same cleanup for every selected built-in template.
+Disabling a built-in template removes its generated Noc-X theme file and undoes any Noc-X-owned include or theme selection that the template added to the application's config. Disabling `enable_builtin_templates` performs the same cleanup for every selected built-in template.
 
-Application configs must be writable for Noctalia to remove those integrations. For declaratively managed configs such as Home Manager symlinks into the Nix store, remove the Noctalia include or theme selection from the declarative source.
+Application configs must be writable for Noc-X to remove those integrations. For declaratively managed configs such as Home Manager symlinks into the Nix store, remove the Noc-X include or theme selection from the declarative source.
 
-For Alacritty and kitty, the built-in template can create a user config that includes the Noctalia theme. These applications stop reading their other config locations once a user config exists, so the template skips this step and logs a warning when another config is present, for example `/etc/xdg/foot/foot.ini` written by the NixOS `programs.foot.settings` option. Add the include named in the warning to that config to apply the Noctalia theme.
+For Alacritty and kitty, the built-in template can create a user config that includes the Noc-X theme. These applications stop reading their other config locations once a user config exists, so the template skips this step and logs a warning when another config is present, for example `/etc/xdg/foot/foot.ini` written by the NixOS `programs.foot.settings` option. Add the include named in the warning to that config to apply the Noc-X theme.
 
 List available built-in and configured template IDs:
 
@@ -71,34 +71,34 @@ community_ids              = []        # opt-in; fetched from api.noctalia.dev/t
 
 Setup instructions for each community template live in its `README.md` in the [community-templates repository](https://github.com/noctalia-dev/community-templates). Template tiles show an external-link button with the **Readme** tooltip; click it to open those instructions in your default browser without changing the template's enabled state. With a template selected in the catalog grid, **F1** opens its README.
 
-Cached community template files are treated as editable local copies. Sync updates files only while their content still matches the last Noctalia-written md5; local edits are preserved until you delete the edited cached file.
+Cached community template files are treated as editable local copies. Sync updates files only while their content still matches the last Noc-X-written md5; local edits are preserved until you delete the edited cached file.
 
 Disabling a community template, or disabling `enable_community_templates`, runs the `undo_hook` of each entry in its cached `template.toml`, so the template can remove an include or theme selection its `post_hook` added. A failed undo hook is retried on the next theme application. Templates without an `undo_hook` leave their files in place.
 
-Community template discovery and updates require network access unless the selected template is already cached. [`shell.offline_mode`](/noctalia/configuration/general/#privacy-and-network) prevents outgoing HTTP requests, including community template requests.
+Community template discovery and updates require network access unless the selected template is already cached. [`shell.offline_mode`](../configuration/general.mdx#privacy-and-network) prevents outgoing HTTP requests, including community template requests.
 
 ### Firefox
 
-Firefox is themed through the [Pywalfox](https://addons.mozilla.org/en-US/firefox/addon/pywalfox/) browser extension and the **`pywalfox`** community template. The template writes a Pywal-compatible `colors.json` and requests the built-in `firefox-theme` post-action. Noctalia itself acts as the extension's native-messaging host, so no `python-pywalfox` package or separate daemon is needed.
+Firefox is themed through the [Pywalfox](https://addons.mozilla.org/en-US/firefox/addon/pywalfox/) browser extension and the **`pywalfox`** community template. The template writes a Pywal-compatible `colors.json` and requests the built-in `firefox-theme` post-action. Noc-X itself acts as the extension's native-messaging host, so no `python-pywalfox` package or separate daemon is needed.
 
-On the first theme application, Noctalia installs a user-local native-messaging manifest at `~/.mozilla/native-messaging-hosts/pywalfox.json` that points at the `noctalia` binary. Restart Firefox once after that so it picks up the host. Noctalia refreshes manifests it owns when the executable path changes, including across NixOS store generations; manifests installed by other Pywalfox hosts are left untouched.
+On the first theme application, Noc-X installs a user-local native-messaging manifest at `~/.mozilla/native-messaging-hosts/pywalfox.json` that points at the `noc-x` binary. Restart Firefox once after that so it picks up the host. Noc-X refreshes manifests it owns when the executable path changes, including across NixOS store generations; manifests installed by other Pywalfox hosts are left untouched.
 
-Each open Firefox profile runs its own host process, and theme pushes reach all of them. If only some profiles update after upgrading Noctalia, restart each profile once.
+Each open Firefox profile runs its own host process, and theme pushes reach all of them. If only some profiles update after upgrading Noc-X, restart each profile once.
 
 The host can also be driven by hand:
 
 ```sh
 noc-x firefox-theme install    # write the native-messaging manifest
 noc-x firefox-theme update     # push colors to all running profile hosts
-noc-x firefox-theme uninstall  # remove the Noctalia-owned manifest
+noc-x firefox-theme uninstall  # remove the Noc-X-owned manifest
 noc-x firefox-theme --help
 ```
 
-To migrate from the Python Pywalfox host, uninstall `python-pywalfox` if nothing else needs it. If `~/.mozilla/native-messaging-hosts/pywalfox.json` still points at the Python host, remove it, since Noctalia does not overwrite a foreign manifest. Then enable **`pywalfox`**, re-apply templates, and restart Firefox.
+To migrate from the Python Pywalfox host, uninstall `python-pywalfox` if nothing else needs it. If `~/.mozilla/native-messaging-hosts/pywalfox.json` still points at the Python host, remove it, since Noc-X does not overwrite a foreign manifest. Then enable **`pywalfox`**, re-apply templates, and restart Firefox.
 
 ## User Templates
 
-User templates are declared directly in Noctalia config:
+User templates are declared directly in Noc-X config:
 
 ```toml
 [theme.templates.user.my_app]
@@ -109,9 +109,9 @@ post_hook   = "my-app --reload-theme"
 
 Defining `[theme.templates.user.<id>]` enables that user template. Set `enabled = false` on an entry to keep it available but inactive.
 
-Relative paths resolve from the Noctalia config directory. A leading `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, `$XDG_STATE_HOME`, or `$XDG_CACHE_HOME` token is expanded using the XDG base directory defaults when the matching environment variable is not set.
+Relative paths resolve from the Noc-X config directory. A leading `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, `$XDG_STATE_HOME`, or `$XDG_CACHE_HOME` token is expanded using the XDG base directory defaults when the matching environment variable is not set.
 
-User template entries support the same fields documented in [Template Entries](/noctalia/theming/templates/#template-entries), including `input_path_modes`, `output_path_dynamic`, `colors_to_compare`, `compare_to`, `pre_hook`, `post_hook`, `post_action`, and `index`.
+User template entries support the same fields documented in [Template Entries](templates.mdx#template-entries), including `input_path_modes`, `output_path_dynamic`, `colors_to_compare`, `compare_to`, `pre_hook`, `post_hook`, `post_action`, and `index`.
 
 ### Example: Terminal Escape Sequences
 
@@ -185,4 +185,4 @@ The same tables are valid in `settings.toml` because it is the final config over
 
 ## Template Reference
 
-For template syntax, color tokens, filters, hooks, dynamic output paths, and CLI rendering, see the [Template Reference](/noctalia/theming/templates/).
+For template syntax, color tokens, filters, hooks, dynamic output paths, and CLI rendering, see the [Template Reference](templates.mdx).

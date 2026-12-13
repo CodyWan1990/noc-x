@@ -5,11 +5,8 @@ sidebar:
   order: 2
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
-
-:::caution
-**The Nix flake and modules are untested.** For the verified Meson installation, see the [Noc-X build guide](https://github.com/CodyWan1990/noc-x/blob/main/BUILDING.md).
-:::
+> [!WARNING]
+> **The Nix flake and modules are untested.** For the verified Meson installation, see the [Noc-X build guide](https://github.com/CodyWan1990/noc-x/blob/main/BUILDING.md).
 
 For Wi-Fi, Bluetooth, power profiles, and battery status, enable the corresponding NixOS options.
 
@@ -24,210 +21,200 @@ The [Noc-X flake](https://github.com/CodyWan1990/noc-x) packages both `noc-x` an
 
 If you used an earlier checkout of this fork, move its options from `programs.noctalia` to `programs.noc-x`. The overlay provides `pkgs.noc-x`. The upstream Noctalia modules remain independent.
 
-### Adding the input {#add-input}
+### Adding the input
 
-<Tabs>
-  <TabItem label="flakes">
-    Add Noc-X to your flake inputs:
+#### flakes
 
-    ```nix
-    # flake.nix
-    {
-      inputs = {
-        noc-x = {
-          url = "github:CodyWan1990/noc-x";
-          inputs.nixpkgs.follows = "nixpkgs"; # this line is optional, prevents downloading two versions of nixpkgs
-        };
-      };
-    }
-    ```
+Add Noc-X to your flake inputs:
 
-    :::note
-    For flakes/tack instructions, we assume you are passing in `inputs` through `specialArgs` or equivalent.
-    :::
-  </TabItem>
+```nix
+# flake.nix
+{
+  inputs = {
+    noc-x = {
+      url = "github:CodyWan1990/noc-x";
+      inputs.nixpkgs.follows = "nixpkgs"; # this line is optional, prevents downloading two versions of nixpkgs
+    };
+  };
+}
+```
 
-  <TabItem label="tack">
-    Add Noc-X to your tack inputs:
+> [!NOTE]
+> For flakes/tack instructions, we assume you are passing in `inputs` through `specialArgs` or equivalent.
 
-    ```
-    tack add noc-x github:CodyWan1990/noc-x
-    ```
+#### tack
 
-    :::note
-    For flakes/tack instructions, we assume you are passing in `inputs` through `specialArgs` or equivalent.
-    :::
-  </TabItem>
+Add Noc-X to your tack inputs:
 
-  <TabItem label="npins">
-    Add Noc-X to your npins sources:
+```
+tack add noc-x github:CodyWan1990/noc-x
+```
 
-    ```
-    npins add github CodyWan1990 noc-x --branch main
-    ```
+> [!NOTE]
+> For flakes/tack instructions, we assume you are passing in `inputs` through `specialArgs` or equivalent.
 
-    ```nix
-    # configuration.nix
-    { pkgs, ... }:
-    let
-      noc-x = import (import ./npins).noc-x {
-        inherit pkgs; # this line is optional, prevents downloading two versions of nixpkgs
-      };
-    in
-      # see installation below
-    ```
-  </TabItem>
+#### npins
 
-  <TabItem label="tarball">
-    Add Noc-X directly using `builtins.fetchTarball`. With pinning:
+Add Noc-X to your npins sources:
 
-    ```nix
-    # configuration.nix
-    { pkgs, ... }:
-    let
-      noc-x-src = let
-        commit = ""; # replace this with an actual commit id or tag
-      in
-        fetchTarball {
-          url = "https://github.com/CodyWan1990/noc-x/archive/${commit}.tar.gz";
-          sha256 = ""; # replace this with hash from nix build output, or by using `nix-prefetch-url --unpack`
-        };
+```
+npins add github CodyWan1990 noc-x --branch main
+```
 
-      noc-x = import noc-x-src {
-        inherit pkgs; # this line is optional, prevents downloading two versions of nixpkgs
-      };
-    in
-      # see installation below
-    ```
+```nix
+# configuration.nix
+{ pkgs, ... }:
+let
+  noc-x = import (import ./npins).noc-x {
+    inherit pkgs; # this line is optional, prevents downloading two versions of nixpkgs
+  };
+in
+  # see installation below
+```
 
-    Without pinning (not recommended):
+#### tarball
 
-    ```nix
-    # configuration.nix
-    { pkgs, ... }:
-    let
-      noc-x-src = fetchTarball "https://github.com/CodyWan1990/noc-x/archive/main.tar.gz";
+Add Noc-X directly using `builtins.fetchTarball`. With pinning:
 
-      noc-x = import noc-x-src {
-        inherit pkgs; # this line is optional, prevents downloading two versions of nixpkgs
-      };
-    in
-      # see installation below
-    ```
-  </TabItem>
-</Tabs>
+```nix
+# configuration.nix
+{ pkgs, ... }:
+let
+  noc-x-src = let
+    commit = ""; # replace this with an actual commit id or tag
+  in
+    fetchTarball {
+      url = "https://github.com/CodyWan1990/noc-x/archive/${commit}.tar.gz";
+      sha256 = ""; # replace this with hash from nix build output, or by using `nix-prefetch-url --unpack`
+    };
 
-### Installing the Package {#install-package}
+  noc-x = import noc-x-src {
+    inherit pkgs; # this line is optional, prevents downloading two versions of nixpkgs
+  };
+in
+  # see installation below
+```
+
+Without pinning (not recommended):
+
+```nix
+# configuration.nix
+{ pkgs, ... }:
+let
+  noc-x-src = fetchTarball "https://github.com/CodyWan1990/noc-x/archive/main.tar.gz";
+
+  noc-x = import noc-x-src {
+    inherit pkgs; # this line is optional, prevents downloading two versions of nixpkgs
+  };
+in
+  # see installation below
+```
+
+### Installing the Package
 
 Skip this step if you enable one of the modules below. Each installs the package by default.
 
-<Tabs>
-  Add the package to your system packages or equivalent:
+Add the package to your system packages or equivalent:
 
-  <TabItem label="flakes/tack">
-    ```nix
-    # configuration.nix
-    { inputs, pkgs, ... }:
-    {
-      environment.systemPackages = [
-        inputs.noc-x.packages.${pkgs.stdenv.hostPlatform.system}.default
-      ];
-    }
-    ```
-  </TabItem>
+#### flakes/tack
 
-  <TabItem label="npins/tarball">
-    ```nix
-    # configuration.nix
-    let
-      # see adding the input above
-    in {
-      environment.systemPackages = [
-        noc-x.package
-      ];
-    }
-    ```
-  </TabItem>
-</Tabs>
+```nix
+# configuration.nix
+{ inputs, pkgs, ... }:
+{
+  environment.systemPackages = [
+    inputs.noc-x.packages.${pkgs.stdenv.hostPlatform.system}.default
+  ];
+}
+```
 
-### Home Manager Module {#home-manager}
+#### npins/tarball
+
+```nix
+# configuration.nix
+let
+  # see adding the input above
+in {
+  environment.systemPackages = [
+    noc-x.package
+  ];
+}
+```
+
+### Home Manager Module
 
 Home Manager can generate `~/.config/noc-x/config.toml` from Nix settings or link an existing TOML file.
 
-<Tabs>
-  <TabItem label="flakes/tack">
-    ```nix
-    { inputs, ... }:
-    {
-      home-manager.users.drfoobar = {
-        imports = [
-          inputs.noc-x.homeModules.default
-        ];
+#### flakes/tack
 
-        programs.noc-x = {
-          enable = true;
+```nix
+{ inputs, ... }:
+{
+  home-manager.users.drfoobar = {
+    imports = [
+      inputs.noc-x.homeModules.default
+    ];
 
-          settings = { # This may also be a string or path to a .toml file.
-            theme = {
-              mode = "dark";
-              source = "builtin";
-              builtin = "Almost NES";
-            };
+    programs.noc-x = {
+      enable = true;
 
-            wallpaper = {
-              enabled = true;
-              default.path = "/path/to/wallpapers/wallpaper.png";
-            };
-          };
+      settings = { # This may also be a string or path to a .toml file.
+        theme = {
+          mode = "dark";
+          source = "builtin";
+          builtin = "Almost NES";
+        };
+
+        wallpaper = {
+          enabled = true;
+          default.path = "/path/to/wallpapers/wallpaper.png";
         };
       };
-    }
-    ```
-  </TabItem>
+    };
+  };
+}
+```
 
-  <TabItem label="npins/tarball">
-    ```nix
-    let
-      # see adding the input above
-    in {
-      home-manager.users.drfoobar = {
-        imports = [
-          noc-x.homeModule
-        ];
+#### npins/tarball
 
-        programs.noc-x = {
-          enable = true;
+```nix
+let
+  # see adding the input above
+in {
+  home-manager.users.drfoobar = {
+    imports = [
+      noc-x.homeModule
+    ];
 
-          settings = { # This may also be a string or path to a .toml file.
-            theme = {
-              mode = "dark";
-              source = "builtin";
-              builtin = "Almost NES";
-            };
+    programs.noc-x = {
+      enable = true;
 
-            wallpaper = {
-              enabled = true;
-              default.path = "/path/to/wallpapers/wallpaper.png";
-            };
-          };
+      settings = { # This may also be a string or path to a .toml file.
+        theme = {
+          mode = "dark";
+          source = "builtin";
+          builtin = "Almost NES";
+        };
+
+        wallpaper = {
+          enabled = true;
+          default.path = "/path/to/wallpapers/wallpaper.png";
         };
       };
-    }
-    ```
-  </TabItem>
-</Tabs>
+    };
+  };
+}
+```
 
-:::note
-Home Manager settings provide Noc-X's declarative configuration. Wallpaper selections made through the UI or IPC are saved in `~/.local/state/noc-x/settings.toml` and take priority over `wallpaper.default.path`. Completing setup without choosing a wallpaper does not save one, so the declared wallpaper applies.
+> [!NOTE]
+> Home Manager settings provide Noc-X's declarative configuration. Wallpaper selections made through the UI or IPC are saved in `~/.local/state/noc-x/settings.toml` and take priority over `wallpaper.default.path`. Completing setup without choosing a wallpaper does not save one, so the declared wallpaper applies.
+>
+> To restore the declared wallpaper after a runtime selection, stop Noc-X and remove the saved `path` entries under `[wallpaper.default]`, `[wallpaper.last]`, and any relevant `[wallpaper.monitors."<connector>"]` tables from `settings.toml`, then restart Noc-X. `wallpaper.last.path` remembers the last selection for wallpaper-derived palettes and greeter sync, so clearing it also restores those to the configured wallpaper. Preserve unrelated settings. The same steps clear the bundled wallpaper path that older versions saved when setup completed.
 
-To restore the declared wallpaper after a runtime selection, stop Noc-X and remove the saved `path` entries under `[wallpaper.default]`, `[wallpaper.last]`, and any relevant `[wallpaper.monitors."<connector>"]` tables from `settings.toml`, then restart Noc-X. `wallpaper.last.path` remembers the last selection for wallpaper-derived palettes and greeter sync, so clearing it also restores those to the configured wallpaper. Preserve unrelated settings. The same steps clear the bundled wallpaper path that older versions saved when setup completed.
-:::
+### Nix-managed plugins
 
-### Nix-managed plugins {#plugins}
-
-:::caution
-The Noctalia plugin store is available in Settings. Plugins that depend on Wayland or compositor-specific features may fail on X11. Compatibility with Noc-X is not guaranteed.
-:::
+> [!WARNING]
+> The Noctalia plugin store is available in Settings. Plugins that depend on Wayland or compositor-specific features may fail on X11. Compatibility with Noc-X is not guaranteed.
 
 Pin a plugin repository alongside Noc-X. The official plugin repository contains plugin sources without a `flake.nix`, so set `flake = false`. Nix still records its revision and content hash in `flake.lock`:
 
@@ -270,106 +257,101 @@ An explicit `plugins.source` list replaces the default sources. Noc-X reads path
 
 The Home Manager module's `programs.noc-x.extraPackages` option adds executables to Noc-X's `PATH`, including when launched by systemd or through the desktop launcher. It wraps the selected `programs.noc-x.package` without rebuilding Noc-X and requires that package to be non-null. List the packages required by your plugins; dependencies are not installed automatically from plugin manifests.
 
-Plugin settings use the keys declared in each plugin's `plugin.toml`. Runtime changes in Settings take precedence over the declarative defaults; see [Plugin settings](/noctalia/plugins/#plugin-settings).
+Plugin settings use the keys declared in each plugin's `plugin.toml`. Runtime changes in Settings take precedence over the declarative defaults; see [Plugin settings](../plugins/index.mdx#plugin-settings).
 
-### Hjem Module {#hjem}
+### Hjem Module
 
 For those using Hjem instead of Home Manager, a Hjem module is also available.
 
-<Tabs>
-  <TabItem label="flakes/tack">
-    ```nix
-    { inputs, ... }:
-    {
-      hjem = {
-        extraModules = [
-          inputs.noc-x.hjemModules.default
-        ];
+#### flakes/tack
 
-        users.drfoobar = {
-          programs.noc-x = {
-            enable = true;
+```nix
+{ inputs, ... }:
+{
+  hjem = {
+    extraModules = [
+      inputs.noc-x.hjemModules.default
+    ];
 
-            settings.theme.builtin = "Almost NES";
-          };
-        };
+    users.drfoobar = {
+      programs.noc-x = {
+        enable = true;
+
+        settings.theme.builtin = "Almost NES";
       };
-    }
-    ```
-  </TabItem>
+    };
+  };
+}
+```
 
-  <TabItem label="npins/tarball">
-    ```nix
-    let
-      # see adding the input above
-    in {
-      hjem = {
-        extraModules = [
-          noc-x.hjemModule
-        ];
+#### npins/tarball
 
-        users.drfoobar = {
-          programs.noc-x = {
-            enable = true;
+```nix
+let
+  # see adding the input above
+in {
+  hjem = {
+    extraModules = [
+      noc-x.hjemModule
+    ];
 
-            settings.theme.builtin = "Almost NES";
-          };
-        };
+    users.drfoobar = {
+      programs.noc-x = {
+        enable = true;
+
+        settings.theme.builtin = "Almost NES";
       };
-    }
-    ```
-  </TabItem>
-</Tabs>
+    };
+  };
+}
+```
 
-### NixOS Module {#nixos-module}
+### NixOS Module
 
 The NixOS module installs the package system-wide and can enable some recommended services.
 
-<Tabs>
-  <TabItem label="flakes/tack">
-    ```nix
-    { inputs, ... }:
-    {
-      imports = [
-        inputs.noc-x.nixosModules.default
-      ];
+#### flakes/tack
 
-      programs.noc-x = {
-        enable = true;
+```nix
+{ inputs, ... }:
+{
+  imports = [
+    inputs.noc-x.nixosModules.default
+  ];
 
-        # Enables NetworkManager, Bluetooth, UPower, and a power profile service.
-        recommendedServices.enable = true;
-      };
-    }
-    ```
-  </TabItem>
+  programs.noc-x = {
+    enable = true;
 
-  <TabItem label="npins/tarball">
-    ```nix
-    let
-      # see adding the input above
-    in {
-      imports = [
-        noc-x.nixosModule
-      ];
+    # Enables NetworkManager, Bluetooth, UPower, and a power profile service.
+    recommendedServices.enable = true;
+  };
+}
+```
 
-      programs.noc-x = {
-        enable = true;
+#### npins/tarball
 
-        # Enables NetworkManager, Bluetooth, UPower, and a power profile service.
-        recommendedServices.enable = true;
-      };
-    }
-    ```
-  </TabItem>
-</Tabs>
+```nix
+let
+  # see adding the input above
+in {
+  imports = [
+    noc-x.nixosModule
+  ];
 
-### Systemd Service {#systemd}
+  programs.noc-x = {
+    enable = true;
+
+    # Enables NetworkManager, Bluetooth, UPower, and a power profile service.
+    recommendedServices.enable = true;
+  };
+}
+```
+
+### Systemd Service
 
 Set `programs.noc-x.systemd.enable = true;` in one module to start `noc-x.service` with the graphical session. The service starts only the shell. Start `nx-picom` separately if needed. Ensure the user manager has the session’s `DISPLAY` and `XAUTHORITY` (if set) before the service starts.
 
 If bspwm starts the shell directly through `bspwmrc`, leave the service disabled to avoid launching Noc-X twice.
 
-:::note
-Enable `shell.launch_apps_as_systemd_services` in the shell configuration to keep launched applications running across service restarts.
-:::
+> [!NOTE]
+> Enable `shell.launch_apps_as_systemd_services` in the shell configuration to keep launched applications running across service restarts.

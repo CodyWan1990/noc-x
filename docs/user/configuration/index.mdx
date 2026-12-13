@@ -107,9 +107,8 @@ Noc-X loads configuration in this order:
 
 Because `settings.toml` loads last, it wins when it contains the same setting as your hand-written config layer. When Settings writes a value that matches the parsed value from the lower layers, Noc-X removes that redundant key instead of keeping it as a GUI override.
 
-:::tip
-If you are confused about why a hand-written value is not taking effect, inspect or temporarily move `settings.toml` from the resolved state directory.
-:::
+> [!TIP]
+> If you are confused about why a hand-written value is not taking effect, inspect or temporarily move `settings.toml` from the resolved state directory.
 
 ## Where should I edit?
 
@@ -251,14 +250,14 @@ There the file is shown relative to your config directory (or as a bare file nam
 
 ## Where next?
 
-- [Shell](/noctalia/configuration/shell/) indexes global settings: [General](/noctalia/configuration/general/), [Look and feel](/noctalia/configuration/appearance/) (fonts, shadows), [Panels](/noctalia/configuration/panels/), [OSD](/noctalia/desktop/osd/) and [keybinds](/noctalia/configuration/keybinds/).
-- [Hooks](/noctalia/automation/hooks/) covers advanced event-driven automation.
-- [Bars](/noctalia/bar/) and [Widgets](/noctalia/bar/widgets/) cover the top or side bar and everything inside it.
-- [Dock](/noctalia/dock/) covers the optional app dock.
-- [Theme](/noctalia/theming/) covers theme mode and palette source selection.
-- [Palette](/noctalia/theming/palette/) covers color roles, custom palette files, and terminal colors.
-- [App Theming](/noctalia/theming/app-theming/) covers generated themes for other apps.
-- [Template Reference](/noctalia/theming/templates/) covers template syntax, tokens, filters, and hooks.
-- [Wallpaper & backdrop](/noctalia/desktop/wallpaper/) covers wallpapers, per-monitor folders, automation, and overview backdrop.
-- Service pages cover [audio](/noctalia/services/audio/), [bluetooth](/noctalia/services/bluetooth/), [brightness](/noctalia/services/brightness/), [calendar](/noctalia/services/calendar/), [idle](/noctalia/services/idle/), [night light](/noctalia/services/night-light/), [notifications](/noctalia/services/notifications/), and [weather](/noctalia/services/weather/).
-- [IPC](/noctalia/ipc/) lists commands for keybinds, scripts, automation, and hooks.
+- [Shell](shell.mdx) indexes global settings: [General](general.mdx), [Look and feel](appearance.mdx) (fonts, shadows), [Panels](panels.mdx), [OSD](../desktop/osd.mdx) and [keybinds](keybinds.mdx).
+- [Hooks](../automation/hooks.mdx) covers advanced event-driven automation.
+- [Bars](../bar/index.mdx) and [Widgets](../bar/widgets/index.mdx) cover the top or side bar and everything inside it.
+- [Dock](../dock/index.mdx) covers the optional app dock.
+- [Theme](../theming/index.mdx) covers theme mode and palette source selection.
+- [Palette](../theming/palette.mdx) covers color roles, custom palette files, and terminal colors.
+- [App Theming](../theming/app-theming.mdx) covers generated themes for other apps.
+- [Template Reference](../theming/templates.mdx) covers template syntax, tokens, filters, and hooks.
+- [Wallpaper & backdrop](../desktop/wallpaper.mdx) covers wallpapers, per-monitor folders, automation, and overview backdrop.
+- Service pages cover [audio](../services/audio.mdx), [bluetooth](../services/bluetooth.mdx), [brightness](../services/brightness.mdx), [calendar](../services/calendar.mdx), [idle](../services/idle.mdx), [night light](../services/night-light.mdx), [notifications](../services/notifications.mdx), and [weather](../services/weather.mdx).
+- [IPC](../ipc/index.mdx) lists commands for keybinds, scripts, automation, and hooks.

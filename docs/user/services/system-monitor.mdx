@@ -91,7 +91,7 @@ All widgets and the System tab share one catalog of stats. Each widget picks one
 
 ## GPU data sources
 
-Noctalia reads GPU statistics from the kernel and from the vendor's management library where one exists. It needs no elevated privileges and never runs `nvidia-smi`, `intel_gpu_top`, or `radeontop`.
+Noc-X reads GPU statistics from the kernel and from the vendor's management library where one exists. It needs no elevated privileges and never runs `nvidia-smi`, `intel_gpu_top`, or `radeontop`.
 
 | Source                                                                                                    | Used when                                                  | Notes                                                                                                                                                                                                                                       |
 | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,9 +101,10 @@ Noctalia reads GPU statistics from the kernel and from the vendor's management l
 | Intel: `i915` / `xe` hwmon and per-client DRM statistics                                                  | The `i915` or `xe` driver is loaded                        | Usage is summed per process; see below.                                                                                                                                                                                                     |
 | Intel: `xe` device query                                                                                  | A discrete card (such as Intel Arc) on Linux 6.18 or newer | VRAM only. Older kernels report VRAM as unavailable.                                                                                                                                                                                        |
 
-:::note[Integrated GPUs are supported]
-Integrated AMD and Intel GPUs report temperature and usage when their drivers expose them. Only `gpu_vram` is unavailable, since shared system memory has no dedicated VRAM.
-:::
+> [!NOTE]
+> **Integrated GPUs are supported**
+>
+> Integrated AMD and Intel GPUs report temperature and usage when their drivers expose them. Only `gpu_vram` is unavailable, since shared system memory has no dedicated VRAM.
 
 For NVIDIA, the driver and NVML library must match; `nvidia-utils` does not replace the kernel driver. Check that NVML is visible:
 
@@ -119,7 +120,7 @@ Intel usage caveats:
 
 ## Value highlighting
 
-- Bar `sysmon` widgets tint their icon, label, graph line, and gauge fill from their `color` toward their `highlight_color` (see the [`sysmon` widget](/noctalia/bar/widgets/sysmon/)) as a stat rises.
+- Bar `sysmon` widgets tint their icon, label, graph line, and gauge fill from their `color` toward their `highlight_color` (see the [`sysmon` widget](../bar/widgets/sysmon.mdx)) as a stat rises.
 - Below the activity threshold the value keeps its regular color. Crossing it jumps to a small tint, which ramps to the full `highlight_color` at the critical threshold.
 - Set a critical threshold to `0` to disable highlighting for that stat.
 - `ram_used` and `ram_pct` share the `ram_pct_*` thresholds.

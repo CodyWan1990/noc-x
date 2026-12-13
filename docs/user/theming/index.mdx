@@ -21,15 +21,15 @@ terminal_colors   = "palette"     # palette | standard, ANSI colors when source 
 sync_color_scheme = true          # sync the GNOME color-scheme preference with mode
 ```
 
-Palette changes apply live when the resolved config changes, whether through Settings or edits to `~/.config/noc-x/*.toml`. Wallpaper-derived themes re-resolve automatically when the default wallpaper changes. See [Palette](/noctalia/theming/palette/) for color roles, custom palette files, and terminal colors.
+Palette changes apply live when the resolved config changes, whether through Settings or edits to `~/.config/noc-x/*.toml`. Wallpaper-derived themes re-resolve automatically when the default wallpaper changes. See [Palette](palette.mdx) for color roles, custom palette files, and terminal colors.
 
 ---
 
 ## `mode`
 
-`dark` or `light` selects the palette variant directly. `auto` switches between them using the shared sunrise/sunset schedule in [`[location]`](/noctalia/services/location/) (same rules as [Night Light](/noctalia/services/night-light/)): sunrise and sunset computed from your coordinates, or your own `sunset` / `sunrise` times when [`custom_schedule = true`](/noctalia/services/location/#custom-schedule). Night light does not need to be enabled for theme auto to follow the schedule. When the schedule cannot be resolved, `auto` uses the light (day) palette until a valid schedule is available.
+`dark` or `light` selects the palette variant directly. `auto` switches between them using the shared sunrise/sunset schedule in [`[location]`](../services/location.mdx) (same rules as [Night Light](../services/night-light.mdx)): sunrise and sunset computed from your coordinates, or your own `sunset` / `sunrise` times when [`custom_schedule = true`](../services/location.mdx#custom-schedule). Night light does not need to be enabled for theme auto to follow the schedule. When the schedule cannot be resolved, `auto` uses the light (day) palette until a valid schedule is available.
 
-This is the mode your apps run in: it selects the palette variant written by [templates](/noctalia/theming/templates/), the GNOME `color-scheme` preference (when [`sync_color_scheme`](#sync_color_scheme) is on), and the mode reported to [`theme_mode_changed`](/noctalia/automation/hooks/) hooks. `theme-mode-toggle`, `theme-mode-set`, the control center shortcut, and the theme mode bar widget all act on this key.
+This is the mode your apps run in: it selects the palette variant written by [templates](templates.mdx), the GNOME `color-scheme` preference (when [`sync_color_scheme`](#sync_color_scheme) is on), and the mode reported to [`theme_mode_changed`](../automation/hooks.mdx) hooks. `theme-mode-toggle`, `theme-mode-set`, the control center shortcut, and the theme mode bar widget all act on this key.
 
 ## `shell_mode`
 
@@ -49,14 +49,14 @@ When `true`, replaces dark-mode background roles with pure black while preservin
 
 ## `terminal_colors`
 
-Chooses how wallpaper-generated themes fill the 16 ANSI colors that [terminal templates](/noctalia/theming/app-theming/) write. Built-in, community, and custom palettes keep their own terminal colors.
+Chooses how wallpaper-generated themes fill the 16 ANSI colors that [terminal templates](app-theming.mdx) write. Built-in, community, and custom palettes keep their own terminal colors.
 
 | Value      | Description                                                                                                                                                                        |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `palette`  | Take ANSI colors from the scheme's accent roles, so the terminal matches the wallpaper (default). "Red" or "green" may not look red or green, which can make diffs harder to read. |
 | `standard` | Keep the standard red, green, yellow, blue, magenta, and cyan hues, nudged slightly toward the primary color, so diffs, warnings, and errors stay recognizable.                    |
 
-In both styles, bright colors are lighter than normal ones in dark mode and darker in light mode, no two ANSI colors resolve to the same value, and every colored slot keeps at least 4.5:1 contrast against the terminal background. `noctalia theme --terminal-colors standard` previews the standard style from the command line.
+In both styles, bright colors are lighter than normal ones in dark mode and darker in light mode, no two ANSI colors resolve to the same value, and every colored slot keeps at least 4.5:1 contrast against the terminal background. `noc-x theme --terminal-colors standard` previews the standard style from the command line.
 
 ## `sync_color_scheme`
 
@@ -64,7 +64,7 @@ When `true` (default), Noc-X writes `org.gnome.desktop.interface color-scheme` (
 
 ### Related IPC
 
-For theme mode and palette commands, see [Media & UI → Theme](/noctalia/ipc/media-and-ui/#theme).
+For theme mode and palette commands, see [Media & UI → Theme](../ipc/media-and-ui.mdx#theme).
 
 ---
 
@@ -107,7 +107,7 @@ Names a palette file in the Noc-X config directory's `palettes/` folder (honorin
 
 The Settings GUI lists palette files found in the directory when `source = "custom"` is selected. If the file is missing or invalid, the shell uses the configured built-in palette.
 
-See [Palette](/noctalia/theming/palette/) for the custom palette JSON format.
+See [Palette](palette.mdx) for the custom palette JSON format.
 
 ---
 
@@ -130,7 +130,7 @@ Picks the generator when `source = "wallpaper"`:
 
 ## Where next?
 
-- [Palette](/noctalia/theming/palette/) covers color roles, custom palette files, and terminal colors.
-- [App Theming](/noctalia/theming/app-theming/) covers applying Noc-X colors to app config files.
-- [Template Reference](/noctalia/theming/templates/) covers template syntax, tokens, filters, hooks, and CLI rendering.
-- [FAQ: external wallpaper apps](/noctalia/getting-started/faq/#how-do-i-use-noctalia-colors-with-an-external-wallpaper-app) covers wallpaper-driven colors when another tool displays the wallpaper.
+- [Palette](palette.mdx) covers color roles, custom palette files, and terminal colors.
+- [App Theming](app-theming.mdx) covers applying Noc-X colors to app config files.
+- [Template Reference](templates.mdx) covers template syntax, tokens, filters, hooks, and CLI rendering.
+- [FAQ: external wallpaper apps](../getting-started/faq.mdx#how-do-i-use-noc-x-colors-with-an-external-wallpaper-app) covers wallpaper-driven colors when another tool displays the wallpaper.

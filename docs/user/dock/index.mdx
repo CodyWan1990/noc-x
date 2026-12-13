@@ -148,9 +148,8 @@ auto_hide = true
 
 In Settings, open **Dock** and choose **Monitor Override** in the sidebar. Unchanged values keep inheriting from the global Dock page.
 
-:::note
-The old `[dock].monitors` allow-list is migrated automatically to `enabled` overrides.
-:::
+> [!NOTE]
+> The old `[dock].monitors` allow-list is migrated automatically to `enabled` overrides.
 
 ---
 
@@ -171,7 +170,7 @@ Each `pinned` entry is matched against desktop entries in this order:
 
 ## Icon colorization
 
-Set `colorize_icons = true` to tint dock icons with `[shell].app_icon_color`. It can be overridden per monitor. Set the color in **Settings → Appearance → Interface**; see [App icon colorization](/noctalia/configuration/appearance/#app-icon-colorization).
+Set `colorize_icons = true` to tint dock icons with `[shell].app_icon_color`. It can be overridden per monitor. Set the color in **Settings → Appearance → Interface**; see [App icon colorization](../configuration/appearance.mdx#app-icon-colorization).
 
 ---
 
@@ -246,4 +245,4 @@ The dock stays visible while the active workspace on that monitor is empty and h
 
 ## Related IPC
 
-For dock visibility and reload commands, see [Surfaces → Dock](/noctalia/ipc/surfaces/#dock).
+For dock visibility and reload commands, see [Surfaces → Dock](../ipc/surfaces.mdx#dock).

@@ -1,6 +1,6 @@
 # Architecture
 
-This file describes how Noctalia is put together and the invariants reviewers enforce. For code style, testing, commit conventions, and the project layout, see [CONTRIBUTING.md](CONTRIBUTING.md).
+This file describes how [Noc-X](https://github.com/CodyWan1990/noc-x) is put together and the invariants reviewers enforce. For code style, testing, commit conventions, and the project layout, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Event Loop
 
@@ -52,8 +52,6 @@ The library holds no application policy; the application supplies it at startup 
 - **Image decoding**: the core has the `Image` control, the texture caches, and the `ImageDecoder` interface (`render/core/image_decoder.h`) but no codecs. `codecs::installImageDecoder()` installs the opt-in codec pack (`noc_x_ui_codecs_dep`, `render/codecs/`: Wuffs, ICO, WebP, JPEG XL, librsvg, runtime-loaded libheif, encoders, thumbnails); another application can install its own decoder instead.
 
 The `i18n::Service` singleton keeps application-loaded catalogs for the process lifetime. Cancelled or detached workers can still translate errors after application owners and ordinary static objects are destroyed, so catalog storage outlives those workers.
-
-Reusable native windows use `ToplevelSurface`: borrowed `xdgToplevel()`/`xdgSurface()` access, native actions and configure-committed maximized/fullscreen/activated state. Register role lifecycle hooks before initialization: create application-owned attachments before the first commit and release them before role destruction, including failed initialization. Hook owners outlive the surface; release hooks must not throw. Decoration protocols and policy belong to the application. Close stops/notifies once, and early close/destruction cannot revive initialization.
 
 X11 routes keyboard events through the focused input area. XKB provides key symbols and composition.
 
@@ -136,7 +134,7 @@ Vertical text centering lives in the `Label` engine, never in widgets. Widgets b
 
 ### Panels
 
-- Every panel (attached, detached, floating, centered) owns its own `noctalia-panel` layer surface and draws its own background, shadow, blur, and reveal animation.
+- Every panel (attached, detached, floating, centered) owns a separate X11 window and draws its own background, shadow, blur, and reveal animation.
 - "Attached" is a placement mode only: the panel's own surface is anchored to the bar's edge at the bar's layer, with a clipped reveal. It is not hosted in the bar surface.
 - Attached and detached panels use the selected bar and output geometry for placement.
 
@@ -185,7 +183,7 @@ Desktop widgets live under `src/shell/desktop/` and do not use the bar `Widget` 
 
 ## Services
 
-- **Idle**: `IdleManager` runs `ext_idle_notifier_v1` behaviors. Each `[idle.behavior.*]` has a `command` and an optional `resume_command`. `noctalia:dpms-off` gets an automatic `noctalia:dpms-on` on resume. `pre_action_fade_seconds` drives `IdleGraceOverlay` on overlay layer surfaces.
+- **Idle** — `IdleManager` polls X11 idle time every 250 ms. [Idle behaviors](docs/user/services/idle.mdx) can run native actions or shell commands. An optional `resume_command` runs when activity resumes.
 - **PipeWire**: access SPA pod arrays with the stable `SPA_POD_ARRAY_*` macros from `spa/pod/pod.h`, not `spa_pod_get_array_full()` (added in PipeWire 1.6, absent in 1.4). Cast macro results from `size_t` to `uint32_t` explicitly.
 - **Clipboard**: large payloads are written across `POLLOUT` ticks; do not close the send fd on `EAGAIN`.
 - **Weather**: `auto_locate` is best effort and uses the cached location on failure. `[shell].offline_mode = true` disables all HTTP traffic. Never log coordinates or location names.
@@ -199,15 +197,15 @@ Desktop widgets live under `src/shell/desktop/` and do not use the bar `Widget` 
 - Defaults live once in `plugin.toml`. Plugin code reads them with `noctalia.getConfig(key)` or `barWidget.getConfig(key)`; undeclared keys are loud misses. Plugin-level overrides live under `[plugin_settings."author/plugin"]`.
 - Plugin bar widgets use the normal named `[widget.<name>]` settings, so separate widget names can reuse one plugin entry with different settings. Entry-specific settings belong to the owning surface's config model.
 - Git and path source lifecycle belongs to `PluginManager` and `plugin_git.*`. Source names and plugin ids are validated flat identifiers before they touch paths. Git sources use an app-managed repo cache and exported runtime files (no sparse checkout); `path` sources are for local development.
-- Changes to the plugin-facing API (bindings in `src/scripting/luau_host.cpp` and `src/scripting/plugin_bindings.cpp`, the `ui.*` prelude in `src/scripting/ui_prelude.h`, or the entry callbacks the host calls) require a matching update to `noctalia.d.luau` in the official-plugins repository.
+- Changes to the plugin-facing API (bindings in `src/scripting/luau_host.cpp` and `src/scripting/plugin_bindings.cpp`, the `ui.*` prelude in `src/scripting/ui_prelude.h`, or the entry callbacks the host calls) must be documented in the [plugin development guide](docs/user/plugins/development/index.mdx).
 
 ## Theming and Style
 
 - Style constants live in `lib/ui/style.h`, colors in `lib/ui/palette.h`. Controls aim for a rounded, comfortably spaced look tuned for a native 1080p desktop.
 - Terminology: `Palette` is a resolved RGB set, `ColorRole` a named slot, `ColorSpec` a role or fixed value. User-facing strings say "color role"; "theme" refers to the `[theme]` palette subsystem.
 - `FixedPaletteMode` carries `dark` and `light`, each with a UI `palette` and a nested `terminal` palette.
-- Palette JSON (community, custom, `noctalia theme --theme-json`) carries a top-level integer `version`; a file without one is format 1. Format 2 keys are the color role names (`on_primary`, `surface_container`, terminal `selection_fg`), listed once in `kFixedPaletteJsonKeys`. `src/theme/fixed_palette_json.cpp` upgrades older formats in memory on read and rejects newer ones. Community palette requests send `?version=<kPaletteFormatVersion>`, and the API answers with at most that format, converting newer palettes down so older shells keep working.
-- Built-in template hooks live beside their template (for example `assets/templates/fuzzel/apply.sh`). Community templates are fetched from `https://api.noctalia.dev/templates` and cached under `$XDG_STATE_HOME/noctalia/community-templates`. Template application runs on a background worker.
+- Palette JSON (community, custom, `noc-x theme --theme-json`) carries a top-level integer `version`; a file without one is format 1. Format 2 keys are the color role names (`on_primary`, `surface_container`, terminal `selection_fg`), listed once in `kFixedPaletteJsonKeys`. `src/theme/fixed_palette_json.cpp` upgrades older formats in memory on read and rejects newer ones. Community palette requests send `?version=<kPaletteFormatVersion>`, and the API answers with at most that format, converting newer palettes down so older shells keep working.
+- Built-in template hooks live beside their template (for example `assets/templates/fuzzel/apply.sh`). Community templates are fetched from `https://api.noctalia.dev/templates` and cached under `$XDG_STATE_HOME/noc-x/community-templates`. Template application runs on a background worker.
 - Glyph names resolve through `lib/render/text/glyph_registry.cpp`: curated aliases, then `U+`/`0x` codepoints, then Tabler names from `lib/assets/fonts/tabler.json`. C++ glyph literals belong in the curated registry.
 
 ## Launcher

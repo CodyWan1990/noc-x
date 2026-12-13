@@ -42,7 +42,7 @@ default_view = "recent"
 
 ## How search works
 
-As you type, Noctalia queries all active **launcher providers**. A provider is either global (always searched) or prefixed (triggered by a keyword).
+As you type, Noc-X queries all active **launcher providers**. A provider is either global (always searched) or prefixed (triggered by a keyword).
 
 - **Global providers** such as Applications and Calculator merge their results, sorted by relevance.
 - **Prefixed providers** such as Emoji and Wallpaper take over the results when their prefix starts the query.
@@ -60,9 +60,10 @@ The **Categories** view (tag icon) switches between desktop-entry categories suc
 - Category tabs show icons and text. Enable **Category Icons Only** (`category_icons_only = true`) to hide the text; tooltips still show names.
 - This applies to application and provider category filters in both layouts. Emoji categories in Full always use icons only.
 
-:::note[Application options]
-Right-click an application result to open its per-app options. **Shift + Validate** (default `Shift+Return`) opens the same menu.
-:::
+> [!NOTE]
+> **Application options**
+>
+> Right-click an application result to open its per-app options. **Shift + Validate** (default `Shift+Return`) opens the same menu.
 
 ---
 
@@ -77,7 +78,7 @@ The main provider for finding and launching installed apps.
 - **Grid**: with `app_grid = true`, grid-capable results (applications, `/emo`, `/wall`, `/session`) use an icon grid with names underneath. Left/right move between columns, up/down between rows.
 - **Desktop actions**: `show_app_actions = true` lists `.desktop` actions next to applications. They are always available from the right-click menu.
 - **Pinned apps**: the Pinned view follows your manual order. Drag a pinned app onto another to reorder. Pin markers show in list and grid views.
-- **Terminal apps**: entries with `Terminal=true` run in a terminal. Set `export TERMINAL=wezterm` (or another emulator on `PATH`), without `-e`. See [General settings: Applications](/noctalia/configuration/general/#applications).
+- **Terminal apps**: entries with `Terminal=true` run in a terminal. Set `export TERMINAL=wezterm` (or another emulator on `PATH`), without `-e`. See [General settings: Applications](../configuration/general.mdx#applications).
 
 Package origins (Flatpak, Snap, Nix, AppImage) are marked on results when the desktop entry or executable shows them.
 
@@ -120,7 +121,7 @@ Open or close any panel without knowing its `noc-x msg panel-toggle` id.
 Browse and apply wallpapers from your configured directories.
 
 - **Prefix**: `/wall`.
-- **Source**: the directories in your [`[wallpaper]`](/noctalia/desktop/wallpaper/) config.
+- **Source**: the directories in your [`[wallpaper]`](../desktop/wallpaper.mdx) config.
 - **Activation**: filters by file and parent directory name. Activating applies the wallpaper to all monitors and updates the theme when `wallpaper` is the theme source.
 
 ### Session
@@ -128,7 +129,7 @@ Browse and apply wallpapers from your configured directories.
 Run enabled session menu actions.
 
 - **Prefix**: `/session`.
-- **Source**: your `shell.session.actions` entries, with their labels, icons, and commands (see [Session menu](/noctalia/desktop/session-menu/#actions)).
+- **Source**: your `shell.session.actions` entries, with their labels, icons, and commands (see [Session menu](../desktop/session-menu.mdx#actions)).
 - **Activation**: runs the action exactly as the session panel does, including configured hooks.
 
 ### Windows
@@ -144,11 +145,11 @@ Find and focus an open window.
 
 ## Dmenu mode
 
-`noctalia dmenu` is a stdin/stdout picker for scripts:
+`noc-x dmenu` is a stdin/stdout picker for scripts:
 
 ```sh
 # Pick one of three lines
-printf 'alpha\nbeta\ngamma\n' | noctalia dmenu -p "Pick"
+printf 'alpha\nbeta\ngamma\n' | noc-x dmenu -p "Pick"
 ```
 
 - It prints the selected line and exits `0`. Escape or closing the launcher prints nothing and exits `1`.
@@ -177,11 +178,11 @@ With `shell.readline_shortcuts` enabled (Settings → Shell → General), every 
 
 Launcher keys live in `[shell.launcher]`. Other sections also affect it:
 
-- [Shell keybinds](/noctalia/configuration/keybinds/): navigation (`up`, `down`), activation (`validate`, `cancel`), and category cycling (`category_next`, `category_previous`).
-- [Accessibility](/noctalia/configuration/general/#accessibility) `ui_scale` and [Font](/noctalia/configuration/appearance/#font) `font_family`: size and typeface.
-- [App icon colorization](/noctalia/configuration/appearance/#app-icon-colorization): the `[shell].app_icon_color` used by `colorize_icons`.
-- [Wallpaper](/noctalia/desktop/wallpaper/): search paths for the Wallpaper provider.
-- [Session menu actions](/noctalia/desktop/session-menu/#actions): actions for the Session provider.
+- [Shell keybinds](../configuration/keybinds.mdx): navigation (`up`, `down`), activation (`validate`, `cancel`), and category cycling (`category_next`, `category_previous`).
+- [Accessibility](../configuration/general.mdx#accessibility) `ui_scale` and [Font](../configuration/appearance.mdx#font) `font_family`: size and typeface.
+- [App icon colorization](../configuration/appearance.mdx#app-icon-colorization): the `[shell].app_icon_color` used by `colorize_icons`.
+- [Wallpaper](../desktop/wallpaper.mdx): search paths for the Wallpaper provider.
+- [Session menu actions](../desktop/session-menu.mdx#actions): actions for the Session provider.
 
 ```toml
 # Launcher defaults

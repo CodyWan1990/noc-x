@@ -3,7 +3,7 @@
 [catalog.alacritty]
 name = "Alacritty"
 category = "terminal"
-documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/theming/app-theming.mdx#built-in-templates"
 
 [catalog.bspwm]
 name = "bspwm"
@@ -12,62 +12,62 @@ category = "compositor"
 [catalog.btop]
 name = "Btop"
 category = "misc"
-documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/theming/app-theming.mdx#built-in-templates"
 
 [catalog.cava]
 name = "Cava"
 category = "audio"
-documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/theming/app-theming.mdx#built-in-templates"
 
 [catalog.emacs]
 name = "Emacs"
 category = "editor"
-documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/emacs/"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/templates/official/emacs.mdx"
 
 [catalog.ghostty]
 name = "Ghostty"
 category = "terminal"
-documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/theming/app-theming.mdx#built-in-templates"
 
 [catalog.gtk3]
 name = "GTK 3"
 category = "system"
-documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/gtk-qt/#gtk-34-applications"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/templates/official/gtk-qt.mdx#gtk-34-applications"
 
 [catalog.gtk4]
 name = "GTK 4"
 category = "system"
-documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/gtk-qt/#gtk-34-applications"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/templates/official/gtk-qt.mdx#gtk-34-applications"
 
 [catalog.helix]
 name = "Helix"
 category = "editor"
-documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/theming/app-theming.mdx#built-in-templates"
 
 [catalog.kcolorscheme]
 name = "KColorScheme"
 category = "system"
-documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/gtk-qt/#kde-plasma-kcolorscheme"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/templates/official/gtk-qt.mdx#kde-plasma-kcolorscheme"
 
 [catalog.kitty]
 name = "Kitty"
 category = "terminal"
-documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/theming/app-theming.mdx#built-in-templates"
 
 [catalog.luciole]
 name = "Luciole"
 category = "misc"
-documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/luciole/"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/templates/official/luciole.mdx"
 
 [catalog.qt]
 name = "Qt"
 category = "system"
-documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/gtk-qt/#qt-applications"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/templates/official/gtk-qt.mdx#qt-applications"
 
 [catalog.wezterm]
 name = "Wezterm"
 category = "terminal"
-documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+documentation_url = "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/theming/app-theming.mdx#built-in-templates"
 
 [templates.alacritty]
 input_path = "./alacritty/alacritty.toml"

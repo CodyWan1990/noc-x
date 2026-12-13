@@ -27,7 +27,7 @@
 
 # Noc-X
 
-Noc-X is an independent **hard fork of [Noctalia](https://github.com/noctalia-dev/noctalia) built for X11**. It brings Noctalia’s bars, dock, widgets, and settings to bspwm, with a bundled compositor and tools for arranging monitors, managing workspaces, and recording shortcuts.
+[Noc-X](https://github.com/CodyWan1990/noc-x) is an independent **hard fork of [Noctalia](CREDITS.md) built for X11**. It brings Noctalia’s bars, dock, widgets, and settings to bspwm, with a bundled compositor and tools for arranging monitors, managing workspaces, and recording shortcuts.
 
 > [!NOTE]
 > **AI disclosure** — AI tools have assisted with code, tests, and documentation in this fork. Generated suggestions can contain mistakes. Please review changes before deploying them and report any problems you find.
@@ -109,7 +109,7 @@ All three bundled plugins are available under **Settings → Plugins** and requi
 
 ## Roadmap
 
-Noc-X 0.1 supports **bspwm**. We plan to add support for more **X11 window managers**. For each one, we’ll test workspace switching, window focus and actions, and how bars and docks reserve screen space. For Wayland, see [Noctalia](https://noctalia.dev/).
+Noc-X 0.1 supports **bspwm**. We plan to add support for more **X11 window managers**. For each one, we’ll test workspace switching, window focus and actions, and how bars and docks reserve screen space. For Wayland, see [Noctalia](CREDITS.md).
 
 ## Configuration
 
@@ -119,7 +119,7 @@ Start with [example.toml](example.toml) or open Settings with `noc-x msg setting
 noc-x msg color-scheme-set builtin "Almost NES"
 ```
 
-For [GTK and Qt themes](docs/user/templates/official/gtk-qt.mdx), enable the corresponding templates under **Settings → Templates**. The [theming guide](docs/user/theming/index.mdx) covers dark and light modes, custom palettes, and wallpaper colors. Other [inherited documentation](docs/user/) may still refer to upstream paths or commands.
+For [GTK and Qt themes](docs/user/templates/official/gtk-qt.mdx), enable the corresponding templates under **Settings → Templates**. The [theming guide](docs/user/theming/index.mdx) covers dark and light modes, custom palettes, and wallpaper colors. See the [Noc-X user guide](docs/user/index.mdx) for configuration, shortcuts and IPC commands.
 
 ## Reporting issues
 
@@ -143,19 +143,6 @@ Noc-X is distributed under the [MIT License](LICENSE). The bundled [nx-picom](su
 
 See [PACKAGING.md](PACKAGING.md) for distribution packaging notes, dependencies, and install paths.
 
-## Support Noctalia
-
-These donation links go directly to the upstream Noctalia project.
-
-<p>
-  <a href="https://www.buymeacoffee.com/noctalia">
-    <img src="https://img.shields.io/badge/Buy_Me_a_Coffee-FFC44A?style=for-the-badge&amp;logo=buymeacoffee&amp;logoColor=14121E&amp;labelColor=FFC44A" alt="Buy Me a Coffee">
-  </a>
-  <a href="https://ko-fi.com/noctaliadev">
-    <img src="https://img.shields.io/badge/Ko--fi-FFC44A?style=for-the-badge&amp;logo=kofi&amp;logoColor=14121E&amp;labelColor=FFC44A" alt="Ko-fi">
-  </a>
-</p>
-
 ## Thank you
 
-To the [Noctalia team and contributors](https://github.com/noctalia-dev/noctalia/graphs/contributors), thank you for your amazing work on Wayland and for making this fork possible. From the smallest bar widget to the theme that ties the desktop together, your work is at the heart of Noc-X.
+To the [Noctalia team and contributors](CREDITS.md), thank you for your amazing work on Wayland and for making this fork possible. From the smallest bar widget to the theme that ties the desktop together, your work is at the heart of Noc-X.

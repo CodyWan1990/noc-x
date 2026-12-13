@@ -21,7 +21,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).parent.resolve()
 REPO_DIR = SCRIPT_DIR.parent
-NOCTALIA_BIN = REPO_DIR / "build-debug" / "noctalia"
+NOCTALIA_BIN = REPO_DIR / "build-debug" / "noc-x"
 PYTHON_PROCESSOR = (
     Path.home() / "Development/misc/noctalia/noctalia-shell/Scripts/python/src/theming/template-processor.py"
 )
@@ -92,7 +92,7 @@ def main() -> int:
         print(f"error: templates root not found: {args.templates_root}", file=sys.stderr)
         return 1
     if not NOCTALIA_BIN.exists():
-        print(f"error: noctalia binary not found: {NOCTALIA_BIN}", file=sys.stderr)
+        print(f"error: noc-x binary not found: {NOCTALIA_BIN}", file=sys.stderr)
         return 1
     if not args.predefined_scheme_json.exists():
         print(f"error: predefined scheme json not found: {args.predefined_scheme_json}", file=sys.stderr)

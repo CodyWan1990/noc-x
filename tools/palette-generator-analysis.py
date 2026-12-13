@@ -7,7 +7,7 @@ Usage:
     ./tools/palette-generator-analysis.py <wallpaper> --fail-threshold 20
 
 Three backends:
-  - Noctalia  : ../build-debug/noctalia theme <img> --scheme <s> --dark
+  - Noc-X     : ../build-debug/noc-x theme <img> --scheme <s> --dark
   - Python    : the upstream reference in noctalia-shell/Scripts/python
   - Matugen   : Rust reference (M3 schemes only)
 
@@ -23,7 +23,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).parent.resolve()
 REPO_DIR = SCRIPT_DIR.parent
-NOCTALIA_BIN = REPO_DIR / "build-debug" / "noctalia"
+NOCTALIA_BIN = REPO_DIR / "build-debug" / "noc-x"
 
 # Absolute path into the upstream Python reference.
 PYTHON_THEMING_DIR = Path.home() / "Development/misc/noctalia/noctalia-shell/Scripts/python/src/theming"
@@ -123,7 +123,7 @@ def run_noctalia(image: Path, scheme: str) -> dict | None:
         )
         return json.loads(out.stdout)
     except Exception as e:
-        print(f"  noctalia {scheme}: {e}", file=sys.stderr)
+        print(f"  noc-x {scheme}: {e}", file=sys.stderr)
         return None
 
 
@@ -227,7 +227,7 @@ def main() -> int:
         print(f"error: not found: {args.wallpaper}", file=sys.stderr)
         return 1
     if not NOCTALIA_BIN.exists():
-        print(f"error: noctalia not built: {NOCTALIA_BIN}", file=sys.stderr)
+        print(f"error: noc-x not built: {NOCTALIA_BIN}", file=sys.stderr)
         return 1
 
     has_matugen = False

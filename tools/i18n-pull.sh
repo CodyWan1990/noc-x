@@ -1,14 +1,14 @@
 #!/usr/bin/env -S bash
 
-# Pull translations from Noctalia Translate API
+# Set NOC_X_TRANSLATION_API_URL to your translation server before downloading.
 # Usage: ./i18n-pull.sh <project-slug> <output-dir>
-# Example: ./i18n-pull.sh noctalia ./assets/translations
+# Example: ./i18n-pull.sh noc-x ./assets/translations
 
 set -e
 
 # Configuration
-API_BASE="${I18N_API_BASE:-https://i18n.noctalia.dev}"
-PROJECT_SLUG="${1:-noctalia}"
+API_BASE="${NOC_X_TRANSLATION_API_URL:?Set the Noc-X translation server URL}"
+PROJECT_SLUG="${1:-noc-x}"
 OUTPUT_DIR="${2:-./assets/translations}"
 
 # Colors for output

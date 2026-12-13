@@ -44,7 +44,8 @@ namespace noctalia::cli {
       "noc-x",
       "Customizable X11 desktop shell for bspwm",
       {},
-      "For more information and documentation, visit:\n  https://noctalia.dev",
+      "For more information and documentation, visit:\n  "
+      "https://github.com/CodyWan1990/noc-x/blob/main/docs/user/index.mdx",
       kRootFlags,
       {},
       kRootSubcommands,

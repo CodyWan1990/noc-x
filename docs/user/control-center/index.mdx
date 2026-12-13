@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-The Control Center is Noctalia's panel for session controls, system status, media, notifications, weather, and service-specific tools. Open it from the control-center bar widget, by right-clicking empty space on a bar, or with IPC:
+The Control Center is Noc-X's panel for session controls, system status, media, notifications, weather, and service-specific tools. Open it from the control-center bar widget, by right-clicking empty space on a bar, or with IPC:
 
 ```sh
 # Toggle the Control Center
@@ -46,7 +46,7 @@ hidden_tabs = []
 | `show_avatar_border`   | bool   | `true`      | Show the accent ring around the Home tab avatar. When `false`, the avatar has no ring, including on hover and keyboard focus.                                                                              |
 | `hidden_tabs`          | array  | `[]`        | Tab [context IDs](#sidebar-tabs) to hide, for example `["monitor", "weather"]`. Empty shows every available tab. The Home tab cannot be hidden.                                                            |
 
-Keyboard navigation uses the global [`[keybinds]`](/noctalia/configuration/keybinds/) actions:
+Keyboard navigation uses the global [`[keybinds]`](../configuration/keybinds.mdx) actions:
 
 - `tab_next` / `tab_previous` switch between the sidebar and the active tab body.
 - `category_next` / `category_previous` move between tabs, wrapping at the ends.
@@ -72,13 +72,13 @@ Use these context IDs with `noc-x msg panel-toggle control-center <context>` or 
 | `screen-time`   | Screen Time   | Foreground app usage totals and charts for today, three days, or fourteen days                                |
 | `power`         | Power         | Battery charge and status, power profiles, battery health, and connected-device battery levels                |
 
-- `weather`, `system`, and `screen-time` open only when their services are enabled. `power` opens only when UPower or `power-profiles-daemon` is available. Otherwise Noctalia falls back to the first visible tab.
-- Tabs listed in [`hidden_tabs`](#sidebar) drop from the sidebar, keyboard navigation, and the launcher's [Panels provider](/noctalia/launcher/#panels).
-- Every other tab except Home gets its own row in the [Panels provider](/noctalia/launcher/#panels) (`/pan`), so you can jump straight to, say, Bluetooth. Home stays available through the main Control Center row.
+- `weather`, `system`, and `screen-time` open only when their services are enabled. `power` opens only when UPower or `power-profiles-daemon` is available. Otherwise Noc-X falls back to the first visible tab.
+- Tabs listed in [`hidden_tabs`](#sidebar) drop from the sidebar, keyboard navigation, and the launcher's [Panels provider](../launcher/index.mdx#panels).
+- Every other tab except Home gets its own row in the [Panels provider](../launcher/index.mdx#panels) (`/pan`), so you can jump straight to, say, Bluetooth. Home stays available through the main Control Center row.
 
 ## Home
 
-The Home tab is the default landing view. It combines frequently checked status with a compact shortcut grid, configured separately under [Control Center shortcuts](/noctalia/control-center/shortcuts/).
+The Home tab is the default landing view. It combines frequently checked status with a compact shortcut grid, configured separately under [Control Center shortcuts](shortcuts.mdx).
 
 - **User card:** prefers a landscape wallpaper from the connected monitors, else the first available image.
 - **Avatar:** click it to pick a custom image, saved as `[shell].avatar_path`.
@@ -87,9 +87,8 @@ The Home tab is the default landing view. It combines frequently checked status 
 - **Date/time card:** click it to open the Weather tab. With `[weather].enabled = false`, the card hides its weather line and opens the Calendar tab instead.
 - **Session button:** `show_session_button = false` hides it from the header. Home shortcuts with `type = "session"` and bar session widgets are not affected.
 
-:::note
-With AccountsService available, Noctalia also writes the avatar to `org.freedesktop.Accounts` as your user's `IconFile`, which Noctalia Greeter shows in its user list. If your distro doesn't enable it, install and enable **accountsservice** (usually the `accounts-daemon` service) to share the avatar with the greeter.
-:::
+> [!NOTE]
+> With AccountsService available, Noc-X also writes the avatar to `org.freedesktop.Accounts` as your user's `IconFile`, which Noctalia Greeter shows in its user list. If your distro doesn't enable it, install and enable **accountsservice** (usually the `accounts-daemon` service) to share the avatar with the greeter.
 
 ## Media
 
@@ -111,7 +110,7 @@ The Audio tab groups PipeWire output, input, device, and stream controls. Use it
 
 ## Monitor
 
-The Monitor tab shows brightness controls when Noctalia has a writable backlight for the display. Without one, the tab stays available but has no controls.
+The Monitor tab shows brightness controls when Noc-X has a writable backlight for the display. Without one, the tab stays available but has no controls.
 
 ## System
 
@@ -121,7 +120,7 @@ The System tab summarizes the machine and live resource use:
 - uptime, install age, and load averages
 - memory and swap, plus graphs from the shared system monitor service
 
-Sampling is configured under `[system.monitor]`; see [System monitor](/noctalia/services/system-monitor/).
+Sampling is configured under `[system.monitor]`; see [System monitor](../services/system-monitor.mdx).
 
 ## Network
 
@@ -148,10 +147,10 @@ The Network tab shows wireless state and connection details from the network bac
 
 - VPNs that need secrets get the same prompt, filled with the fields the VPN plugin asks for (such as a password, then a one-time code on challenge) and the plugin's message.
 - Plugins whose auth helper can't describe its fields, such as OpenConnect, open their own window instead.
-- Secrets stored "for this user only" are saved to your keyring (Secret Service, e.g. GNOME Keyring or KWallet) and reused without asking. Noctalia prompts again only when NetworkManager rejects the saved one.
+- Secrets stored "for this user only" are saved to your keyring (Secret Service, e.g. GNOME Keyring or KWallet) and reused without asking. Noc-X prompts again only when NetworkManager rejects the saved one.
 - These are the same keyring entries `nm-applet` and GNOME Shell use, so their saved secrets carry over. Secrets set to "ask for this password every time", such as one-time codes, are never saved.
 
-**Failures (NetworkManager):** a failed Wi-Fi connection shows a notification naming the network and the reason: rejected or missing password, out of range, no response, no IP address, or not authorized. Cancelling or switching networks does not notify. An authorization failure usually means no polkit agent answered; see [the FAQ](/noctalia/getting-started/faq/#networkmanager-polkit).
+**Failures (NetworkManager):** a failed Wi-Fi connection shows a notification naming the network and the reason: rejected or missing password, out of range, no response, no IP address, or not authorized. Cancelling or switching networks does not notify. An authorization failure usually means no polkit agent answered; see [the FAQ](../getting-started/faq.mdx#why-does-connecting-to-wi-fi-hang-or-fail-as-not-authorized).
 
 **Hotspot:** while NetworkManager runs a Wi-Fi device as an access point, the tab doesn't list the hotspot as joined or scan on that device. The Wi-Fi list says the device runs a hotspot, and the Wi-Fi shortcut shows a hotspot icon. Turning Wi-Fi off stops the hotspot.
 
@@ -168,9 +167,8 @@ Clicking a WPA2/WPA3-Enterprise network opens a credential form instead of the p
 | Server domain suffix | Optional RADIUS server name suffix your organization publishes              |
 | CA certificate path  | Empty trusts the system CA store; an absolute path pins that file instead   |
 
-:::caution
-Enterprise networks are recognized on the NetworkManager backend only; wpa_supplicant and iwd show a pre-shared-key prompt an 802.1X network cannot accept. Certificate-based EAP-TLS, including WPA3-Enterprise 192-bit, is not supported; the form says so. Use `nmcli` or another NetworkManager front end for those.
-:::
+> [!WARNING]
+> Enterprise networks are recognized on the NetworkManager backend only; wpa_supplicant and iwd show a pre-shared-key prompt an 802.1X network cannot accept. Certificate-based EAP-TLS, including WPA3-Enterprise 192-bit, is not supported; the form says so. Use `nmcli` or another NetworkManager front end for those.
 
 ### Cellular
 
@@ -179,26 +177,26 @@ When ModemManager reports a modem, the Network tab adds a **Cellular** card. It 
 - The card disappears when ModemManager stops or the modem is unplugged.
 - With a saved NetworkManager `gsm` profile, the switch turns the data connection on and off and keeps the modem registered. Without one, it powers the modem radio.
 - Turning it on can take several seconds; the switch holds the requested position until the change lands.
-- Requires ModemManager (`org.freedesktop.ModemManager1`) and, for mobile data, a `gsm` profile made with `nmcli` or another NetworkManager front end. Noctalia does not create or edit cellular profiles.
+- Requires ModemManager (`org.freedesktop.ModemManager1`) and, for mobile data, a `gsm` profile made with `nmcli` or another NetworkManager front end. Noc-X does not create or edit cellular profiles.
 
 ## Bluetooth
 
-The Bluetooth tab shows adapter power, paired devices, and connection controls, backed by Noctalia's Bluetooth service and agent.
+The Bluetooth tab shows adapter power, paired devices, and connection controls, backed by Noc-X's Bluetooth service and agent.
 
 - Devices paired from the tab are marked trusted, which turns on **Auto-reconnect**.
 - Service access prompts name the service (for example, Audio Sink or Hands-Free) instead of a raw UUID.
 - **Accept** allows that one request. **Trust and allow** also trusts the device, so BlueZ grants future requests without prompting and **Auto-reconnect** turns on. Turn off **Auto-reconnect** to revoke that trust.
-- **Auto-reconnect** only sets BlueZ trust. Whether Noctalia connects trusted devices at startup or notifies about connection changes is set under [Bluetooth](/noctalia/services/bluetooth/).
+- **Auto-reconnect** only sets BlueZ trust. Whether Noc-X connects trusted devices at startup or notifies about connection changes is set under [Bluetooth](../services/bluetooth.mdx).
 
 ## Weather
 
-The Weather tab expands the Home weather summary into current conditions, forecast detail, and location status. It is hidden when `[weather].enabled = false`. See [Weather](/noctalia/services/weather/) for configuration.
+The Weather tab expands the Home weather summary into current conditions, forecast detail, and location status. It is hidden when `[weather].enabled = false`. See [Weather](../services/weather.mdx) for configuration.
 
 ## Calendar
 
-The Calendar tab shows the month view and events from configured accounts, set up under [Calendar](/noctalia/services/calendar/). Right-click a day to launch the app registered for the `text/calendar` MIME type; the panel closes after a successful launch.
+The Calendar tab shows the month view and events from configured accounts, set up under [Calendar](../services/calendar.mdx). Right-click a day to launch the app registered for the `text/calendar` MIME type; the panel closes after a successful launch.
 
-`[control_center.calendar]` controls how the tab is drawn. `[calendar]` controls event sync and the shared `event_date_format` and `event_time_format`, documented under [Calendar](/noctalia/services/calendar/).
+`[control_center.calendar]` controls how the tab is drawn. `[calendar]` controls event sync and the shared `event_date_format` and `event_time_format`, documented under [Calendar](../services/calendar.mdx).
 
 ```toml
 # Calendar tab defaults
@@ -220,18 +218,18 @@ past_events_threshold_minutes = 30
 
 ## Notifications
 
-The Notifications tab shows notification history and actions, including Do Not Disturb. Daemon and history behavior are under [Notifications](/noctalia/services/notifications/).
+The Notifications tab shows notification history and actions, including Do Not Disturb. Daemon and history behavior are under [Notifications](../services/notifications.mdx).
 
 ## Screen Time
 
-The Screen Time tab shows how long each application was in the foreground. Noctalia tracks the active bspwm window, pauses while the session is locked, and stores daily totals in `$XDG_STATE_HOME/noctalia/screen_time.json` (about 14 days kept).
+The Screen Time tab shows how long each application was in the foreground. Noc-X tracks the active bspwm window, pauses while the session is locked, and stores daily totals in `$XDG_STATE_HOME/noc-x/screen_time.json` (about 14 days kept).
 
 - **Range** toggle: today (hourly chart), last 3 days, or last 14 days (daily bars)
 - **Total** time for the selected range, with a stacked bar chart (hourly or per-day)
 - **Chart legend** as a horizontal row under the chart (chart colors only; app list uses neutral bars)
 - **Most used** apps with icons, usage bars, and duration for the selected range
 
-Open it from the sidebar (`screen-time` context) or a Home shortcut with `type = "screen_time"`. Reset history from **Settings → System → Screen Time → Reset Screen Time Data**, which clears `screen_time.json` while Noctalia runs.
+Open it from the sidebar (`screen-time` context) or a Home shortcut with `type = "screen_time"`. Reset history from **Settings → System → Screen Time → Reset Screen Time Data**, which clears `screen_time.json` while Noc-X runs.
 
 ## Power
 
@@ -246,4 +244,4 @@ Each section appears only with its data: battery and health need a system batter
 
 ## Related IPC
 
-For opening Control Center from scripts or keybinds, see [Surfaces -> Panels](/noctalia/ipc/surfaces/#panels).
+For opening Control Center from scripts or keybinds, see [Surfaces -> Panels](../ipc/surfaces.mdx#panels).

@@ -1,8 +1,8 @@
 {
-  "name": "noctalia-docs-format",
+  "name": "noc-x-docs-format",
   "private": true,
   "type": "module",
-  "description": "Markdown and MDX formatter for docs; parses with the same remark stack as the docs site.",
+  "description": "Markdown and MDX formatter for Noc-X documentation.",
   "dependencies": {
     "mdast-heading-id": "2.0.0",
     "micromark-heading-id": "2.0.0",

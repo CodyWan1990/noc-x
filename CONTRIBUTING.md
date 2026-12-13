@@ -56,7 +56,7 @@ CI runs `just format-code-check` and `just lint` on Arch with clang-format and c
 
 For CI parity, install `clang` on Arch (currently 23). If your distribution installs Clang 23 outside the default PATH, prepend its binary directory when running either recipe, for example `PATH=/usr/lib/llvm23/bin:$PATH just format-code-check`. Keep editor formatting on the same version as your command-line formatter.
 
-Markdown and MDX files are formatted by `tools/remark/format.mjs`, which parses them with the same remark plugins as the docs site (MDX, GFM, directives, custom heading ids, frontmatter) plus math, so it reads every file as the site and GitHub render it. Its dependencies are pinned in `tools/remark/package-lock.json`; the docs recipes need Node.js and npm and install them into `tools/remark/node_modules` on first use. Do not hard-wrap prose: the formatter writes each paragraph, list item, and table cell on one line, keeping GitHub alert markers (`> [!NOTE]`) on their own line. It refuses to write a result whose parsed document differs from the input beyond whitespace. CI runs `just format-docs-check`.
+The repository uses `tools/remark/format.mjs` to format Markdown and MDX for GitHub. Its dependencies are pinned in `tools/remark/package-lock.json`; the docs recipes need Node.js and npm and install them into `tools/remark/node_modules` on first use. Do not hard-wrap prose: the formatter writes each paragraph, list item, and table cell on one line, keeping GitHub alert markers (`> [!NOTE]`) on their own line. It refuses to write a result whose parsed document differs from the input beyond whitespace. CI runs `just format-docs-check`.
 
 For editor integration, `just configure` creates a root `compile_commands.json` symlink to the selected Meson build directory. Run `just configure`, `just configure release`, or `just configure asan` for the build mode you want clangd to use.
 
@@ -108,7 +108,7 @@ D-Bus wire-protocol string literals, such as `player["bus_name"]`, stay snake_ca
 
 A consumer copies `lib/` and runs `subdir('lib')` to obtain `noc_x_ui_dep`. The core does not configure or build the codec pack, probe its dependencies, or require `lib/render/codecs/` or `lib/third_party/`. Install an application-owned `ImageDecoder` when supplying your own image formats.
 
-To enable the bundled codec pack, set `noc_x_ui_build_codecs = true` before `subdir('lib')` and link `noc_x_ui_codecs_dep`. This also defines `noc_x_ui_codecs_lib`. `noc_x_ui_system_wuffs = true` selects system Wuffs headers when the codec pack is enabled. The Noctalia shell explicitly enables the pack; its existing image support and dependencies are unchanged.
+To enable the bundled codec pack, set `noc_x_ui_build_codecs = true` before `subdir('lib')` and link `noc_x_ui_codecs_dep`. This also defines `noc_x_ui_codecs_lib`. `noc_x_ui_system_wuffs = true` selects system Wuffs headers when the codec pack is enabled. Noc-X explicitly enables the pack; its existing image support and dependencies are unchanged.
 
 Applications with their own asset layout call `paths::setAssetRoots({.application = applicationAssets, .library = libraryAssets})` from `core/files/resource_paths.h` once at startup, before any asset lookup or workers. The application chooses its canonical environment/install paths and validates its own required files. The library validates both directories and requires regular `fonts/noctalia-tabler.ttf` and `fonts/tabler.json` files in the library root. The roots may be the same installed bundle or separate application and `lib/assets` directories. Relative roots are anchored to the working directory at configuration time. Invalid roots throw; explicit roots never enter discovery or require a translation catalog. Reconfiguration and configuration after the first lookup throw to preserve borrowed path references.
 
@@ -138,11 +138,11 @@ This applies to identity and configuration, not runtime resilience. Graceful deg
 
 End-user documentation lives in [`docs/user/`](docs/user/) (MDX), with images under `docs/assets/`. Any change that adds, removes, or changes user-facing configuration, or behavior users need to know about to use or configure the shell, updates the relevant page in the same commit as the code. `docs/user/` is user documentation, not a feature changelog: don't document purely cosmetic or self-explanatory UI additions.
 
-The inherited docs sync tooling targets Noctalia's website. Link directly to files in this repository when documenting a Noc-X feature.
+Use relative links to the corresponding `.mdx` files in [the user guide](docs/user/index.mdx) so links work on GitHub and in local checkouts.
 
 ### Vendored code
 
-Do not patch vendored code under `third_party/` or `lib/third_party/` for Noc-X behavior; local edits are lost when the dependency is refreshed. Put compatibility code in Noctalia-owned sources under `lib/` or `src/`, or fix the issue upstream and update the vendored snapshot from upstream.
+Do not patch vendored code under `third_party/` or `lib/third_party/` for Noc-X behavior; local edits are lost when the dependency is refreshed. Put compatibility code in Noc-X sources under `lib/` or `src/`, or fix the issue upstream and update the vendored snapshot from upstream.
 
 ### Palette colors
 
@@ -194,7 +194,9 @@ Compare parsed floating-point values with an appropriate tolerance, not exact eq
 
 ## Releases
 
-Use [VERSION](VERSION) for the release number. Check the [source archive contents](PACKAGING.md#source-releases), build from a clean tree and test a staged install before publishing. The inherited Noctalia signing policy and publishing workflow apply only to upstream. See [MAINTAINERS.md](MAINTAINERS.md).
+Use [VERSION](VERSION) for the release number. Check the [source archive contents](PACKAGING.md#source-releases), build from a clean tree and test a staged install before publishing. See [MAINTAINERS.md](MAINTAINERS.md) for the release destination.
+
+[CI](.github/workflows/ci.yml) builds debug versions of `noc-x`, `noctalia-pam-helper` and `nx-picom` on Arch Linux and runs the test suite. Pushes to `main` or `master` also build on Fedora 44. CI does not publish packages, tags or releases.
 
 ## Commit Messages
 
@@ -210,7 +212,7 @@ Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) to describe th
 
 ## Translations
 
-Noc-X inherits translations from Noctalia. Use `assets/translations/en.json` as the source catalog for new strings and keep locale updates in separate translation changes.
+Noc-X inherits translations from Noctalia. Use `assets/translations/en.json` as the source catalog for new strings and keep locale updates in separate translation changes. The optional import and export scripts require `NOC_X_TRANSLATION_API_URL`. Uploads also require `NOC_X_TRANSLATION_PUSH_SECRET` and target the `noc-x` project.
 
 Keep the `common` namespace narrow, for actions shared across the UI. Settings labels live under `settings.widgets.settings.<config_key>.label` and `settings.widgets.settings.<config_key>.description`.
 
@@ -337,7 +339,7 @@ gdbus call --session --dest dev.noctalia.Debug --object-path /dev/noctalia/Debug
 gdbus call --session --dest dev.noctalia.Debug --object-path /dev/noctalia/Debug --method dev.noctalia.Debug.GetVerboseLogs
 
 # Emit an internal notification (app_name, summary, body, timeout_ms, urgency 0-2)
-gdbus call --session --dest dev.noctalia.Debug --object-path /dev/noctalia/Debug --method dev.noctalia.Debug.EmitInternalNotification "Noctalia" "Test" "Hello from debug" 5000 1
+gdbus call --session --dest dev.noctalia.Debug --object-path /dev/noctalia/Debug --method dev.noctalia.Debug.EmitInternalNotification "Noc-X" "Test" "Hello from debug" 5000 1
 ```
 
 ### Crash output
