@@ -48,6 +48,7 @@ local function options(rows, buttons)
         {"initial_polarity", "Initial polarity", {"first_child", "second_child"}},
         {"single_monocle", "Monocle for a single window"}, {"gapless_monocle", "Remove gaps in monocle"},
         {"borderless_monocle", "Remove borders in monocle"}, {"focus_follows_pointer", "Focus follows pointer"},
+        {"prevent_blanking", "Prevent screen blanking"},
     }) do
         local key, text, choices = unpack(field)
         local control

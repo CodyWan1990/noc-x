@@ -169,6 +169,7 @@ Run Noc-X in an X11 session with bspwm and its `bspc` command. The default build
 | ------------------------------------------ | --------------------------------------------------------------- |
 | Restart guard in the bspwm example         | `pgrep` with `--env` support (procps-ng)                        |
 | Screen locking                             | `i3lock`                                                        |
+| Prevent screen blanking in bspwm           | `xset`                                                          |
 | Display layout and keyboard layout cycling | `xrandr` and `setxkbmap`                                        |
 | Bundled plugins and toolkit templates      | Python 3                                                        |
 | Global shortcuts and key capture           | `sxhkd` and Python Xlib                                         |
@@ -179,7 +180,7 @@ Run Noc-X in an X11 session with bspwm and its `bspc` command. The default build
 For example, on Fedora install the runtime tools for the features you use.
 
 ```sh
-sudo dnf install bspwm procps-ng sxhkd i3lock xrandr setxkbmap python3 python3-xlib python3-gobject gtk3 \
+sudo dnf install bspwm procps-ng sxhkd i3lock xrandr xset setxkbmap python3 python3-xlib python3-gobject gtk3 \
   adw-gtk3-theme xsettingsd qt5ct qt6ct
 ```
 

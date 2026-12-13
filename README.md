@@ -107,6 +107,8 @@ All three bundled plugins are available under **Settings → Plugins** and requi
 - **bspwm** uses bspc for layout options and workspaces. It restores saved changes on plugin startup. Forget placement clears saved workspace assignments. Enable the separate [bspwm color template](docs/user/theming/app-theming.mdx#bspwm-colors) to follow the palette for borders and split previews.
 - **sxhkd** edits the active configuration from **Settings → Keybinds**. Choose **Edit** or **Add shortcut**, then **Record keys**. Escape cancels capture. Use **Unassigned** to find actions without a binding. Save writes the file, then **Reload sxhkd** activates the changes. Recording requires python-xlib. The application picker uses Python GObject bindings and gtk-launch.
 
+In **bspwm → Configure → Window options**, turn on **Prevent screen blanking** and click **Apply options**. This uses `xset` to disable the X11 screensaver timeout and automatic monitor power-off (DPMS) where supported. Turning it off restores the previous settings. Noc-X idle actions remain independent.
+
 ## Roadmap
 
 Noc-X 0.1 supports **bspwm**. We plan to add support for more **X11 window managers**. For each one, we’ll test workspace switching, window focus and actions, and how bars and docks reserve screen space. For Wayland, see [Noctalia](CREDITS.md).

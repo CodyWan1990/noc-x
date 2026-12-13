@@ -78,6 +78,59 @@ def apply_options(changes):
     return {'values': values, 'applied': applied, 'warning': '\n'.join(errors)}
 
 
+def xset(*args):
+    result = subprocess.run(['xset', *args], env=dict(os.environ, LC_ALL='C'),
+                            capture_output=True, text=True, timeout=3)
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or 'Could not change X11 screen blanking.')
+    return result.stdout
+
+
+def read_blanking():
+    query = xset('q')
+    timeout = re.search(r'timeout:\s+(\d+)', query)
+    dpms = re.search(r'DPMS is (Enabled|Disabled)', query)
+    if not timeout or (not dpms and 'does not have the DPMS Extension' not in query):
+        raise ValueError('Could not read X11 screen blanking settings.')
+    return {'timeout': int(timeout[1]), 'dpms': dpms[1] == 'Enabled' if dpms else None}
+
+
+def set_blanking(settings):
+    timeout, dpms = settings['timeout'], settings['dpms']
+    args = ['s', str(timeout) if timeout else 'off']
+    if dpms is not None:
+        args.append('+dpms' if dpms else '-dpms')
+    xset(*args)
+
+
+def update_blanking(state, prevent):
+    saved = state.get('blanking')
+    if 'blanking' in state and (
+            not isinstance(saved, dict) or type(saved.get('timeout')) is not int
+            or not 0 <= saved['timeout'] <= 32767 or 'dpms' not in saved
+            or (saved['dpms'] is not None and type(saved['dpms']) is not bool)):
+        raise ValueError('Invalid saved screen blanking settings.')
+    if not prevent and saved is None:
+        return
+    current = read_blanking()
+    target = dict(timeout=0, dpms=False) if prevent else saved.copy()
+    if current['dpms'] is None or target['dpms'] is None:
+        target['dpms'] = current['dpms']
+    if current != target:
+        try:
+            set_blanking(target)
+            if read_blanking() != target:
+                raise ValueError('X11 did not apply the screen blanking settings.')
+        except (OSError, ValueError, subprocess.SubprocessError):
+            set_blanking(current)
+            raise
+    if prevent:
+        state.setdefault('blanking', current)
+    else:
+        del state['blanking']
+    return current
+
+
 def plan_placement(locations, targets):
     current = locations.copy()
     if set(current.values()) != set((current | targets).values()):
@@ -311,6 +364,11 @@ def main(args):
         removed = state.setdefault('removed', [])
         if operation == 'restore':
             warnings = []
+            if 'blanking' in state:
+                try:
+                    update_blanking(state, True)
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
+                    warnings.append(str(error))
             if options:
                 try:
                     warnings.append(apply_options(options)['warning'])
@@ -320,10 +378,23 @@ def main(args):
                 warnings.append(apply_placement(placement, restoring=True, removed=removed)['warning'])
             return {'warning': '\n'.join(filter(None, warnings))}
         warning = ''
+        previous_blanking = None
         if operation == 'apply':
-            result = apply_options(json.loads(values[0]))
+            changes = json.loads(values[0])
+            if isinstance(changes, dict) and 'prevent_blanking' in changes:
+                prevent = changes.pop('prevent_blanking')
+                if type(prevent) is not bool:
+                    raise ValueError('Invalid value for prevent_blanking.')
+            else:
+                prevent = None
+            result = apply_options(changes)
             options.update(result['applied'])
             warning = result['warning']
+            if prevent is not None:
+                try:
+                    previous_blanking = update_blanking(state, prevent)
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
+                    warning = '\n'.join(filter(None, (warning, str(error))))
         elif operation in ('place', 'add'):
             changes = json.loads(values[0])
             result = add_workspace(changes) if operation == 'add' else apply_placement(changes)
@@ -355,13 +426,19 @@ def main(args):
         elif operation != 'list':
             raise ValueError('Unknown bspwm action.')
         if operation != 'list':
-            with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as staged:
-                json.dump(state, staged)
-            os.replace(staged.name, path)
+            try:
+                with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as staged:
+                    json.dump(state, staged)
+                os.replace(staged.name, path)
+            except OSError:
+                if previous_blanking is not None:
+                    set_blanking(previous_blanking)
+                raise
         monitors = read_monitors()
         desks = [dict(id=d['id'], workspace=d['name'], output=m['name'], empty=d['root'] is None)
                  for m in monitors for d in m['desktops']]
-        return dict(values=read_options(), outputs=[m['name'] for m in monitors],
+        return dict(values=dict(read_options(), prevent_blanking='blanking' in state),
+                    outputs=[m['name'] for m in monitors],
                     desktops=desks, warning=warning, saved=bool(placement or removed))
 
 

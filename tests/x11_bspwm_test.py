@@ -2,13 +2,45 @@ from pathlib import Path
 import runpy
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 
 helper = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'assets/plugins/bspwm/bspwm_config.py'))
 
 
 class BspwmConfigTest(unittest.TestCase):
+    def test_blanking_restores_original_dpms_after_restart(self):
+        main = helper['main']
+        original = 'timeout:  600    cycle:  60\n  DPMS is Enabled'
+        disabled = 'timeout:  0    cycle:  60\n  DPMS is Disabled'
+        xset = Mock(side_effect=[original, '', disabled, disabled, disabled, '', original])
+        with TemporaryDirectory() as directory, patch.dict(main.__globals__, xset=xset,
+                                                           read_options=dict, read_monitors=list):
+            self.assertFalse(main(['list', directory])['values']['prevent_blanking'])
+            main(['restore', directory])
+            xset.assert_not_called()
+            self.assertTrue(main(['apply', directory, '{"prevent_blanking":true}'])['values']['prevent_blanking'])
+            self.assertEqual(main(['restore', directory])['warning'], '')
+            self.assertFalse(main(['apply', directory, '{"prevent_blanking":false}'])['values']['prevent_blanking'])
+            main(['restore', directory])
+        self.assertEqual(xset.call_args_list, [
+            call('q'), call('s', 'off', '-dpms'), call('q'), call('q'),
+            call('q'), call('s', '600', '+dpms'), call('q')])
+
+    def test_blanking_rejection_rolls_back_and_leaves_option_off(self):
+        main = helper['main']
+        original = 'timeout:  300    cycle:  60\n  DPMS is Disabled'
+        xset = Mock(side_effect=[original, '', original, ''])
+        with TemporaryDirectory() as directory, patch.dict(main.__globals__, xset=xset,
+                                                           read_options=dict, read_monitors=list):
+            with self.assertRaises(ValueError):
+                main(['apply', directory, '{"prevent_blanking":1}'])
+            xset.assert_not_called()
+            result = main(['apply', directory, '{"prevent_blanking":true}'])
+            self.assertIn('did not apply', result['warning'])
+            self.assertFalse(result['values']['prevent_blanking'])
+            xset.assert_called_with('s', '300', '-dpms')
+
     def test_stale_options_do_not_block_workspace_restore(self):
         restore = helper['main']
         placement = Mock(return_value={'warning': ''})

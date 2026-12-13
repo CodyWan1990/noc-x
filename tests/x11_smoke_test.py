@@ -277,6 +277,15 @@ def check_plugins(msg, window, wait_for):
     run("bspc", "config", "window_gap", "4")
     bspwm("restore", {})
     assert run("bspc", "config", "window_gap").strip() == b"12"
+    if shutil.which("xset"):
+        run("xset", "s", "123", "42")
+        assert bspwm("apply", {"prevent_blanking": True})["values"]["prevent_blanking"]
+        assert re.search(rb"timeout:\s+0\s+cycle:\s+42", run("xset", "q"))
+        run("xset", "s", "90")
+        bspwm("restore", {})
+        assert re.search(rb"timeout:\s+0\s+cycle:\s+42", run("xset", "q"))
+        assert not bspwm("apply", {"prevent_blanking": False})["values"]["prevent_blanking"]
+        assert re.search(rb"timeout:\s+123\s+cycle:\s+42", run("xset", "q"))
     monitor = run("bspc", "query", "-M", "--names").decode().strip()
     desks = bspwm("add", {"workspace": "test", "output": monitor})["desktops"]
     added = next(d for d in desks if d["workspace"] == "test")
