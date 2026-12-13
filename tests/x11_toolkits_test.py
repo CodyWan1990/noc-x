@@ -59,8 +59,8 @@ class ToolkitTest(unittest.TestCase):
         self.assertEqual(settings.read_text(), "[Settings]\ngtk-icon-theme-name=Icons\n")
 
     def test_same_mode_switch_uses_reloadable_theme(self):
-        with patch.dict(os.environ, HOME=str(self.root), XDG_CONFIG_HOME=str(self.config), XDG_DATA_HOME=""):
-            gtk = runpy.run_path(str(HOOK))["gtk"]
+        self.enterContext(patch.dict(os.environ, HOME=str(self.root), XDG_CONFIG_HOME=str(self.config), XDG_DATA_HOME=""))
+        gtk = runpy.run_path(str(HOOK))["gtk"]
         self.enterContext(patch.dict(gtk.__globals__, reload_xsettings=lambda path: True, sync_gsettings=lambda *_: None))
         for version in ("3", "4"):
             base = self.root / f".themes/adw-gtk3-dark/gtk-{version}.0"

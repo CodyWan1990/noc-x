@@ -170,9 +170,8 @@ namespace shell::dock {
       }
 
       dockItem.active = !snapshot.activeAppIdLower.empty() && snapshot.activeAppIdLower == dockItem.idLower;
-      const auto windows = deps.platform.windowsForApp(
-          dockItem.windowLookupIdLower, dockItem.windowLookupWmClassLower, outputFilter
-      );
+      const auto windows =
+          deps.platform.windowsForApp(dockItem.windowLookupIdLower, dockItem.windowLookupWmClassLower, outputFilter);
       dockItem.running = dockItem.running || !windows.empty();
       dockItem.instanceCount = windows.size();
       for (const auto& window : windows) {

@@ -32,9 +32,7 @@
 namespace x11 {
   namespace {
 
-    template <typename T> auto owned(T* reply) {
-      return std::unique_ptr<T, decltype(&std::free)>(reply, &std::free);
-    }
+    template <typename T> auto owned(T* reply) { return std::unique_ptr<T, decltype(&std::free)>(reply, &std::free); }
 
     std::uint32_t keyboardModifiers(unsigned int state) {
       return ((state & ShiftMask) ? KeyMod::Shift : 0)

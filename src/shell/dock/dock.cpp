@@ -814,8 +814,8 @@ bool Dock::syncInstanceModel(shell::dock::DockInstance& instance) {
   });
   shell::dock::keepRunningItemOrder(instance.snapshot, next, instance.pinnedEntries.size());
 
-  const bool needRebuild = instance.snapshot.sourceSerial != next.sourceSerial
-      || !shell::dock::sameDockItemSet(instance.snapshot, next);
+  const bool needRebuild =
+      instance.snapshot.sourceSerial != next.sourceSerial || !shell::dock::sameDockItemSet(instance.snapshot, next);
   instance.snapshot = std::move(next);
 
   return needRebuild;
