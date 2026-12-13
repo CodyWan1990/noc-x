@@ -2,7 +2,6 @@
 #include "config/config_merge.h"
 #include "config/config_service.h"
 #include "config/config_validate.h"
-#include "config/schema/ranges.h"
 #include "config/widget_config.h"
 #include "core/files/resource_paths.h"
 #include "core/input/key_chord.h"
@@ -158,168 +157,14 @@ namespace {
   }
 
   BarConfig applyMonitorOverrideForComparison(const BarConfig& base, const BarMonitorOverride& ovr) {
-    BarConfig resolved = base;
+    BarConfig resolved = resolveBarMonitorOverride(base, ovr);
     resolved.monitorOverrides.clear();
-    if (ovr.position) {
-      resolved.position = *ovr.position;
-    }
-    if (ovr.enabled) {
-      resolved.enabled = *ovr.enabled;
-    }
-    if (ovr.autoHide) {
-      resolved.autoHide = *ovr.autoHide;
-    }
-    if (ovr.autoHideDelayMs) {
-      resolved.autoHideDelayMs = *ovr.autoHideDelayMs;
-    }
-    if (ovr.smartAutoHide) {
-      resolved.smartAutoHide = *ovr.smartAutoHide;
-    }
-    if (ovr.autoHideReserveSpace) {
-      resolved.autoHideReserveSpace = *ovr.autoHideReserveSpace;
-    }
-    if (ovr.showOnWorkspaceSwitch) {
-      resolved.showOnWorkspaceSwitch = *ovr.showOnWorkspaceSwitch;
-    }
-    if (ovr.reserveSpace) {
-      resolved.reserveSpace = *ovr.reserveSpace;
-    }
-    if (ovr.thickness) {
-      resolved.thickness = *ovr.thickness;
-    }
-    if (ovr.backgroundOpacity) {
-      resolved.backgroundOpacity = *ovr.backgroundOpacity;
-    }
-    if (ovr.compositorBlur) {
-      resolved.compositorBlur = *ovr.compositorBlur;
-    }
-    if (ovr.border) {
-      resolved.border = *ovr.border;
-    }
-    if (ovr.borderWidth) {
-      resolved.borderWidth = *ovr.borderWidth;
-    }
-    if (ovr.radius) {
-      resolved.radius = *ovr.radius;
-      resolved.radiusTopLeft = *ovr.radius;
-      resolved.radiusTopRight = *ovr.radius;
-      resolved.radiusBottomLeft = *ovr.radius;
-      resolved.radiusBottomRight = *ovr.radius;
-    }
-    if (ovr.radiusTopLeft) {
-      resolved.radiusTopLeft = *ovr.radiusTopLeft;
-    }
-    if (ovr.radiusTopRight) {
-      resolved.radiusTopRight = *ovr.radiusTopRight;
-    }
-    if (ovr.radiusBottomLeft) {
-      resolved.radiusBottomLeft = *ovr.radiusBottomLeft;
-    }
-    if (ovr.radiusBottomRight) {
-      resolved.radiusBottomRight = *ovr.radiusBottomRight;
-    }
-    if (ovr.concaveEdgeCorners) {
-      resolved.concaveEdgeCorners = *ovr.concaveEdgeCorners;
-    }
-    if (ovr.marginEnds) {
-      resolved.marginEnds = *ovr.marginEnds;
-    }
-    if (ovr.marginEdge) {
-      resolved.marginEdge = *ovr.marginEdge;
-    }
-    if (ovr.marginOppositeEdge) {
-      resolved.marginOppositeEdge = *ovr.marginOppositeEdge;
-    }
-    if (ovr.padding) {
-      resolved.padding = *ovr.padding;
-    }
-    if (ovr.widgetSpacing) {
-      resolved.widgetSpacing = *ovr.widgetSpacing;
-    }
-    if (ovr.shadow) {
-      resolved.shadow = *ovr.shadow;
-    }
-    if (ovr.contactShadow) {
-      resolved.contactShadow = *ovr.contactShadow;
-    }
-    if (ovr.panelOverlap) {
-      resolved.panelOverlap = *ovr.panelOverlap;
-    }
-    if (ovr.capsuleThickness) {
-      resolved.capsuleThickness = *ovr.capsuleThickness;
-    }
-    if (ovr.fontFamily) {
-      resolved.fontFamily = *ovr.fontFamily;
-    }
-    if (ovr.startWidgets) {
-      resolved.startWidgets = *ovr.startWidgets;
-    }
-    if (ovr.centerWidgets) {
-      resolved.centerWidgets = *ovr.centerWidgets;
-    }
-    if (ovr.endWidgets) {
-      resolved.endWidgets = *ovr.endWidgets;
-    }
-    if (ovr.scale) {
-      resolved.scale = *ovr.scale;
-    }
-    if (ovr.fontScale) {
-      resolved.fontScale = *ovr.fontScale;
-    }
-    if (ovr.widgetCapsuleDefault) {
-      resolved.widgetCapsuleDefault = *ovr.widgetCapsuleDefault;
-    }
-    if (ovr.widgetCapsuleFill) {
-      resolved.widgetCapsuleFill = *ovr.widgetCapsuleFill;
-    }
-    if (ovr.widgetCapsuleBorderSpecified) {
-      resolved.widgetCapsuleBorderSpecified = true;
-      resolved.widgetCapsuleBorder = ovr.widgetCapsuleBorder;
-    }
-    if (ovr.widgetCapsuleForeground) {
-      resolved.widgetCapsuleForeground = *ovr.widgetCapsuleForeground;
-    }
-    if (ovr.widgetColor) {
-      resolved.widgetColor = *ovr.widgetColor;
-    }
-    if (ovr.widgetIconColor) {
-      resolved.widgetIconColor = *ovr.widgetIconColor;
-    }
-    if (ovr.widgetCapsuleGroups) {
-      resolved.widgetCapsuleGroups = *ovr.widgetCapsuleGroups;
-    }
-    if (ovr.widgetCapsulePadding) {
-      resolved.widgetCapsulePadding = std::clamp(static_cast<float>(*ovr.widgetCapsulePadding), 0.0F, 48.0F);
-    }
-    if (ovr.widgetCapsuleRadius.has_value()) {
-      resolved.widgetCapsuleRadius = std::clamp(*ovr.widgetCapsuleRadius, 0.0, 80.0);
-    }
-    if (ovr.widgetCapsuleOpacity) {
-      resolved.widgetCapsuleOpacity = std::clamp(static_cast<float>(*ovr.widgetCapsuleOpacity), 0.0F, 1.0F);
-    }
-    if (ovr.widgetCapsuleBorderWidth) {
-      resolved.widgetCapsuleBorderWidth = noctalia::config::schema::applyRange(
-          *ovr.widgetCapsuleBorderWidth, noctalia::config::schema::kBarCapsuleBorderWidthRange
-      );
-    }
-    if (ovr.hoverHighlight) {
-      resolved.hoverHighlight = *ovr.hoverHighlight;
-    }
-    if (ovr.showTooltip) {
-      resolved.showTooltip = *ovr.showTooltip;
-    }
-    if (ovr.deadZone.actions) {
-      resolved.deadZone.actions = *ovr.deadZone.actions;
-    }
-    if (ovr.deadZone.clickThrough) {
-      resolved.deadZone.clickThrough = *ovr.deadZone.clickThrough;
-    }
     return resolved;
   }
 
   bool barMonitorOverrideEqual(const BarConfig& base, const BarMonitorOverride& a, const BarMonitorOverride& b) {
     return a.match == b.match
-        && barBaseConfigEqual(applyMonitorOverrideForComparison(base, a), applyMonitorOverrideForComparison(base, b));
+        && applyMonitorOverrideForComparison(base, a) == applyMonitorOverrideForComparison(base, b);
   }
 
   bool barConfigEqual(const BarConfig& a, const BarConfig& b) {
@@ -391,42 +236,7 @@ namespace {
         && keybindSetEqual(a.selectAll, b.selectAll, KeybindAction::SelectAll);
   }
 
-  // Override-effectiveness equality. Every config section uses its compiler-generated operator== (exact
-  // member-wise compare) so that adding a field cannot silently break override persistence. The only
-  // exceptions are the sections whose comparison carries semantics operator== can't express:
-  //   - bars: monitor overrides are resolved + clamped before comparing (barConfigEqual)
-  //   - widgets / desktop widgets: settings compared with int/double coercion (widgetMapEqual / desktopWidgetEqual)
-  //   - keybinds: an empty configured set and its built-in default set have the same runtime behavior
-  bool configEqual(const Config& a, const Config& b) {
-    return vectorEqual(a.bars, b.bars, barConfigEqual)
-        && widgetMapEqual(a.widgets, b.widgets)
-        && desktopWidgetsConfigEqual(a.desktopWidgets, b.desktopWidgets)
-        && a.hotCorners == b.hotCorners
-        && lockscreenWidgetsConfigEqual(a.lockscreenWidgets, b.lockscreenWidgets)
-        && a.wallpaper == b.wallpaper
-        && a.backdrop == b.backdrop
-        && a.lockscreen == b.lockscreen
-        && a.dock == b.dock
-        && a.shell == b.shell
-        && a.osd == b.osd
-        && a.notification == b.notification
-        && a.weather == b.weather
-        && a.calendar == b.calendar
-        && a.system == b.system
-        && a.audio == b.audio
-        && a.brightness == b.brightness
-        && a.battery == b.battery
-        && a.bluetooth == b.bluetooth
-        && keybindsConfigEqual(a.keybinds, b.keybinds)
-        && a.nightlight == b.nightlight
-        && a.location == b.location
-        && a.idle == b.idle
-        && a.hooks == b.hooks
-        && a.theme == b.theme
-        && a.accessibility == b.accessibility
-        && a.controlCenter == b.controlCenter
-        && pluginsConfigEqual(a.plugins, b.plugins);
-  }
+  bool configEqual(const Config& a, const Config& b) { return !computeConfigChangeSet(a, b).any(); }
 
   toml::table* ensureTable(toml::table& parent, std::string_view key) {
     if (auto* existing = parent.get_as<toml::table>(key)) {

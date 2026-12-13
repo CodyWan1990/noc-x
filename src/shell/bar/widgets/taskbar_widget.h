@@ -232,8 +232,6 @@ private:
   bool workspaceUsesFocusedStyle(const WorkspaceModel& model) const noexcept;
   ColorSpec workspaceFillColor(const WorkspaceModel& model) const;
   ColorSpec workspaceTextColor(const WorkspaceModel& model) const;
-  static ColorSpec readableColorForFill(const ColorSpec& fill);
-  static ColorRole onRoleForFill(ColorRole fill);
   static bool taskInWorkspaceGroup(const TaskModel& task, const WorkspaceModel& ws);
   static const TaskModel*
   resolveTask(const std::vector<TaskModel>& tasks, TaskRef ref, std::uint64_t currentGeneration);

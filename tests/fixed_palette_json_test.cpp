@@ -1,9 +1,8 @@
 #include "render/core/color.h"
 #include "tests/test_check.h"
+#include "tests/test_environment.h"
 #include "theme/fixed_palette_json.h"
 
-#include <algorithm>
-#include <array>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -14,31 +13,7 @@ namespace {
 
   using noctalia::theme::parsePaletteFile;
 
-  class TempDir {
-  public:
-    TempDir() {
-      std::string pattern = (std::filesystem::temp_directory_path() / "noctalia-fixed-palette-json-XXXXXX").string();
-      std::array<char, 4096> buffer{};
-      TEST_CHECK(pattern.size() < buffer.size());
-      std::ranges::copy(pattern, buffer.begin());
-      const char* result = ::mkdtemp(buffer.data());
-      TEST_CHECK(result != nullptr);
-      m_path = result;
-    }
-
-    ~TempDir() {
-      std::error_code ec;
-      std::filesystem::remove_all(m_path, ec);
-    }
-
-    TempDir(const TempDir&) = delete;
-    TempDir& operator=(const TempDir&) = delete;
-
-    const std::filesystem::path& path() const { return m_path; }
-
-  private:
-    std::filesystem::path m_path;
-  };
+  using noctalia::test::TempDir;
 
   // A format 1 dark mode with every role except the two whose names changed meaning between formats.
   nlohmann::json version1Mode() {

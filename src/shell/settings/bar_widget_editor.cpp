@@ -26,7 +26,6 @@
 #include "ui/style.h"
 
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -206,19 +205,6 @@ namespace settings {
       return path;
     }
 
-    std::string laneLabel(std::string_view lane) {
-      if (lane == "start") {
-        return i18n::tr("settings.entities.widget.lanes.start");
-      }
-      if (lane == "center") {
-        return i18n::tr("settings.entities.widget.lanes.center");
-      }
-      if (lane == "end") {
-        return i18n::tr("settings.entities.widget.lanes.end");
-      }
-      return std::string(lane);
-    }
-
     std::vector<std::string> barWidgetItemsForPath(const Config& cfg, const std::vector<std::string>& path) {
       if (!isBarWidgetListPath(path) || path.size() < 3) {
         return {};
@@ -314,38 +300,6 @@ namespace settings {
         return colorSpecFromRole(ColorRole::Error);
       }
       return colorSpecFromRole(ColorRole::OnSurfaceVariant);
-    }
-
-    void collectWidgetReferenceNames(const std::vector<std::string>& widgets, std::unordered_set<std::string>& seen) {
-      for (const auto& widget : widgets) {
-        seen.insert(widget);
-      }
-    }
-
-    bool widgetReferenceNameExists(const Config& cfg, std::string_view name) {
-      const std::string key(name);
-      if (isBuiltInWidgetType(name) || cfg.widgets.contains(key)) {
-        return true;
-      }
-
-      std::unordered_set<std::string> seen;
-      for (const auto& bar : cfg.bars) {
-        collectWidgetReferenceNames(bar.startWidgets, seen);
-        collectWidgetReferenceNames(bar.centerWidgets, seen);
-        collectWidgetReferenceNames(bar.endWidgets, seen);
-        for (const auto& ovr : bar.monitorOverrides) {
-          if (ovr.startWidgets.has_value()) {
-            collectWidgetReferenceNames(*ovr.startWidgets, seen);
-          }
-          if (ovr.centerWidgets.has_value()) {
-            collectWidgetReferenceNames(*ovr.centerWidgets, seen);
-          }
-          if (ovr.endWidgets.has_value()) {
-            collectWidgetReferenceNames(*ovr.endWidgets, seen);
-          }
-        }
-      }
-      return seen.contains(key);
     }
 
     bool removeWidgetReference(std::vector<std::string>& items, std::string_view widgetName) {
@@ -493,16 +447,6 @@ namespace settings {
         }
       }
       return false;
-    }
-
-    bool isValidWidgetInstanceId(std::string_view id) {
-      if (id.empty()) {
-        return false;
-      }
-      return std::ranges::all_of(id, [&](char c) {
-        const auto uc = static_cast<unsigned char>(c);
-        return std::isalnum(uc) != 0 || c == '_' || c == '-';
-      });
     }
 
     bool canRenameWidgetInstance(const Config& cfg, std::string_view oldName, std::string_view newName) {

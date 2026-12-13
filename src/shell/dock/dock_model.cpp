@@ -83,11 +83,8 @@ namespace {
 
 namespace shell::dock {
 
-  OutputHandle* dockFilterOutput(const DockConfig& cfg, OutputHandle* instanceOutput) {
-    if (!cfg.activeMonitorOnly) {
-      return nullptr;
-    }
-    return instanceOutput;
+  std::string dockFilterOutput(const DockConfig& cfg, const std::string& connector) {
+    return cfg.activeMonitorOnly ? connector : std::string{};
   }
 
   std::string currentActiveEntryIdLower(const CompositorPlatform& platform) {
@@ -126,29 +123,18 @@ namespace shell::dock {
 
   } // namespace
 
-  std::vector<ToplevelInfo>
-  windowsForDockItem(CompositorPlatform& platform, const DockItemModel& item, OutputHandle* outputFilter) {
-    return windowsForDockItem(platform, item.windowLookupIdLower, item.windowLookupWmClassLower, outputFilter);
-  }
-
-  std::vector<ToplevelInfo> windowsForDockItem(
-      CompositorPlatform& platform, std::string_view idLower, std::string_view wmClassLower, OutputHandle* outputFilter
-  ) {
-    return platform.enrichedWindowsForApp(std::string(idLower), std::string(wmClassLower), outputFilter);
-  }
-
   DockSnapshot buildDockSnapshot(DockModelDependencies deps) {
     DockSnapshot snapshot;
-    snapshot.output = deps.output;
-    snapshot.filterOutput = dockFilterOutput(deps.config, deps.output);
+    const std::string outputFilter = dockFilterOutput(deps.config, deps.connector);
     snapshot.sourceSerial = deps.sourceSerial;
 
-    OutputHandle* const activeOutput = deps.platform.activeToplevelOutput();
-    snapshot.activeAppIdLower =
-        (deps.config.activeMonitorOnly && activeOutput != deps.output) ? std::string{} : deps.globalActiveIdLower;
+    const auto* activeOutput = deps.config.activeMonitorOnly ? deps.platform.focusedX11Output() : nullptr;
+    if (!deps.config.activeMonitorOnly || (activeOutput != nullptr && activeOutput->connectorName == deps.connector)) {
+      snapshot.activeAppIdLower = deps.globalActiveIdLower;
+    }
 
     const auto runningIds =
-        deps.config.showRunning ? deps.platform.runningAppIds(snapshot.filterOutput) : std::vector<std::string>{};
+        deps.config.showRunning ? deps.platform.runningAppIds(outputFilter) : std::vector<std::string>{};
     const auto& resolvedRunning = resolveRunningAppsCached(runningIds, deps.pinnedEntries);
 
     std::unordered_map<std::string, std::string> compositorIdByEntryId;
@@ -184,7 +170,9 @@ namespace shell::dock {
       }
 
       dockItem.active = !snapshot.activeAppIdLower.empty() && snapshot.activeAppIdLower == dockItem.idLower;
-      const auto windows = windowsForDockItem(deps.platform, dockItem, snapshot.filterOutput);
+      const auto windows = deps.platform.windowsForApp(
+          dockItem.windowLookupIdLower, dockItem.windowLookupWmClassLower, outputFilter
+      );
       dockItem.running = dockItem.running || !windows.empty();
       dockItem.instanceCount = windows.size();
       for (const auto& window : windows) {

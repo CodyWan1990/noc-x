@@ -269,8 +269,6 @@ namespace FileUtils {
   // Infer the client's config root from a template output path (e.g.
   // $XDG_CONFIG_HOME/vesktop/themes/file.css → $XDG_CONFIG_HOME/vesktop).
   // Returns nullopt when no recognisable client-root pattern is found.
-  // This mirrors the logic in template_engine's shouldSkipTemplateOutput so
-  // tooltips can filter to only paths that will actually be written.
   inline std::optional<std::filesystem::path> inferClientConfigRoot(const std::filesystem::path& outputPath) {
     std::vector<std::filesystem::path> parts;
     parts.reserve(16);

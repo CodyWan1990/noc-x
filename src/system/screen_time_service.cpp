@@ -198,6 +198,48 @@ namespace {
     return baseKey;
   }
 
+  void rankApps(ScreenTimeSnapshot& snapshot, const std::unordered_map<std::string, std::chrono::seconds>& mergedApps) {
+    snapshot.apps.reserve(mergedApps.size());
+    for (const auto& [appKey, seconds] : mergedApps) {
+      std::string displayName = displayNameForAppKey(appKey);
+      if (displayName.empty()) {
+        displayName = appKey;
+      }
+      snapshot.apps.push_back(
+          ScreenTimeAppUsage{
+              .appKey = appKey,
+              .displayName = std::move(displayName),
+              .total = seconds,
+          }
+      );
+    }
+
+    std::ranges::sort(snapshot.apps, [](const ScreenTimeAppUsage& a, const ScreenTimeAppUsage& b) {
+      if (a.total != b.total) {
+        return a.total > b.total;
+      }
+      return a.displayName < b.displayName;
+    });
+
+    const std::size_t chartCount = std::min(snapshot.apps.size(), kMaxChartSeries);
+    snapshot.chartSeries.reserve(chartCount);
+    for (std::size_t i = 0; i < chartCount; ++i) {
+      const auto& app = snapshot.apps[i];
+      snapshot.chartSeries.push_back(
+          ScreenTimeChartSeries{
+              .appKey = app.appKey,
+              .displayName = app.displayName,
+              .buckets = std::vector<std::chrono::seconds>(snapshot.buckets.size()),
+              .total = app.total,
+              .chartColor = app.chartColor,
+          }
+      );
+    }
+    if (snapshot.apps.size() > kMaxListedApps) {
+      snapshot.apps.resize(kMaxListedApps);
+    }
+  }
+
 } // namespace
 
 std::chrono::seconds ScreenTimeService::sumApps(const DayRecord& day) {
@@ -484,47 +526,11 @@ ScreenTimeSnapshot ScreenTimeService::buildHourlySnapshot(const DayRecord& day) 
     }
   }
 
-  snapshot.apps.reserve(mergedApps.size());
-  for (const auto& [appKey, seconds] : mergedApps) {
-    std::string displayName = displayNameForAppKey(appKey);
-    if (displayName.empty()) {
-      displayName = appKey;
-    }
-    snapshot.apps.push_back(
-        ScreenTimeAppUsage{
-            .appKey = appKey,
-            .displayName = std::move(displayName),
-            .total = seconds,
-        }
-    );
-  }
-
-  std::ranges::sort(snapshot.apps, [](const ScreenTimeAppUsage& a, const ScreenTimeAppUsage& b) {
-    if (a.total != b.total) {
-      return a.total > b.total;
-    }
-    return a.displayName < b.displayName;
-  });
-
-  std::vector<ScreenTimeAppUsage> rankedApps = std::move(snapshot.apps);
-  snapshot.apps.assign(
-      rankedApps.begin(), rankedApps.begin() + static_cast<std::ptrdiff_t>(std::min(rankedApps.size(), kMaxListedApps))
-  );
-
-  const std::size_t chartCount = std::min(rankedApps.size(), kMaxChartSeries);
-  snapshot.chartSeries.reserve(chartCount);
-  for (std::size_t i = 0; i < chartCount; ++i) {
-    const auto& app = rankedApps[i];
-    ScreenTimeChartSeries series{
-        .appKey = app.appKey,
-        .displayName = app.displayName,
-        .buckets = std::vector<std::chrono::seconds>(snapshot.buckets.size()),
-        .total = app.total,
-        .chartColor = app.chartColor,
-    };
+  rankApps(snapshot, mergedApps);
+  for (auto& series : snapshot.chartSeries) {
     bool matchedHourly = false;
     for (const auto& [storedKey, hourly] : materialized.appHourly) {
-      if (canonicalAppKey(storedKey) != app.appKey) {
+      if (canonicalAppKey(storedKey) != series.appKey) {
         continue;
       }
       matchedHourly = true;
@@ -533,12 +539,11 @@ ScreenTimeSnapshot ScreenTimeService::buildHourlySnapshot(const DayRecord& day) 
       }
     }
     if (!matchedHourly) {
-      const std::chrono::seconds appTotal = appSecondsForKey(materialized, app.appKey);
+      const std::chrono::seconds appTotal = appSecondsForKey(materialized, series.appKey);
       if (appTotal.count() > 0) {
         distributeSecondsAcrossHourly(appTotal, materialized, series.buckets);
       }
     }
-    snapshot.chartSeries.push_back(std::move(series));
   }
 
   return snapshot;
@@ -611,56 +616,19 @@ ScreenTimeSnapshot ScreenTimeService::snapshot(int rangeDays) {
     snapshot.total += dayTotal;
   }
 
-  snapshot.apps.reserve(mergedApps.size());
-  for (const auto& [appKey, seconds] : mergedApps) {
-    std::string displayName = displayNameForAppKey(appKey);
-    if (displayName.empty()) {
-      displayName = appKey;
-    }
-    snapshot.apps.push_back(
-        ScreenTimeAppUsage{
-            .appKey = appKey,
-            .displayName = std::move(displayName),
-            .total = seconds,
-        }
-    );
-  }
-
-  std::ranges::sort(snapshot.apps, [](const ScreenTimeAppUsage& a, const ScreenTimeAppUsage& b) {
-    if (a.total != b.total) {
-      return a.total > b.total;
-    }
-    return a.displayName < b.displayName;
-  });
-
-  std::vector<ScreenTimeAppUsage> rankedApps = std::move(snapshot.apps);
-  snapshot.apps.assign(
-      rankedApps.begin(), rankedApps.begin() + static_cast<std::ptrdiff_t>(std::min(rankedApps.size(), kMaxListedApps))
-  );
-
-  const std::size_t chartCount = std::min(rankedApps.size(), kMaxChartSeries);
-  snapshot.chartSeries.reserve(chartCount);
-  for (std::size_t i = 0; i < chartCount; ++i) {
-    const auto& app = rankedApps[i];
-    ScreenTimeChartSeries series{
-        .appKey = app.appKey,
-        .displayName = app.displayName,
-        .buckets = std::vector<std::chrono::seconds>(snapshot.buckets.size()),
-        .total = app.total,
-        .chartColor = app.chartColor,
-    };
+  rankApps(snapshot, mergedApps);
+  for (auto& series : snapshot.chartSeries) {
     for (std::size_t dayIndex = 0; dayIndex < dayKeys.size(); ++dayIndex) {
       const DayRecord* day = dayRecordForKey(dayKeys[dayIndex]);
       if (day == nullptr) {
         continue;
       }
       for (const auto& [storedKey, seconds] : day->apps) {
-        if (canonicalAppKey(storedKey) == app.appKey) {
+        if (canonicalAppKey(storedKey) == series.appKey) {
           series.buckets[dayIndex] += seconds;
         }
       }
     }
-    snapshot.chartSeries.push_back(std::move(series));
   }
 
   return snapshot;

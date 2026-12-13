@@ -8,7 +8,6 @@
 #include "calendar/calendar_service.h"
 #include "capture/screenshot_service.h"
 #include "compositors/compositor_platform.h"
-#include "compositors/keyboard_layout_poll_source.h"
 #include "compositors/workspace_alert_service.h"
 #include "compositors/workspace_poll_source.h"
 #include "config/config_poll_source.h"
@@ -420,7 +419,6 @@ private:
   ClipboardPollSource m_clipboardPollSource{m_clipboardService};
   TimerPollSource m_timerPollSource;
   WorkspacePollSource m_workspacePollSource{m_compositorPlatform};
-  KeyboardLayoutPollSource m_keyboardLayoutPollSource{m_compositorPlatform};
   LockKeysPollSource m_lockKeysPollSource{m_lockKeysService};
   std::unique_ptr<BrightnessPollSource> m_brightnessPollSource;
   std::unique_ptr<PipeWirePollSource> m_pipewirePollSource;

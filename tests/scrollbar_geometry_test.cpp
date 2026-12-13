@@ -2,6 +2,7 @@
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "tests/test_check.h"
+#include "tests/test_renderers.h"
 #include "ui/controls/box.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/scrollbar.h"
@@ -17,29 +18,7 @@
 
 namespace {
 
-  class StubRenderer final : public Renderer {
-  public:
-    TextMetrics measureText(
-        std::string_view, float fontSize, const TextFont&, float, int, TextAlign, TextEllipsize, bool
-    ) override {
-      return TextMetrics{.bottom = fontSize};
-    }
-
-    TextMetrics measureFont(float fontSize, const TextFont&) override { return TextMetrics{.bottom = fontSize}; }
-
-    void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
-    ) override {}
-
-    void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
-    ) override {}
-
-    TextMetrics measureGlyph(char32_t, float) override { return TextMetrics{}; }
-
-    TextureManager& textureManager() override { std::abort(); }
-    float renderScale() const noexcept override { return 1.0F; }
-  };
+  using noctalia::test::StubRenderer;
 
   // Scrollbar composes its children in this order.
   constexpr std::size_t kTrackIndex = 0;

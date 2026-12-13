@@ -166,8 +166,12 @@ OutputHandle* CompositorPlatform::activeToplevelOutput() const {
 }
 
 std::vector<std::string> CompositorPlatform::runningAppIds(OutputHandle* outputFilter) const {
+  return runningAppIds(connectorNameForOutput(outputFilter));
+}
+
+std::vector<std::string> CompositorPlatform::runningAppIds(const std::string& connector) const {
   std::vector<std::string> ids;
-  for (const auto& window : m_bspwm->workspaceWindows(outputFilter)) {
+  for (const auto& window : m_bspwm->workspaceWindows(connector)) {
     if (!window.appId.empty() && std::ranges::find(ids, window.appId) == ids.end()) {
       ids.push_back(window.appId);
     }
@@ -178,8 +182,14 @@ std::vector<std::string> CompositorPlatform::runningAppIds(OutputHandle* outputF
 std::vector<ToplevelInfo> CompositorPlatform::windowsForApp(
     const std::string& idLower, const std::string& wmClassLower, OutputHandle* outputFilter
 ) const {
+  return windowsForApp(idLower, wmClassLower, connectorNameForOutput(outputFilter));
+}
+
+std::vector<ToplevelInfo> CompositorPlatform::windowsForApp(
+    const std::string& idLower, const std::string& wmClassLower, const std::string& connector
+) const {
   std::vector<ToplevelInfo> result;
-  for (const auto& window : m_bspwm->workspaceWindows(outputFilter)) {
+  for (const auto& window : m_bspwm->workspaceWindows(connector)) {
     if (app_identity::matchesLower(StringUtils::toLower(window.appId), idLower, wmClassLower, {})) {
       result.push_back(bspwmToplevelInfo(window, *m_bspwm));
     }
@@ -535,6 +545,12 @@ void CompositorPlatform::prepareAppLaunchOnOutput(OutputHandle* output) {
   }
 }
 
+void CompositorPlatform::prepareAppLaunchOnOutput(const std::string& connector) {
+  if (!connector.empty()) {
+    (void)m_bspwm->focusOutput(connector);
+  }
+}
+
 void CompositorPlatform::moveToplevelToOutput(const ToplevelInfo& window, OutputHandle* output) {
   if (output != nullptr) {
     (void)m_bspwm->moveWindowToOutput(window.identifier, connectorNameForOutput(output));
@@ -575,7 +591,6 @@ void CompositorPlatform::setKeyboardLayoutChangeCallback(ChangeCallback callback
   m_keyboardLayoutChangeCallback = std::move(callback);
   if (m_keyboardLayoutBackend != nullptr) {
     m_keyboardLayoutBackend->setChangeCallback(m_keyboardLayoutChangeCallback);
-    m_keyboardLayoutBackend->connectSocket();
   }
 }
 

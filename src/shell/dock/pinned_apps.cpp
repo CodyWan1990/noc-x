@@ -1,6 +1,7 @@
 #include "shell/dock/pinned_apps.h"
 
 #include "core/log.h"
+#include "system/app_identity.h"
 #include "system/internal_app_metadata.h"
 
 #include <algorithm>
@@ -9,6 +10,14 @@ namespace shell::dock::pinned_apps {
   namespace {
 
     constexpr Logger kLog("dock");
+
+    const DesktopEntry* findPin(std::string_view id, const std::vector<DesktopEntry>& entries) {
+      const auto exact = std::ranges::find(entries, id, &DesktopEntry::id);
+      if (exact != entries.end()) {
+        return exact->hidden || exact->noDisplay ? nullptr : &*exact;
+      }
+      return app_identity::findFlatpakAlias(id, entries);
+    }
 
     DesktopEntry placeholderEntry(std::string_view pinnedId) {
       DesktopEntry placeholder;
@@ -25,7 +34,14 @@ namespace shell::dock::pinned_apps {
       return false;
     }
 
-    return entry.id == pinnedId;
+    if (entry.id == pinnedId) {
+      return true;
+    }
+    if (entry.origin != DesktopEntryOrigin::Flatpak) {
+      return false;
+    }
+    const auto* match = findPin(pinnedId, desktopEntries());
+    return match != nullptr && match->id == entry.id;
   }
 
   bool containsEntry(const std::vector<std::string>& pinned, const DesktopEntry& entry) {
@@ -42,14 +58,11 @@ namespace shell::dock::pinned_apps {
 
     const auto& entries = desktopEntries();
     for (const auto& pinnedId : pinned) {
-      const auto match = std::ranges::find_if(entries, [&](const DesktopEntry& entry) {
-        return !entry.hidden && !entry.noDisplay && entry.id == pinnedId;
-      });
-
-      DesktopEntry entry = match != entries.end() ? *match : [&] {
+      const auto* match = findPin(pinnedId, entries);
+      if (match == nullptr) {
         kLog.debug("pinned app not found: {}", pinnedId);
-        return placeholderEntry(pinnedId);
-      }();
+      }
+      DesktopEntry entry = match != nullptr ? *match : placeholderEntry(pinnedId);
       internal_apps::applyMetadataToDesktopEntry(entry);
       resolved.push_back(std::move(entry));
     }

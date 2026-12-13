@@ -453,6 +453,51 @@ namespace settings {
       );
     }
 
+    void forEachWidgetLane(const Config& cfg, auto visit) {
+      for (const auto& bar : cfg.bars) {
+        visit(bar.startWidgets);
+        visit(bar.centerWidgets);
+        visit(bar.endWidgets);
+        for (const auto& ovr : bar.monitorOverrides) {
+          if (ovr.startWidgets) {
+            visit(*ovr.startWidgets);
+          }
+          if (ovr.centerWidgets) {
+            visit(*ovr.centerWidgets);
+          }
+          if (ovr.endWidgets) {
+            visit(*ovr.endWidgets);
+          }
+        }
+      }
+    }
+
+    std::unordered_set<std::string> collectWidgetReferenceNames(const Config& cfg) {
+      std::unordered_set<std::string> seen;
+      forEachWidgetLane(cfg, [&](const auto& lane) { seen.insert(lane.begin(), lane.end()); });
+      return seen;
+    }
+
+    std::string normalizedWidgetInstanceBase(std::string_view type) {
+      std::string out;
+      out.reserve(type.size());
+      bool lastUnderscore = false;
+      for (char c : type) {
+        const auto uc = static_cast<unsigned char>(c);
+        if (std::isalnum(uc)) {
+          out.push_back(static_cast<char>(std::tolower(uc)));
+          lastUnderscore = false;
+        } else if (!lastUnderscore && !out.empty()) {
+          out.push_back('_');
+          lastUnderscore = true;
+        }
+      }
+      while (!out.empty() && out.back() == '_') {
+        out.pop_back();
+      }
+      return out.empty() ? std::string("widget") : out;
+    }
+
     void collectLaneUnknowns(
         const std::vector<std::string>& widgets, std::vector<WidgetPickerEntry>& entries,
         std::unordered_set<std::string>& seen, const Config& cfg
@@ -470,6 +515,46 @@ namespace settings {
   const std::vector<WidgetTypeSpec>& widgetTypeSpecs() { return kWidgetTypeSpecs; }
 
   bool isBuiltInWidgetType(std::string_view type) { return findWidgetTypeSpec(type) != nullptr; }
+
+  std::string laneLabel(std::string_view lane) {
+    if (lane == "start") {
+      return i18n::tr("settings.entities.widget.lanes.start");
+    }
+    if (lane == "center") {
+      return i18n::tr("settings.entities.widget.lanes.center");
+    }
+    if (lane == "end") {
+      return i18n::tr("settings.entities.widget.lanes.end");
+    }
+    return std::string(lane);
+  }
+
+  bool isValidWidgetInstanceId(std::string_view id) {
+    if (id.empty()) {
+      return false;
+    }
+    return std::ranges::all_of(id, [&](char c) {
+      const auto uc = static_cast<unsigned char>(c);
+      return std::isalnum(uc) != 0 || c == '_' || c == '-';
+    });
+  }
+
+  std::string nextWidgetInstanceId(const Config& cfg, std::string_view type) {
+    const std::string base = normalizedWidgetInstanceBase(type);
+    const auto seen = collectWidgetReferenceNames(cfg);
+    for (std::size_t index = 2; index < 10000; ++index) {
+      const std::string candidate = base + "_" + std::to_string(index);
+      if (!isBuiltInWidgetType(candidate) && !cfg.widgets.contains(candidate) && !seen.contains(candidate)) {
+        return candidate;
+      }
+    }
+    return base + "_custom";
+  }
+
+  bool widgetReferenceNameExists(const Config& cfg, std::string_view name) {
+    const std::string key(name);
+    return isBuiltInWidgetType(name) || cfg.widgets.contains(key) || collectWidgetReferenceNames(cfg).contains(key);
+  }
 
   std::optional<std::string> validateWidgetSemantics(std::string_view type, const WidgetConfig* config) {
     const auto* projection = findTypedWidgetDefinitionProjection(type);
@@ -583,22 +668,7 @@ namespace settings {
       );
     }
 
-    for (const auto& bar : cfg.bars) {
-      collectLaneUnknowns(bar.startWidgets, entries, seen, cfg);
-      collectLaneUnknowns(bar.centerWidgets, entries, seen, cfg);
-      collectLaneUnknowns(bar.endWidgets, entries, seen, cfg);
-      for (const auto& ovr : bar.monitorOverrides) {
-        if (ovr.startWidgets.has_value()) {
-          collectLaneUnknowns(*ovr.startWidgets, entries, seen, cfg);
-        }
-        if (ovr.centerWidgets.has_value()) {
-          collectLaneUnknowns(*ovr.centerWidgets, entries, seen, cfg);
-        }
-        if (ovr.endWidgets.has_value()) {
-          collectLaneUnknowns(*ovr.endWidgets, entries, seen, cfg);
-        }
-      }
-    }
+    forEachWidgetLane(cfg, [&](const auto& lane) { collectLaneUnknowns(lane, entries, seen, cfg); });
 
     std::ranges::sort(entries, [](const auto& a, const auto& b) {
       const int result = std::strcoll(a.label.c_str(), b.label.c_str());

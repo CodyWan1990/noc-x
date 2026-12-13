@@ -162,6 +162,8 @@ public:
   ColorSpec widgetIconColorOr(const ColorSpec& fallback) const noexcept;
 
 protected:
+  static ColorRole onRoleForFill(ColorRole fill);
+  static ColorSpec readableColorForFill(const ColorSpec& fill);
   void requestUpdate();
   void requestRedraw();
   void requestFrameTick();

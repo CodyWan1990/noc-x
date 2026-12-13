@@ -324,12 +324,18 @@ def check_smart_docks(binary):
     run("bspc", "monitor", "screen", "-n", "Left")
     run("bspc", "wm", "-a", "Right", "640x800+640+0")
     run("bspc", "monitor", "-f", "Right")
+    run("bspc", "config", "window_gap", "0")
+    run("bspc", "config", "border_width", "0")
     run("xdotool", "mousemove", "960", "300")
     config = Path.home() / "dock-test/noc-x"
     config.mkdir(parents=True)
     (config / "config.toml").write_text(
         '[shell]\nsetup_wizard_enabled=false\n[dock]\nenabled=true\nsmart_auto_hide=true\n'
-        'reserve_space=false\nmargin_edge=10\npinned=["noctalia-test"]\n'
+        'active_monitor_only=true\nreserve_space=false\nmargin_edge=10\npinned=["noctalia-test"]\n'
+    )
+    (Path.home() / ".local/share/applications/dock-test.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Dock Test\nExec=/bin/true\n"
+        "Icon=utilities-terminal\nStartupWMClass=DockTest\n"
     )
     env = dict(os.environ, XDG_CONFIG_HOME=str(config.parent), XDG_STATE_HOME=str(config.parent / "state"))
     with sp.Popen([binary], env=env) as shell:
@@ -343,18 +349,37 @@ def check_smart_docks(binary):
             def height(w):
                 return w.shape_query_extents().bounding_shape_extents_height
 
+            def width(w):
+                return w.shape_query_extents().bounding_shape_extents_width
+
+            def is_above(window, sibling):
+                children = root.query_tree().children
+                return sibling in children and window in children and children.index(window) > children.index(sibling)
+
             wait_for(lambda: height(left) > 2 and height(right) > 2, "visible docks on empty workspaces")
+            left_pins, right_pins = width(left), width(right)
             client = root.create_window(800, 120, 200, 200, 0, X.CopyFromParent)
             client.set_wm_class("dock-test", "DockTest")
             client.map()
             connection.sync()
             wait_for(lambda: height(left) > 2 and height(right) == 2, "hidden right dock")
+            wait_for(lambda: is_above(right, client), "hidden right dock above the newly mapped window")
             run("xdotool", "mousemove", "960", "799")
-            wait_for(lambda: height(right) > 2, "dock edge reveal")
+            wait_for(lambda: height(right) > 2 and width(right) > right_pins, "right dock reveals its local running app")
+            assert width(left) == left_pins, "left dock shows an app running on the right monitor"
             run("xdotool", "mousemove", "960", "300")
             wait_for(lambda: height(right) == 2, "dock hiding after pointer leave")
+            run("bspc", "node", hex(client.id), "-t", "fullscreen")
+            wait_for(lambda: is_above(client, right), "fullscreen window above the top-layer dock")
+            run("bspc", "node", hex(client.id), "-t", "tiled")
+            wait_for(lambda: is_above(right, client), "top-layer dock above the restored tiled window")
             run("bspc", "node", hex(client.id), "-m", "Left")
             wait_for(lambda: height(left) == 2 and height(right) > 2, "moved window on left monitor")
+            run("xdotool", "mousemove", "320", "799")
+            wait_for(lambda: height(left) > 2 and width(left) > left_pins, "left dock reveals the moved app")
+            assert width(right) == right_pins, "right dock shows an app moved to the left monitor"
+            run("xdotool", "mousemove", "320", "300")
+            wait_for(lambda: height(left) == 2, "left dock hiding after pointer leave")
             run("bspc", "node", hex(client.id), "-g", "hidden=on")
             wait_for(lambda: height(left) > 2, "hidden client on left monitor")
         finally:

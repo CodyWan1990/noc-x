@@ -276,6 +276,31 @@ namespace app_identity {
     );
   }
 
+  const DesktopEntry* findFlatpakAlias(std::string_view appKey, std::span<const DesktopEntry> entries) {
+    if (appKey.find_first_of("./") != std::string_view::npos) {
+      return nullptr;
+    }
+    const auto key = identityKey(appKey);
+    if (key.empty() || isGenericIdentityToken(key)) {
+      return nullptr;
+    }
+
+    const DesktopEntry* match = nullptr;
+    for (const auto& entry : entries) {
+      if (entry.origin != DesktopEntryOrigin::Flatpak
+          || entry.hidden
+          || entry.noDisplay
+          || !identityKeyMatches(key, appIdTail(entry.id))) {
+        continue;
+      }
+      if (match != nullptr && match->id != entry.id) {
+        return nullptr;
+      }
+      match = &entry;
+    }
+    return match;
+  }
+
   std::optional<DesktopEntry> findDesktopEntry(
       std::string_view appKey, std::span<const DesktopEntry> allEntries, std::span<const DesktopEntry> priorityEntries
   ) {
@@ -289,6 +314,9 @@ namespace app_identity {
     }
     if (auto matched = findBestRankedMatch(appLower, allEntries)) {
       return matched;
+    }
+    if (const auto* matched = findFlatpakAlias(appKey, allEntries)) {
+      return *matched;
     }
 
     if (auto matched = findDesktopEntryByIdTail(appKey, allEntries)) {

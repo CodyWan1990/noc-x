@@ -19,8 +19,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
-#include <fstream>
-#include <sstream>
 #include <utility>
 
 namespace {
@@ -32,16 +30,6 @@ namespace {
   using scripting::PluginLayerAnchor::Left;
   using scripting::PluginLayerAnchor::Right;
   using scripting::PluginLayerAnchor::Top;
-
-  std::string readFile(const std::filesystem::path& path) {
-    std::ifstream f(path);
-    if (!f) {
-      return {};
-    }
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-  }
 
   SurfaceLayer toSurfaceLayer(scripting::PluginLayerLevel level) {
     switch (level) {
@@ -396,7 +384,7 @@ void PluginLayer::startScript() {
     kLog.warn("layer '{}': no source path", m_entryId);
     return;
   }
-  std::string source = readFile(m_sourcePath);
+  std::string source = scripting::readPluginSource(m_sourcePath);
   if (source.empty()) {
     kLog.warn("layer '{}': failed to read '{}'", m_entryId, m_sourcePath.string());
     return;
@@ -421,7 +409,7 @@ void PluginLayer::startScript() {
 }
 
 void PluginLayer::reloadScript() {
-  std::string source = readFile(m_sourcePath);
+  std::string source = scripting::readPluginSource(m_sourcePath);
   auto name = m_sourcePath.filename().string();
   if (source.empty() || m_runtime == nullptr) {
     kLog.warn("hot reload: failed to reload '{}'", name);

@@ -864,6 +864,18 @@ void WeatherTab::sync(Renderer& renderer) {
     m_timeZoneRow->setVisible(showLocation);
   }
 
+  const auto clearDetails = [this] {
+    for (auto* label :
+         {m_windLabel, m_sunriseLabel, m_sunsetLabel, m_tempMaxLabel, m_tempMinLabel, m_feelsLikeLabel,
+          m_elevationLabel, m_uvIndexLabel, m_timeZoneLabel}) {
+      if (label != nullptr) {
+        label->setText("--");
+      }
+    }
+    setForecastVisibleRowCount(0);
+    hideEffect();
+  };
+
   if (m_weather == nullptr || !m_weather->enabled()) {
     m_currentGlyph->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
     m_currentTempLabel->setText("--°C");
@@ -875,69 +887,13 @@ void WeatherTab::sync(Renderer& renderer) {
     m_updatedLabel->setVisible(false);
     m_statusLabel->setText("");
     m_statusLabel->setVisible(false);
-    if (m_windLabel != nullptr) {
-      m_windLabel->setText("--");
-    }
-    if (m_sunriseLabel != nullptr) {
-      m_sunriseLabel->setText("--");
-    }
-    if (m_sunsetLabel != nullptr) {
-      m_sunsetLabel->setText("--");
-    }
-    if (m_tempMaxLabel != nullptr) {
-      m_tempMaxLabel->setText("--");
-    }
-    if (m_tempMinLabel != nullptr) {
-      m_tempMinLabel->setText("--");
-    }
-    if (m_feelsLikeLabel != nullptr) {
-      m_feelsLikeLabel->setText("--");
-    }
-    if (m_elevationLabel != nullptr) {
-      m_elevationLabel->setText("--");
-    }
-    if (m_uvIndexLabel != nullptr) {
-      m_uvIndexLabel->setText("--");
-    }
-    if (m_timeZoneLabel != nullptr) {
-      m_timeZoneLabel->setText("--");
-    }
-    setForecastVisibleRowCount(0);
-    hideEffect();
+    clearDetails();
     return;
   }
 
   if (!m_weather->locationConfigured()) {
     showLocationPrompt(true);
-    if (m_windLabel != nullptr) {
-      m_windLabel->setText("--");
-    }
-    if (m_sunriseLabel != nullptr) {
-      m_sunriseLabel->setText("--");
-    }
-    if (m_sunsetLabel != nullptr) {
-      m_sunsetLabel->setText("--");
-    }
-    if (m_tempMaxLabel != nullptr) {
-      m_tempMaxLabel->setText("--");
-    }
-    if (m_tempMinLabel != nullptr) {
-      m_tempMinLabel->setText("--");
-    }
-    if (m_feelsLikeLabel != nullptr) {
-      m_feelsLikeLabel->setText("--");
-    }
-    if (m_elevationLabel != nullptr) {
-      m_elevationLabel->setText("--");
-    }
-    if (m_uvIndexLabel != nullptr) {
-      m_uvIndexLabel->setText("--");
-    }
-    if (m_timeZoneLabel != nullptr) {
-      m_timeZoneLabel->setText("--");
-    }
-    setForecastVisibleRowCount(0);
-    hideEffect();
+    clearDetails();
     return;
   }
 
@@ -958,35 +914,7 @@ void WeatherTab::sync(Renderer& renderer) {
     m_updatedLabel->setVisible(false);
     m_statusLabel->setText(m_weather->error());
     m_statusLabel->setVisible(!m_weather->error().empty());
-    if (m_windLabel != nullptr) {
-      m_windLabel->setText("--");
-    }
-    if (m_sunriseLabel != nullptr) {
-      m_sunriseLabel->setText("--");
-    }
-    if (m_sunsetLabel != nullptr) {
-      m_sunsetLabel->setText("--");
-    }
-    if (m_tempMaxLabel != nullptr) {
-      m_tempMaxLabel->setText("--");
-    }
-    if (m_tempMinLabel != nullptr) {
-      m_tempMinLabel->setText("--");
-    }
-    if (m_feelsLikeLabel != nullptr) {
-      m_feelsLikeLabel->setText("--");
-    }
-    if (m_elevationLabel != nullptr) {
-      m_elevationLabel->setText("--");
-    }
-    if (m_uvIndexLabel != nullptr) {
-      m_uvIndexLabel->setText("--");
-    }
-    if (m_timeZoneLabel != nullptr) {
-      m_timeZoneLabel->setText("--");
-    }
-    setForecastVisibleRowCount(0);
-    hideEffect();
+    clearDetails();
     return;
   }
 

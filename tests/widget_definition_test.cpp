@@ -300,6 +300,14 @@ int main() {
       std::ranges::find(inputGestures, noctalia::bar::Gesture::Right, &noctalia::bar::GestureBinding::gesture);
   TEST_CHECK(inputMute != inputGestures.end() && inputMute->action == "mic-mute");
 
+  Config names;
+  names.widgets["clock_2"] = WidgetConfig{};
+  auto& bar = names.bars.emplace_back();
+  bar.startWidgets = {"clock_3"};
+  bar.monitorOverrides.emplace_back().endWidgets = std::vector<std::string>{"clock_4"};
+  TEST_CHECK(settings::nextWidgetInstanceId(names, "Clock") == "clock_5");
+  TEST_CHECK(settings::widgetReferenceNameExists(names, "clock_4"));
+
   Config glyphConfig;
   glyphConfig.widgets.emplace("mic", inputVolume);
   WidgetConfig networkDownload;

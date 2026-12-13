@@ -165,8 +165,6 @@ private:
   bool workspaceUsesFocusedStyle(const Workspace& workspace, std::uint32_t output) const;
   ColorSpec workspaceFillColor(const Workspace& workspace, std::uint32_t output) const;
   ColorSpec workspaceTextColor(const Workspace& workspace, std::uint32_t output) const;
-  static ColorRole onRoleForFill(ColorRole fill);
-  static ColorSpec readableColorForFill(const ColorSpec& fill);
 
   CompositorPlatform& m_platform;
   ConfigService& m_configService;

@@ -1,6 +1,7 @@
 #include "pipewire/audio_glyphs.h"
 #include "system/v4l2_camera.h"
 #include "tests/test_check.h"
+#include "tests/test_environment.h"
 
 #include <algorithm>
 #include <array>
@@ -34,30 +35,7 @@ namespace {
   constexpr std::uint32_t kOutputId = 43;
   constexpr std::uint32_t kOtherInputId = 44;
 
-  class EnvironmentVariable {
-  public:
-    EnvironmentVariable(std::string name, const std::string& value) : m_name(std::move(name)) {
-      if (const char* previous = std::getenv(m_name.c_str())) {
-        m_previous = previous;
-      }
-      TEST_CHECK(setenv(m_name.c_str(), value.c_str(), 1) == 0);
-    }
-
-    ~EnvironmentVariable() {
-      if (m_previous) {
-        TEST_CHECK(setenv(m_name.c_str(), m_previous->c_str(), 1) == 0);
-      } else {
-        TEST_CHECK(unsetenv(m_name.c_str()) == 0);
-      }
-    }
-
-    EnvironmentVariable(const EnvironmentVariable&) = delete;
-    EnvironmentVariable& operator=(const EnvironmentVariable&) = delete;
-
-  private:
-    std::string m_name;
-    std::optional<std::string> m_previous;
-  };
+  using noctalia::test::EnvironmentVariable;
 
   struct NodeProxy {
     spa_interface interface;

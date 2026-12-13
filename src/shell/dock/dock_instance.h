@@ -32,6 +32,7 @@ namespace shell::dock {
     std::function<void()> releasePadding;
     std::uint32_t outputName = 0;
     OutputHandle* output = nullptr;
+    std::string connectorName;
     std::int32_t scale = 1;
     // Output scale is not an integer, so a flush dock has to overlap the screen edge.
     bool fractionalScale = false;

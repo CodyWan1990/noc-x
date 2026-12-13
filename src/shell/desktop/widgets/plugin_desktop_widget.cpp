@@ -9,24 +9,12 @@
 
 #include <cstdlib>
 #include <format>
-#include <fstream>
-#include <sstream>
 #include <utility>
 
 namespace {
 
   constexpr Logger kLog("plugin-desktop-widget");
   constexpr int kDefaultUpdateIntervalMs = 1000;
-
-  std::string readFile(const std::filesystem::path& path) {
-    std::ifstream f(path);
-    if (!f) {
-      return {};
-    }
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-  }
 
 } // namespace
 
@@ -71,7 +59,7 @@ void PluginDesktopWidget::create() {
     kLog.warn("plugin desktop widget '{}': no source path", m_entryId);
     return;
   }
-  std::string source = readFile(m_sourcePath);
+  std::string source = scripting::readPluginSource(m_sourcePath);
   if (source.empty()) {
     kLog.warn("plugin desktop widget '{}': failed to read '{}'", m_entryId, m_sourcePath.string());
     return;
@@ -237,7 +225,7 @@ void PluginDesktopWidget::setupScriptWatch() {
 void PluginDesktopWidget::teardownScriptWatch() { m_scriptWatcher.stop(); }
 
 void PluginDesktopWidget::reloadScript() {
-  std::string source = readFile(m_sourcePath);
+  std::string source = scripting::readPluginSource(m_sourcePath);
   auto name = m_sourcePath.filename().string();
   if (source.empty() || m_runtime == nullptr) {
     kLog.warn("hot reload: failed to reload '{}'", name);

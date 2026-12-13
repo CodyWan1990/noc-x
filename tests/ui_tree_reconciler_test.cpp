@@ -115,7 +115,7 @@ namespace {
   void layoutDragTree(Flex& host, DragSource* source, StubRenderer& renderer) {
     host.setSize(400.0F, 120.0F);
     host.layout(renderer);
-    (void)source;
+    TEST_CHECK(source != nullptr && source->inputArea() != nullptr);
   }
 
   void sourceLocalPointAt(
@@ -301,27 +301,6 @@ int main() {
     TEST_CHECK(column != nullptr && column->gap() == 8.0F);
   }
 
-  // Button onClick routes through the callback sink.
-  {
-    ui::UiTreeReconciler reconciler;
-    std::string fired;
-    reconciler.setCallbackSink([&fired](const ui::UiTreeReconciler::ControlCallback& cb) { fired = cb.fn; });
-    Flex host;
-
-    ui::UiTreeNode tree = makeNode("column");
-    ui::UiTreeNode button = makeNode("button");
-    button.props.emplace("text", std::string("Go"));
-    button.props.emplace("onClick", std::string("openDetails"));
-    tree.children.push_back(button);
-    reconciler.reconcile(host, tree, renderer);
-
-    auto* column = dynamic_cast<Flex*>(host.children().front().get());
-    auto* control = column != nullptr ? dynamic_cast<Button*>(column->children()[0].get()) : nullptr;
-    TEST_CHECK(control != nullptr);
-    // The sink wiring is exercised via the reconciler-installed callback.
-    TEST_CHECK(fired.empty());
-  }
-
   // A declarative button's right-click callback carries host-only pointer
   // metadata so a native popup can use the exact originating event.
   {
@@ -333,6 +312,7 @@ int main() {
     ui::UiTreeNode tree = makeNode("column");
     ui::UiTreeNode button = makeNode("button");
     button.props.emplace("text", std::string("Menu"));
+    button.props.emplace("onClick", std::string("openDetails"));
     button.props.emplace("onRightClick", std::string("openMenu"));
     tree.children.push_back(button);
     reconciler.reconcile(host, tree, renderer);
@@ -342,6 +322,10 @@ int main() {
     TEST_CHECK(control != nullptr && control->inputArea() != nullptr);
     control->setSize(100.0F, 40.0F);
     control->layout(renderer);
+    TEST_CHECK(!fired.has_value());
+    control->inputArea()->dispatchPress(5.0F, 6.0F, BTN_LEFT, true);
+    control->inputArea()->dispatchPress(5.0F, 6.0F, BTN_LEFT, false);
+    TEST_CHECK(fired.has_value() && fired->fn == "openDetails");
     control->inputArea()->dispatchPress(5.0F, 6.0F, BTN_RIGHT, true, 25.0F, 30.0F, 77, 90);
     control->inputArea()->dispatchPress(5.0F, 6.0F, BTN_RIGHT, false, 25.0F, 30.0F, 78, 91);
     TEST_CHECK(fired.has_value() && fired->fn == "openMenu");
@@ -1505,7 +1489,7 @@ int main() {
     layoutDragTree(host, source, renderer);
     TEST_CHECK(source != nullptr && accepted != nullptr && rejected != nullptr && controller != nullptr);
 
-    if (source != nullptr && source->inputArea() != nullptr && controller != nullptr) {
+    {
       InputArea* area = source->inputArea();
       TEST_CHECK(
           area->width() == source->width()
@@ -1624,7 +1608,8 @@ int main() {
     );
     TEST_CHECK(zoneBackground != nullptr && zoneBackground->style().radius == Radii(expectedRadius));
 
-    if (source != nullptr && zone != nullptr && controller != nullptr && source->inputArea() != nullptr) {
+    TEST_CHECK(source->inputArea() != nullptr);
+    {
       float localX = 0.0F;
       float localY = 0.0F;
       sourceLocalPointAt(*source, *zone, zone->width() - 2.0F, -10.0F, localX, localY);
@@ -1696,12 +1681,8 @@ int main() {
         source != nullptr && before != nullptr && middle != nullptr && after != nullptr && controller != nullptr
     );
 
-    if (source != nullptr
-        && before != nullptr
-        && middle != nullptr
-        && after != nullptr
-        && controller != nullptr
-        && source->inputArea() != nullptr) {
+    TEST_CHECK(source->inputArea() != nullptr);
+    {
       float localX = 0.0F;
       float localY = 0.0F;
       sourceLocalPointAt(*source, *middle, middle->width() * 0.5F, middle->height() * 0.25F, localX, localY);
@@ -1765,12 +1746,8 @@ int main() {
     auto* zone = rootRow != nullptr ? dynamic_cast<DropZone*>(rootRow->children()[1].get()) : nullptr;
     auto* controller = source != nullptr ? source->controller() : nullptr;
     TEST_CHECK(row != nullptr && source != nullptr && zone != nullptr && controller != nullptr);
-
-    if (row != nullptr
-        && source != nullptr
-        && zone != nullptr
-        && controller != nullptr
-        && source->inputArea() != nullptr) {
+    TEST_CHECK(source->inputArea() != nullptr);
+    {
       float localX = 0.0F;
       float localY = 0.0F;
       sourceLocalPointFor(*source, *zone, localX, localY);
@@ -1877,7 +1854,8 @@ int main() {
     auto* controller = source != nullptr ? source->controller() : nullptr;
     TEST_CHECK(source != nullptr && controller != nullptr);
 
-    if (source != nullptr && controller != nullptr && source->inputArea() != nullptr) {
+    TEST_CHECK(source->inputArea() != nullptr);
+    {
       source->inputArea()->dispatchPress(2.0F, 2.0F, BTN_LEFT, true);
       source->inputArea()->dispatchMotion(2.0F + Style::dragStartThreshold + 1.0F, 2.0F);
       auto* proxy = overlayRoot->children().empty()
@@ -1936,12 +1914,7 @@ int main() {
         source != nullptr && outerZone != nullptr && innerA != nullptr && innerB != nullptr && controller != nullptr
     );
 
-    if (source != nullptr
-        && outerZone != nullptr
-        && innerA != nullptr
-        && innerB != nullptr
-        && controller != nullptr
-        && source->inputArea() != nullptr) {
+    {
       InputArea* area = source->inputArea();
       float localX = 0.0F;
       float localY = 0.0F;
@@ -1992,7 +1965,8 @@ int main() {
     auto* controller = source != nullptr ? source->controller() : nullptr;
     layoutDragTree(host, source, renderer);
 
-    if (source != nullptr && disabledZone != nullptr && controller != nullptr && source->inputArea() != nullptr) {
+    TEST_CHECK(disabledZone != nullptr && controller != nullptr);
+    {
       InputArea* area = source->inputArea();
       float localX = 0.0F;
       float localY = 0.0F;
@@ -2051,12 +2025,12 @@ int main() {
         : nullptr;
     auto* controller = source != nullptr ? source->controller() : nullptr;
     layoutDragTree(host, source, renderer);
-    if (scrollView != nullptr) {
-      scrollView->setSize(100.0F, 40.0F);
-      scrollView->layout(renderer);
-    }
+    TEST_CHECK(scrollView != nullptr);
+    scrollView->setSize(100.0F, 40.0F);
+    scrollView->layout(renderer);
 
-    if (source != nullptr && zone != nullptr && controller != nullptr && source->inputArea() != nullptr) {
+    TEST_CHECK(zone != nullptr && controller != nullptr);
+    {
       InputArea* area = source->inputArea();
       float localX = 0.0F;
       float localY = 0.0F;
@@ -2125,7 +2099,8 @@ int main() {
       rerenderChangedStructure = reconciler.reconcile(host, replacement, renderer);
     });
 
-    if (source != nullptr && zone != nullptr && controller != nullptr && source->inputArea() != nullptr) {
+    TEST_CHECK(zone != nullptr && controller != nullptr);
+    {
       float localX = 0.0F;
       float localY = 0.0F;
       sourceLocalPointFor(*source, *zone, localX, localY);
@@ -2167,7 +2142,8 @@ int main() {
     auto* controller = source != nullptr ? source->controller() : nullptr;
     layoutDragTree(host, source, renderer);
 
-    if (source != nullptr && zone != nullptr && controller != nullptr && source->inputArea() != nullptr) {
+    TEST_CHECK(zone != nullptr && controller != nullptr);
+    {
       float targetX = 0.0F;
       float targetY = 0.0F;
       sourceLocalPointFor(*source, *zone, targetX, targetY);
@@ -2230,9 +2206,8 @@ int main() {
           && source != nullptr
           && !source->dragging()
       );
-      if (source != nullptr && source->inputArea() != nullptr) {
-        source->inputArea()->dispatchPress(targetX, targetY, BTN_LEFT, false);
-      }
+      TEST_CHECK(source->inputArea() != nullptr);
+      source->inputArea()->dispatchPress(targetX, targetY, BTN_LEFT, false);
       TEST_CHECK(callbackCount == 0);
     }
   }
@@ -2255,7 +2230,8 @@ int main() {
     auto* controller = source != nullptr ? source->controller() : nullptr;
     layoutDragTree(host, source, renderer);
 
-    if (source != nullptr && zone != nullptr && controller != nullptr && source->inputArea() != nullptr) {
+    TEST_CHECK(zone != nullptr && controller != nullptr);
+    {
       float targetX = 0.0F;
       float targetY = 0.0F;
       sourceLocalPointFor(*source, *zone, targetX, targetY);

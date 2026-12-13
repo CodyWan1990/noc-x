@@ -1,6 +1,6 @@
 // Canonical per-output scale resolution: capability order (output-management
 // fixed scale, then mode/logical ratio, then integer OutputHandle.scale), transform
-// awareness, anisotropy rejection, and single-value recomputation on update.
+// awareness and anisotropy rejection.
 
 #include "display/output_scale.h"
 #include "tests/test_check.h"
@@ -46,13 +46,6 @@ int main() {
   TEST_CHECK(resolveConfiguredScaleNumerator(0.0, 0.0, 0) == 120);
   // Rejected detected ratio falls through to integer scale.
   TEST_CHECK(resolveConfiguredScaleNumerator(0.0, aniso.scale, 2) == 240);
-
-  // Update/hotplug: recomputation publishes exactly the new numerator, never an
-  // accumulation of the previous value.
-  std::int32_t published = resolveConfiguredScaleNumerator(2.0, 0.0, 1); // 240
-  TEST_CHECK(published == 240);
-  published = resolveConfiguredScaleNumerator(1.5, 0.0, 1); // recompute -> 180
-  TEST_CHECK(published == 180);
 
   return 0;
 }

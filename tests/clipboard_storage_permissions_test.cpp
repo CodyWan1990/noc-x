@@ -24,19 +24,6 @@ namespace {
   using security::SecretStoreErrorCategory;
   using security::SecretStoreStatus;
 
-  constexpr std::filesystem::perms permissionMask() {
-    using P = std::filesystem::perms;
-    return P::owner_read
-        | P::owner_write
-        | P::owner_exec
-        | P::group_read
-        | P::group_write
-        | P::group_exec
-        | P::others_read
-        | P::others_write
-        | P::others_exec;
-  }
-
   constexpr std::filesystem::perms privateFileMode() {
     return std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
   }
@@ -174,7 +161,7 @@ namespace {
 
   std::filesystem::perms mode(const std::filesystem::path& path) {
     std::error_code ec;
-    return std::filesystem::status(path, ec).permissions() & permissionMask();
+    return std::filesystem::status(path, ec).permissions() & std::filesystem::perms::all;
   }
 
   void makeWorldReadable(const std::filesystem::path& path, bool directory) {

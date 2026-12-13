@@ -767,6 +767,10 @@ location = "https://example.invalid/bad"
     fontScaleChanged.bars.front().monitorOverrides.front().fontScale = 1.5F;
     TEST_CHECK(computeConfigChangeSet(before, fontScaleChanged).bars);
 
+    Config layerChanged = before;
+    layerChanged.bars.front().monitorOverrides.front().layer = "overlay";
+    TEST_CHECK(computeConfigChangeSet(before, layerChanged).bars);
+
     Config blurChanged = before;
     blurChanged.bars.front().monitorOverrides.front().compositorBlur = false;
     TEST_CHECK(computeConfigChangeSet(before, blurChanged).bars);

@@ -99,6 +99,9 @@ bool LayerSurface::initializeX11(
   if (m_config.nameSpace == "noctalia-dock" || m_config.nameSpace == "noctalia-notification") {
     setBoundingRegion({});
   }
+  if (m_config.nameSpace == "noctalia-dock") {
+    connection.setDockStacking(m_window, output.geometry, m_config.layer == SurfaceLayer::Overlay);
+  }
   XMapWindow(connection.display(), m_window);
   if (role == x11::WindowRole::Desktop && m_config.nameSpace == "noctalia-wallpaper") {
     XLowerWindow(connection.display(), m_window);

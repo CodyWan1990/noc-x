@@ -20,7 +20,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <fstream>
 #include <iomanip>
 #include <limits>
 #include <linux/input-event-codes.h>
@@ -90,16 +89,6 @@ namespace {
   std::uint32_t nextTimerPhase() {
     static std::atomic<std::uint32_t> next{0};
     return next.fetch_add(1, std::memory_order_relaxed);
-  }
-
-  std::string readFile(const std::filesystem::path& path) {
-    std::ifstream f(path);
-    if (!f) {
-      return {};
-    }
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
   }
 
 } // namespace
@@ -298,7 +287,7 @@ void PluginWidget::create() {
     kLog.warn("plugin widget '{}': no source path", m_entryId);
     return;
   }
-  std::string source = readFile(m_sourcePath);
+  std::string source = scripting::readPluginSource(m_sourcePath);
   if (source.empty()) {
     kLog.warn("plugin widget '{}': failed to read '{}'", m_entryId, m_sourcePath.string());
     return;
@@ -889,7 +878,7 @@ void PluginWidget::setupScriptWatch() {
 void PluginWidget::teardownScriptWatch() { m_scriptWatcher.stop(); }
 
 void PluginWidget::reloadScript() {
-  std::string source = readFile(m_sourcePath);
+  std::string source = scripting::readPluginSource(m_sourcePath);
   auto name = m_sourcePath.filename().string();
   if (source.empty() || !m_runtime) {
     kLog.warn("hot reload: failed to reload '{}'", name);

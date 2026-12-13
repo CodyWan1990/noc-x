@@ -70,9 +70,12 @@ public:
   bool hasFullscreenToplevel() const;
   OutputHandle* activeToplevelOutput() const;
   std::vector<std::string> runningAppIds(OutputHandle* outputFilter = nullptr) const;
+  std::vector<std::string> runningAppIds(const std::string& connector) const;
   std::vector<ToplevelInfo> windowsForApp(
       const std::string& idLower, const std::string& wmClassLower, OutputHandle* outputFilter = nullptr
   ) const;
+  std::vector<ToplevelInfo>
+  windowsForApp(const std::string& idLower, const std::string& wmClassLower, const std::string& connector) const;
   std::vector<ToplevelInfo> windowsWithoutAppId(OutputHandle* outputFilter = nullptr) const;
   std::vector<ToplevelInfo> enrichedWindowsForApp(
       const std::string& idLower, const std::string& wmClassLower, OutputHandle* outputFilter = nullptr
@@ -91,6 +94,7 @@ public:
   void focusCompositorWindow(const std::string& windowId, bool warpPointer = false) const;
 
   void prepareAppLaunchOnOutput(OutputHandle* output);
+  void prepareAppLaunchOnOutput(const std::string& connector);
 
   void moveToplevelToOutput(const ToplevelInfo& window, OutputHandle* output);
 

@@ -145,6 +145,10 @@ namespace settings {
 
   const std::vector<WidgetTypeSpec>& widgetTypeSpecs();
   bool isBuiltInWidgetType(std::string_view type);
+  std::string laneLabel(std::string_view lane);
+  bool isValidWidgetInstanceId(std::string_view id);
+  bool widgetReferenceNameExists(const Config& cfg, std::string_view name);
+  std::string nextWidgetInstanceId(const Config& cfg, std::string_view type);
   bool widgetTypeRequiresNamedConfig(std::string_view type);
   std::string widgetTypeForReference(const Config& cfg, std::string_view name);
   WidgetReferenceInfo widgetReferenceInfo(const Config& cfg, std::string_view name, bool includeManifestVersion = true);

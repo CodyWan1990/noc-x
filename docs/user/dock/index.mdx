@@ -73,7 +73,7 @@ pinned = ["firefox", "code", "kitty"]
 | --------------------------- | ------ | -------- | --------------------------------------------------------------------------------------------------- |
 | `enabled`                   | bool   | `false`  | Show the dock.                                                                                      |
 | `position`                  | string | `bottom` | `top`, `bottom`, `left` or `right`.                                                                 |
-| `active_monitor_only`       | bool   | `false`  | Only show apps and windows from the active monitor.                                                 |
+| `active_monitor_only`       | bool   | `false`  | Each dock shows running apps and windows from its own monitor. Pins stay visible.                   |
 | `show_running`              | bool   | `true`   | Also show running apps that aren't pinned.                                                          |
 | `pinned`                    | list   | `[]`     | Desktop entry IDs, `StartupWMClass` values or app names. See [`pinned` matching](#pinned-matching). |
 | `margin_ends`               | int    | `0`      | Inset from each end along the main axis.                                                            |

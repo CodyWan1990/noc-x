@@ -94,9 +94,7 @@ private:
   struct PendingLaunchFocus {
     std::string idLower;
     std::string wmClassLower;
-    OutputHandle* outputFilter = nullptr;
-    // Launch target output (always set); outputFilter is only for active_monitor_only.
-    OutputHandle* targetOutput = nullptr;
+    std::string outputFilter;
     std::chrono::steady_clock::time_point deadline;
   };
 

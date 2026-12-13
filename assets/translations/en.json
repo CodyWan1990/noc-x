@@ -2347,7 +2347,7 @@
           "label": "Active Icon Scale"
         },
         "active-monitor-only": {
-          "description": "Only show applications running on the active monitor",
+          "description": "Show running apps and windows from each dock’s own monitor",
           "label": "Active Monitor Only"
         },
         "auto-hide": {

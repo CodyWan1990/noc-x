@@ -165,6 +165,7 @@ private:
   // Applies the options every transfer shares, including the non-blocking abandonment of a
   // stuck DNS lookup. Call before the request-specific options.
   void applyCommonOptions(CURL* easy) const;
+  void applyRequestOptions(CURL* easy, HttpRequest& req, auto& stored) const;
   // Applies the client certificate and key of cert; no-op when cert is null.
   static void applyTlsClientCert(CURL* easy, const std::shared_ptr<const HttpTlsClientCert>& cert);
   bool hasActiveTransfers() const;

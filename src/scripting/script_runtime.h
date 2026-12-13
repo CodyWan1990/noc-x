@@ -18,6 +18,8 @@ namespace scripting {
 
   class ScriptApiContext;
 
+  std::string readPluginSource(const std::filesystem::path& path);
+
   // While a plugin-manager disable/uninstall mutation synchronously rebuilds entry hosts,
   // make their ordinary stop() calls report the explicit plugin lifecycle reason. Scopes
   // are nest-safe per plugin and affect only runtimes whose name starts with

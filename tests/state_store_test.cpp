@@ -13,26 +13,13 @@ namespace {
     return std::filesystem::temp_directory_path() / ("noctalia-state-store-test-" + std::to_string(now));
   }
 
-  constexpr std::filesystem::perms fileModeMask() {
-    using P = std::filesystem::perms;
-    return P::owner_read
-        | P::owner_write
-        | P::owner_exec
-        | P::group_read
-        | P::group_write
-        | P::group_exec
-        | P::others_read
-        | P::others_write
-        | P::others_exec;
-  }
-
   constexpr std::filesystem::perms ownerOnlyMode() {
     return std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
   }
 
   std::filesystem::perms fileMode(const std::filesystem::path& path) {
     std::error_code ec;
-    return std::filesystem::status(path, ec).permissions() & fileModeMask();
+    return std::filesystem::status(path, ec).permissions() & std::filesystem::perms::all;
   }
 
   std::string readText(const std::filesystem::path& path) {

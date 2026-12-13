@@ -266,5 +266,22 @@ int main() {
     TEST_CHECK(config.config().location.customSchedule);
   }
 
+  const auto storageRoot = root / "storage-case";
+  writeFile(
+      storageRoot / "config" / "noc-x" / "config.toml",
+      "[storage]\nkey_source = \"file\"\nkey_file = \"/initial.key\"\n"
+  );
+  ::setenv("NOCTALIA_CONFIG_HOME", (storageRoot / "config").c_str(), 1);
+  ::setenv("XDG_STATE_HOME", (storageRoot / "state").c_str(), 1);
+  {
+    ConfigService config;
+    const std::vector<std::string> keyFilePath{"storage", "key_file"};
+    const auto newFile = (storageRoot / "updated.key").string();
+    TEST_CHECK(config.setOverride(keyFilePath, newFile));
+    config.forceReload();
+    TEST_CHECK(config.hasOverride(keyFilePath));
+    TEST_CHECK(config.config().storage.keyFile == newFile);
+  }
+
   return 0;
 }

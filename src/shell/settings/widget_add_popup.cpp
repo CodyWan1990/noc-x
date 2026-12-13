@@ -26,19 +26,6 @@
 namespace settings {
   namespace {
 
-    std::string laneLabel(std::string_view lane) {
-      if (lane == "start") {
-        return i18n::tr("settings.entities.widget.lanes.start");
-      }
-      if (lane == "center") {
-        return i18n::tr("settings.entities.widget.lanes.center");
-      }
-      if (lane == "end") {
-        return i18n::tr("settings.entities.widget.lanes.end");
-      }
-      return std::string(lane);
-    }
-
     void sortSearchOptions(std::vector<SearchPickerOption>& options) {
       std::ranges::sort(options, [](const SearchPickerOption& a, const SearchPickerOption& b) {
         const int result = std::strcoll(StringUtils::toLower(a.label).c_str(), StringUtils::toLower(b.label).c_str());
@@ -47,79 +34,6 @@ namespace settings {
         }
         return result < 0;
       });
-    }
-
-    void collectWidgetReferenceNames(const std::vector<std::string>& widgets, std::unordered_set<std::string>& seen) {
-      for (const auto& widget : widgets) {
-        seen.insert(widget);
-      }
-    }
-
-    bool widgetReferenceNameExists(const Config& cfg, std::string_view name) {
-      const std::string key(name);
-      if (isBuiltInWidgetType(name) || cfg.widgets.contains(key)) {
-        return true;
-      }
-
-      std::unordered_set<std::string> seen;
-      for (const auto& bar : cfg.bars) {
-        collectWidgetReferenceNames(bar.startWidgets, seen);
-        collectWidgetReferenceNames(bar.centerWidgets, seen);
-        collectWidgetReferenceNames(bar.endWidgets, seen);
-        for (const auto& ovr : bar.monitorOverrides) {
-          if (ovr.startWidgets.has_value()) {
-            collectWidgetReferenceNames(*ovr.startWidgets, seen);
-          }
-          if (ovr.centerWidgets.has_value()) {
-            collectWidgetReferenceNames(*ovr.centerWidgets, seen);
-          }
-          if (ovr.endWidgets.has_value()) {
-            collectWidgetReferenceNames(*ovr.endWidgets, seen);
-          }
-        }
-      }
-      return seen.contains(key);
-    }
-
-    bool isValidWidgetInstanceId(std::string_view id) {
-      if (id.empty()) {
-        return false;
-      }
-      return std::ranges::all_of(id, [&](char c) {
-        const auto uc = static_cast<unsigned char>(c);
-        return std::isalnum(uc) != 0 || c == '_' || c == '-';
-      });
-    }
-
-    std::string normalizedWidgetInstanceBase(std::string_view type) {
-      std::string out;
-      out.reserve(type.size());
-      bool lastUnderscore = false;
-      for (char c : type) {
-        const auto uc = static_cast<unsigned char>(c);
-        if (std::isalnum(uc)) {
-          out.push_back(static_cast<char>(std::tolower(uc)));
-          lastUnderscore = false;
-        } else if (!lastUnderscore && !out.empty()) {
-          out.push_back('_');
-          lastUnderscore = true;
-        }
-      }
-      while (!out.empty() && out.back() == '_') {
-        out.pop_back();
-      }
-      return out.empty() ? std::string("widget") : out;
-    }
-
-    std::string nextWidgetInstanceId(const Config& cfg, std::string_view type) {
-      const std::string base = normalizedWidgetInstanceBase(type);
-      for (std::size_t index = 2; index < 10000; ++index) {
-        const std::string candidate = base + "_" + std::to_string(index);
-        if (!widgetReferenceNameExists(cfg, candidate)) {
-          return candidate;
-        }
-      }
-      return base + "_custom";
     }
 
     PopupSurfaceConfig centeredPopupConfig(

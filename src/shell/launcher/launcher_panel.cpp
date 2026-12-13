@@ -936,7 +936,7 @@ namespace {
 
 } // namespace
 
-class LauncherResultAdapter final : public VirtualGridAdapter {
+class LauncherResultAdapter : public VirtualGridAdapter {
 public:
   using ActivateCallback = std::function<void(std::size_t)>;
   using SecondaryActivateCallback = std::function<void(std::size_t, float, float)>;
@@ -1073,41 +1073,24 @@ private:
     return m_reorderEnabled && m_results != nullptr && index < m_results->size() && (*m_results)[index].pinned;
   }
 
+protected:
   LauncherListStyle m_style{};
   Renderer* m_renderer = nullptr;
   const std::vector<LauncherResult>* m_results = nullptr;
+  std::optional<std::size_t> m_dropIndex;
+
+private:
   ActivateCallback m_onActivate;
   SecondaryActivateCallback m_onSecondaryActivate;
   ReorderCallback m_onReorder;
   bool m_reorderEnabled = false;
   std::optional<std::size_t> m_dragSourceIndex;
-  std::optional<std::size_t> m_dropIndex;
   bool m_dragging = false;
 };
 
-class LauncherAppGridAdapter final : public VirtualGridAdapter {
+class LauncherAppGridAdapter final : public LauncherResultAdapter {
 public:
-  using ActivateCallback = std::function<void(std::size_t)>;
-  using SecondaryActivateCallback = std::function<void(std::size_t, float, float)>;
-  using ReorderCallback = std::function<void(std::size_t, std::size_t)>;
-
-  explicit LauncherAppGridAdapter(LauncherListStyle style) : m_style(style) {}
-
-  void setListStyle(LauncherListStyle style) { m_style = style; }
-  void setResults(const std::vector<LauncherResult>* results) { m_results = results; }
-  void setRenderer(Renderer* renderer) { m_renderer = renderer; }
-  bool setReorderEnabled(bool enabled) {
-    if (m_reorderEnabled == enabled) {
-      return false;
-    }
-    m_reorderEnabled = enabled;
-    return true;
-  }
-  void setOnActivate(ActivateCallback callback) { m_onActivate = std::move(callback); }
-  void setOnSecondaryActivate(SecondaryActivateCallback callback) { m_onSecondaryActivate = std::move(callback); }
-  void setOnReorder(ReorderCallback callback) { m_onReorder = std::move(callback); }
-
-  std::size_t itemCount() const override { return m_results == nullptr ? 0U : m_results->size(); }
+  using LauncherResultAdapter::LauncherResultAdapter;
 
   [[nodiscard]] std::unique_ptr<Node> createTile() override { return std::make_unique<LauncherAppGridTile>(m_style); }
 
@@ -1119,13 +1102,6 @@ public:
     gridTile->setListStyle(m_style);
     gridTile->setReorderTarget(m_dropIndex.has_value() && *m_dropIndex == index);
     gridTile->bind(*m_renderer, (*m_results)[index], tile.width(), tile.height(), selected, hovered);
-  }
-
-  std::string itemTooltip(std::size_t index) const override {
-    if (m_results == nullptr || index >= m_results->size() || (*m_results)[index].originGlyph.empty()) {
-      return {};
-    }
-    return (*m_results)[index].origin;
   }
 
   std::optional<TooltipAnchorInsets> itemTooltipAnchorInsets(
@@ -1145,90 +1121,6 @@ public:
         .left = left,
     };
   }
-
-  bool overlayHitTest(
-      std::size_t index, float /*cellLocalX*/, float /*cellLocalY*/, float /*cellWidth*/, float /*cellHeight*/
-  ) const override {
-    return isReorderable(index);
-  }
-
-  bool
-  onPointerPress(std::size_t index, float cellLocalX, float cellLocalY, float cellWidth, float cellHeight) override {
-    if (!overlayHitTest(index, cellLocalX, cellLocalY, cellWidth, cellHeight)) {
-      return false;
-    }
-    m_dragSourceIndex = index;
-    m_dropIndex.reset();
-    m_dragging = false;
-    return true;
-  }
-
-  bool onPointerDrag(
-      std::optional<std::size_t> index, float /*localX*/, float /*localY*/, float /*cellWidth*/, float /*cellHeight*/
-  ) override {
-    if (!m_dragSourceIndex.has_value()) {
-      return false;
-    }
-    m_dragging = true;
-    const std::optional<std::size_t> nextTarget =
-        index.has_value() && *index != *m_dragSourceIndex && isReorderable(*index) ? index : std::nullopt;
-    if (nextTarget == m_dropIndex) {
-      return false;
-    }
-    m_dropIndex = nextTarget;
-    return true;
-  }
-
-  PointerReleaseResult onPointerRelease(std::optional<std::size_t> /*index*/) override {
-    const auto sourceIndex = m_dragSourceIndex;
-    const auto targetIndex = m_dropIndex;
-    const bool reordered = m_dragging && sourceIndex.has_value() && targetIndex.has_value() && m_onReorder;
-    const bool activated = !m_dragging && sourceIndex.has_value();
-    m_dragSourceIndex.reset();
-    m_dropIndex.reset();
-    m_dragging = false;
-    if (reordered) {
-      m_onReorder(*sourceIndex, *targetIndex);
-    }
-    return {
-        .rebind = sourceIndex.has_value() || targetIndex.has_value(),
-        .activateIndex = activated ? sourceIndex : std::nullopt,
-    };
-  }
-
-  void onPointerCancel() override {
-    m_dragSourceIndex.reset();
-    m_dropIndex.reset();
-    m_dragging = false;
-  }
-
-  void onActivate(std::size_t index) override {
-    if (m_onActivate) {
-      m_onActivate(index);
-    }
-  }
-
-  void onSecondaryActivate(std::size_t index, float anchorX, float anchorY) override {
-    if (m_onSecondaryActivate) {
-      m_onSecondaryActivate(index, anchorX, anchorY);
-    }
-  }
-
-private:
-  bool isReorderable(std::size_t index) const {
-    return m_reorderEnabled && m_results != nullptr && index < m_results->size() && (*m_results)[index].pinned;
-  }
-
-  LauncherListStyle m_style{};
-  Renderer* m_renderer = nullptr;
-  const std::vector<LauncherResult>* m_results = nullptr;
-  ActivateCallback m_onActivate;
-  SecondaryActivateCallback m_onSecondaryActivate;
-  ReorderCallback m_onReorder;
-  bool m_reorderEnabled = false;
-  std::optional<std::size_t> m_dragSourceIndex;
-  std::optional<std::size_t> m_dropIndex;
-  bool m_dragging = false;
 };
 
 class LauncherSectionsAdapter final : public VirtualListAdapter {

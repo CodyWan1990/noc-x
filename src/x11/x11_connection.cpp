@@ -22,6 +22,8 @@
 #include <limits>
 #include <linux/input-event-codes.h>
 #include <memory>
+#include <ranges>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <xcb/screensaver.h>
@@ -29,6 +31,10 @@
 
 namespace x11 {
   namespace {
+
+    template <typename T> auto owned(T* reply) {
+      return std::unique_ptr<T, decltype(&std::free)>(reply, &std::free);
+    }
 
     std::uint32_t keyboardModifiers(unsigned int state) {
       return ((state & ShiftMask) ? KeyMod::Shift : 0)
@@ -321,6 +327,9 @@ namespace x11 {
     m_screen = DefaultScreen(m_display);
     m_root = RootWindow(m_display, m_screen);
     m_wmCheckAtom = XInternAtom(m_display, "_NET_SUPPORTING_WM_CHECK", False);
+    m_clientStackingAtom = static_cast<xcb_atom_t>(XInternAtom(m_display, "_NET_CLIENT_LIST_STACKING", False));
+    m_windowStateAtom = static_cast<xcb_atom_t>(XInternAtom(m_display, "_NET_WM_STATE", False));
+    m_fullscreenAtom = static_cast<xcb_atom_t>(XInternAtom(m_display, "_NET_WM_STATE_FULLSCREEN", False));
     XSelectInput(m_display, m_root, PropertyChangeMask | StructureNotifyMask);
     int errorBase = 0;
     int major = 0;
@@ -556,6 +565,9 @@ namespace x11 {
         | ButtonReleaseMask
         | KeyPressMask
         | KeyReleaseMask;
+    if (title == "noctalia-dock") {
+      attrs.event_mask |= VisibilityChangeMask;
+    }
     attrs.override_redirect = role == WindowRole::Popup;
     const WindowId window = XCreateWindow(
         m_display, m_root, geometry.x, geometry.y, static_cast<unsigned>(geometry.width),
@@ -656,6 +668,117 @@ namespace x11 {
     if (!node.empty()) {
       XDestroyWindow(m_display, window);
       XFreeColormap(m_display, node.mapped().colormap);
+    }
+  }
+
+  void Connection::setDockStacking(WindowId window, Geometry output, bool aboveFullscreen) {
+    m_windows.at(window).dockStacking = DockStacking{output, aboveFullscreen};
+  }
+
+  void Connection::restackDocks() {
+    if (m_locker
+        || std::ranges::none_of(m_windows, [](const auto& entry) { return entry.second.dockStacking.has_value(); })) {
+      return;
+    }
+
+    const auto root = static_cast<xcb_window_t>(m_root);
+    const auto treeCookie = xcb_query_tree(m_xcb, root);
+    const auto managedCookie = xcb_get_property(m_xcb, false, root, m_clientStackingAtom, XCB_ATOM_WINDOW, 0, 65536);
+    const auto tree = owned(xcb_query_tree_reply(m_xcb, treeCookie, nullptr));
+    const auto managed = owned(xcb_get_property_reply(m_xcb, managedCookie, nullptr));
+    if (!tree || !managed || managed->format != 32 || managed->value_len == 0) {
+      return;
+    }
+
+    const std::span children(xcb_query_tree_children(tree.get()), xcb_query_tree_children_length(tree.get()));
+    const std::span clients(
+        static_cast<const xcb_window_t*>(xcb_get_property_value(managed.get())), managed->value_len
+    );
+    struct ClientQuery {
+      std::size_t index;
+      xcb_get_window_attributes_cookie_t attributes;
+      xcb_get_geometry_cookie_t geometry;
+      xcb_get_property_cookie_t state;
+    };
+    std::vector<ClientQuery> queries;
+    for (std::size_t i = 0; i < children.size(); ++i) {
+      const auto child = children[i];
+      if (std::ranges::find(clients, child) != clients.end()) {
+        queries.push_back({
+            i,
+            xcb_get_window_attributes(m_xcb, child),
+            xcb_get_geometry(m_xcb, child),
+            xcb_get_property(m_xcb, false, child, m_windowStateAtom, XCB_ATOM_ATOM, 0, 32),
+        });
+      }
+    }
+
+    struct MappedClient {
+      std::size_t index;
+      Geometry bounds;
+      bool fullscreen;
+    };
+    std::vector<MappedClient> mapped;
+    for (const auto& query : queries) {
+      const auto attributes = owned(xcb_get_window_attributes_reply(m_xcb, query.attributes, nullptr));
+      const auto geometry = owned(xcb_get_geometry_reply(m_xcb, query.geometry, nullptr));
+      const auto state = owned(xcb_get_property_reply(m_xcb, query.state, nullptr));
+      if (!attributes || !geometry || attributes->map_state != XCB_MAP_STATE_VIEWABLE) {
+        continue;
+      }
+      const int border = geometry->border_width;
+      const std::span atoms(
+          state && state->format == 32 ? static_cast<const xcb_atom_t*>(xcb_get_property_value(state.get())) : nullptr,
+          state && state->format == 32 ? state->value_len : 0U
+      );
+      mapped.push_back({
+          query.index,
+          {geometry->x, geometry->y, geometry->width + 2 * border, geometry->height + 2 * border},
+          std::ranges::find(atoms, m_fullscreenAtom) != atoms.end(),
+      });
+    }
+
+    for (const auto& [window, data] : m_windows) {
+      if (!data.dockStacking) {
+        continue;
+      }
+      const auto dock = static_cast<xcb_window_t>(window);
+      const auto position = std::ranges::find(children, dock);
+      if (position == children.end()) {
+        continue;
+      }
+      const auto index = static_cast<std::size_t>(position - children.begin());
+      const auto& output = data.dockStacking->output;
+      std::optional<std::size_t> sibling;
+      bool above = true;
+      for (const auto& client : mapped | std::views::reverse) {
+        const auto& bounds = client.bounds;
+        if (bounds.x >= output.x + output.width
+            || output.x >= bounds.x + bounds.width
+            || bounds.y >= output.y + output.height
+            || output.y >= bounds.y + bounds.height) {
+          continue;
+        }
+        if (client.fullscreen && !data.dockStacking->aboveFullscreen) {
+          sibling = client.index;
+          above = false;
+          break;
+        }
+        if (!sibling) {
+          sibling = client.index;
+        }
+        if (data.dockStacking->aboveFullscreen) {
+          break;
+        }
+      }
+
+      if (sibling && ((above && index < *sibling) || (!above && index > *sibling))) {
+        // Stack relative to clients so shell popups and overlays can stay above the dock.
+        const std::uint32_t values[]{children[*sibling], above ? XCB_STACK_MODE_ABOVE : XCB_STACK_MODE_BELOW};
+        const auto request =
+            xcb_configure_window_checked(m_xcb, dock, XCB_CONFIG_WINDOW_SIBLING | XCB_CONFIG_WINDOW_STACK_MODE, values);
+        std::free(xcb_request_check(m_xcb, request));
+      }
     }
   }
 
@@ -869,6 +992,7 @@ namespace x11 {
       XEventsQueued(m_display, QueuedAfterReading);
     }
     bool outputsChanged = false;
+    bool clientStackingChanged = false;
     while (XEventsQueued(m_display, QueuedAlready) > 0) {
       XEvent event{};
       XNextEvent(m_display, &event);
@@ -877,6 +1001,7 @@ namespace x11 {
           && !event.xdestroywindow.send_event
           && event.xdestroywindow.window == m_locker) {
         m_locker = 0;
+        clientStackingChanged = true;
         restoreInput();
         if (auto unlocked = std::exchange(m_onUnlock, {})) {
           unlocked();
@@ -904,6 +1029,12 @@ namespace x11 {
         }
         continue;
       }
+      if (event.type == PropertyNotify
+          && event.xproperty.window == m_root
+          && event.xproperty.atom == m_clientStackingAtom) {
+        clientStackingChanged = true;
+        continue;
+      }
       if (event.type == ConfigureNotify && event.xconfigure.window == m_root) {
         if (m_hasRandr) {
           XRRUpdateConfiguration(&event);
@@ -912,6 +1043,9 @@ namespace x11 {
         continue;
       }
       if (const auto it = m_windows.find(event.xany.window); it != m_windows.end() && it->second.handler) {
+        if ((event.type == MapNotify || event.type == VisibilityNotify) && it->second.dockStacking) {
+          clientStackingChanged = true;
+        }
         if (m_context) {
           const auto serial = static_cast<std::uint32_t>(event.xany.serial);
           if (event.type == KeyPress || event.type == KeyRelease) {
@@ -941,6 +1075,9 @@ namespace x11 {
     }
     if (outputsChanged) {
       updateOutputs();
+    }
+    if (clientStackingChanged) {
+      restackDocks();
     }
   }
 

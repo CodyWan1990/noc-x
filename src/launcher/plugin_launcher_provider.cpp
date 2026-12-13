@@ -6,22 +6,10 @@
 #include "scripting/plugin_runtime_context.h"
 
 #include <chrono>
-#include <fstream>
-#include <sstream>
 #include <utility>
 
 namespace {
   constexpr Logger kLog("plugin-launcher");
-
-  std::string readFile(const std::filesystem::path& path) {
-    std::ifstream file(path);
-    if (!file) {
-      return {};
-    }
-    std::stringstream ss;
-    ss << file.rdbuf();
-    return ss.str();
-  }
 } // namespace
 
 PluginLauncherProvider::PluginLauncherProvider(
@@ -48,7 +36,7 @@ PluginLauncherProvider::~PluginLauncherProvider() {
 }
 
 void PluginLauncherProvider::initialize() {
-  std::string code = readFile(m_sourcePath);
+  std::string code = scripting::readPluginSource(m_sourcePath);
   if (code.empty()) {
     kLog.warn("launcher provider '{}': empty or unreadable source {}", m_entryId, m_sourcePath.string());
     return;
@@ -134,7 +122,7 @@ void PluginLauncherProvider::setupScriptWatch() {
 void PluginLauncherProvider::teardownScriptWatch() { m_scriptWatcher.stop(); }
 
 void PluginLauncherProvider::reloadScript() {
-  std::string code = readFile(m_sourcePath);
+  std::string code = scripting::readPluginSource(m_sourcePath);
   auto name = m_sourcePath.filename().string();
   if (code.empty()) {
     kLog.warn("launcher provider '{}': failed to reload '{}'", m_entryId, m_sourcePath.string());

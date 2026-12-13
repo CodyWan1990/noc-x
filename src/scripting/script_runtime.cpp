@@ -18,14 +18,27 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <fstream>
 #include <mutex>
 #include <optional>
+#include <sstream>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 namespace scripting {
+
+  std::string readPluginSource(const std::filesystem::path& path) {
+    std::ifstream file(path);
+    if (!file) {
+      return {};
+    }
+    std::ostringstream source;
+    source << file.rdbuf();
+    return source.str();
+  }
+
   namespace {
     constexpr Logger kLog("script-runtime");
     constexpr std::size_t kMaxQueuedEvents = 64;

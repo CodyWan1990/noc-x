@@ -260,6 +260,9 @@ struct BarConfig {
   bool operator==(const BarConfig&) const = default;
 };
 
+BarConfig applyMonitorOverride(BarConfig resolved, const BarMonitorOverride& ovr);
+BarConfig resolveBarMonitorOverride(BarConfig base, const BarMonitorOverride& ovr);
+
 struct ShortcutConfig {
   std::string type;
   bool operator==(const ShortcutConfig&) const = default;
@@ -753,7 +756,7 @@ struct DockMonitorOverride {
 struct DockConfig {
   bool enabled = false; // opt-in; dock is hidden by default
   DockEdge position = DockEdge::Bottom;
-  bool activeMonitorOnly = false; // render only on preferred active output
+  bool activeMonitorOnly = false; // show running apps and windows from the dock's monitor
   bool iconShadow = false;
   std::int32_t iconSize = 48;        // icon size in pixels (before ui_scale)
   std::int32_t mainAxisPadding = 16; // inner padding along the icon row (main axis)
@@ -2118,7 +2121,4 @@ struct ConfigChangeSet {
   }
 };
 
-// Per-section diff using the same comparison semantics as configEqual()
-// (bars/widgets/desktop widgets get their specialized comparators). Implemented
-// in config_overrides.cpp alongside those comparators.
 ConfigChangeSet computeConfigChangeSet(const Config& prev, const Config& next);

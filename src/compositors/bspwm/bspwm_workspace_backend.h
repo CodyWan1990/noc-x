@@ -7,9 +7,7 @@
 
 struct xcb_connection_t;
 
-class BspwmWorkspaceBackend final : public WorkspaceBackend,
-                                    public WorkspaceOutputNameResolver,
-                                    public compositors::WorkspaceMetadataBackend {
+class BspwmWorkspaceBackend final : public WorkspaceBackend, public WorkspaceOutputNameResolver {
 public:
   using OutputGeometry = std::array<std::int32_t, 4>;
   using OutputGeometryResolver = std::function<std::optional<OutputGeometry>(std::string_view)>;

@@ -204,46 +204,6 @@ namespace noctalia::theme {
       bool hookAsync = true;
     };
 
-    std::optional<std::filesystem::path> inferClientConfigRoot(const std::filesystem::path& outputPath) {
-      std::vector<std::filesystem::path> parts;
-      parts.reserve(16);
-      for (const auto& part : outputPath) {
-        if (!part.empty() && part != std::filesystem::path(".")) {
-          parts.push_back(part);
-        }
-      }
-
-      for (std::size_t i = 0; i + 3 < parts.size(); ++i) {
-        if (parts[i] == ".var" && parts[i + 1] == "app" && parts[i + 3] == "config") {
-          std::filesystem::path root;
-          for (std::size_t j = 0; j <= i + 3; ++j) {
-            root /= parts[j];
-          }
-          return root;
-        }
-      }
-
-      std::filesystem::path current = outputPath.parent_path();
-      while (!current.empty() && current != current.root_path()) {
-        if (current.filename() == "themes") {
-          std::filesystem::path parent = current.parent_path();
-          const auto grandparent = parent.parent_path();
-          if (parent.filename() == "extensions" || grandparent.filename() == "extensions") {
-            std::filesystem::path walk = current;
-            while (!walk.empty() && walk.filename() != "extensions") {
-              walk = walk.parent_path();
-            }
-            if (walk.filename() == "extensions") {
-              return walk.parent_path();
-            }
-          }
-          return parent;
-        }
-        current = current.parent_path();
-      }
-      return std::nullopt;
-    }
-
     bool pathExists(const std::filesystem::path& path) {
       std::error_code ec;
       return std::filesystem::exists(path, ec);
@@ -256,7 +216,7 @@ namespace noctalia::theme {
           continue;
         }
         for (const std::string& output : entry.outputPaths) {
-          if (auto root = inferClientConfigRoot(std::filesystem::path(output))) {
+          if (auto root = FileUtils::inferClientConfigRoot(std::filesystem::path(output))) {
             rootsByInputKey[entry.inputPath].insert(root->string());
           }
         }
@@ -1061,28 +1021,9 @@ namespace noctalia::theme {
         return resolved;
       }
 
-      std::string processColorExpression(const std::string& base, const std::vector<std::string>& filters) {
-        std::smatch match;
-        if (!std::regex_match(base, match, std::regex(R"(^colors\.([a-z_0-9]+)\.([a-z_0-9]+)\.([a-z_0-9]+)$)"))) {
-          logError();
-          return "{{" + base + "}}";
-        }
-        const std::string colorName = match[1].str();
-        const std::string mode = match[2].str();
-        const std::string formatType = match[3].str();
-
-        auto modeIt = m_themeData.find(mode == "default" ? m_options.defaultMode : mode);
-        if (modeIt == m_themeData.end()) {
-          logError();
-          return "{{UNKNOWN:" + colorName + "." + mode + "}}";
-        }
-        auto colorIt = modeIt->second.find(colorName);
-        if (colorIt == modeIt->second.end()) {
-          logError();
-          return "{{UNKNOWN:" + colorName + "." + mode + "}}";
-        }
-
-        RichColor color{Color::fromHex(colorIt->second), 1.0};
+      std::string filterColor(
+          RichColor color, std::string_view formatType, const std::string& base, const std::vector<std::string>& filters
+      ) {
         for (const auto& filterStr : filters) {
           auto [name, arg] = parseFilter(filterStr);
           if (name == "replace") {
@@ -1124,6 +1065,31 @@ namespace noctalia::theme {
           }
         }
         return formatColor(color, formatType);
+      }
+
+      std::string processColorExpression(const std::string& base, const std::vector<std::string>& filters) {
+        std::smatch match;
+        if (!std::regex_match(base, match, std::regex(R"(^colors\.([a-z_0-9]+)\.([a-z_0-9]+)\.([a-z_0-9]+)$)"))) {
+          logError();
+          return "{{" + base + "}}";
+        }
+        const std::string colorName = match[1].str();
+        const std::string mode = match[2].str();
+        const std::string formatType = match[3].str();
+
+        auto modeIt = m_themeData.find(mode == "default" ? m_options.defaultMode : mode);
+        if (modeIt == m_themeData.end()) {
+          logError();
+          return "{{UNKNOWN:" + colorName + "." + mode + "}}";
+        }
+        auto colorIt = modeIt->second.find(colorName);
+        if (colorIt == modeIt->second.end()) {
+          logError();
+          return "{{UNKNOWN:" + colorName + "." + mode + "}}";
+        }
+
+        RichColor color{Color::fromHex(colorIt->second), 1.0};
+        return filterColor(color, formatType, base, filters);
       }
 
       // Direct palette tone access: palettes.<family>.<tone>.<format>
@@ -1175,47 +1141,7 @@ namespace noctalia::theme {
         material_color_utilities::TonalPalette palette(Color::fromHex(colorIt->second).toArgb());
         RichColor color{Color::fromArgb(palette.get(static_cast<double>(tone))), 1.0};
 
-        for (const auto& filterStr : filters) {
-          auto [name, arg] = parseFilter(filterStr);
-          if (name == "replace") {
-            return applyReplace(formatColor(color, formatType), arg);
-          }
-          if (name == "lower_case") {
-            return StringUtils::toLower(formatColor(color, formatType));
-          }
-          if (name == "camel_case") {
-            return toCamelCase(formatColor(color, formatType));
-          }
-          if (name == "pascal_case") {
-            return toPascalCase(formatColor(color, formatType));
-          }
-          if (name == "snake_case") {
-            return joinLower(formatColor(color, formatType), "_");
-          }
-          if (name == "kebab_case") {
-            return joinLower(formatColor(color, formatType), "-");
-          }
-          if (name == "to_color") {
-            continue;
-          }
-
-          if (kColorArgFilters.contains(name)) {
-            try {
-              color = applyColorArgFilter(color, name, arg);
-            } catch (...) {
-              logError();
-              return "{{" + base + "}}";
-            }
-          } else if (kSupportedFilters.contains(name)) {
-            try {
-              color = applyColorFilter(color, name, arg);
-            } catch (...) {
-              logError();
-              return "{{" + base + "}}";
-            }
-          }
-        }
-        return formatColor(color, formatType);
+        return filterColor(color, formatType, base, filters);
       }
 
       std::string resolveText(std::string_view text, const VariableScope& scope) {
@@ -1460,47 +1386,8 @@ namespace noctalia::theme {
       return out;
     }
 
-    // Expand a leading XDG base-directory token (e.g. "$XDG_CONFIG_HOME") to its
-    // value per the XDG Base Directory spec: the env var if set, else the
-    // spec-defined default under $HOME. Naming the spec variable directly keeps
-    // output paths spec-correct instead of baking in a "~/.config" fallback that
-    // ignores a relocated config/data/cache home. If the base can't be resolved
-    // (no env var and no $HOME), the token is left intact so the bad path
-    // surfaces rather than silently landing somewhere wrong.
-    std::string expandXdgBaseDir(const std::string& path) {
-      struct XdgBase {
-        std::string_view token;
-        std::string_view envVar;
-        std::string_view homeDefault; // relative to $HOME
-      };
-      static constexpr std::array<XdgBase, 4> kBases = {{
-          {"$XDG_CONFIG_HOME", "XDG_CONFIG_HOME", ".config"},
-          {"$XDG_DATA_HOME", "XDG_DATA_HOME", ".local/share"},
-          {"$XDG_STATE_HOME", "XDG_STATE_HOME", ".local/state"},
-          {"$XDG_CACHE_HOME", "XDG_CACHE_HOME", ".cache"},
-      }};
-      for (const XdgBase& b : kBases) {
-        if (!path.starts_with(b.token)) {
-          continue;
-        }
-        if (path.size() != b.token.size() && path[b.token.size()] != '/') {
-          continue;
-        }
-        std::string base;
-        if (const char* env = std::getenv(std::string(b.envVar).c_str()); env != nullptr && env[0] != '\0') {
-          base = env;
-        } else if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-          base = std::string(home) + "/" + std::string(b.homeDefault);
-        } else {
-          return path;
-        }
-        return base + path.substr(b.token.size());
-      }
-      return path;
-    }
-
     std::filesystem::path resolveConfigPath(const std::filesystem::path& configPath, const std::string& path) {
-      std::filesystem::path expanded = FileUtils::expandUserPath(expandXdgBaseDir(path));
+      std::filesystem::path expanded = FileUtils::expandUserPath(FileUtils::expandXdgBaseDir(path));
       if (expanded.is_absolute()) {
         return expanded;
       }
@@ -1593,7 +1480,7 @@ namespace noctalia::theme {
       if (!entry.gateOutputsByClientRoot) {
         return false;
       }
-      const auto root = inferClientConfigRoot(std::filesystem::path(outputPath));
+      const auto root = FileUtils::inferClientConfigRoot(std::filesystem::path(outputPath));
       if (!root) {
         return false;
       }

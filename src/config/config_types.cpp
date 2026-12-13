@@ -665,6 +665,99 @@ bool outputMatchesSelector(const std::string& match, const DisplayOutput& output
   );
 }
 
+BarConfig applyMonitorOverride(BarConfig resolved, const BarMonitorOverride& ovr) {
+  const auto applyIfSet = [](auto& field, const auto& value) {
+    if (value) {
+      field = *value;
+    }
+  };
+  applyIfSet(resolved.position, ovr.position);
+  applyIfSet(resolved.enabled, ovr.enabled);
+  applyIfSet(resolved.autoHide, ovr.autoHide);
+  applyIfSet(resolved.autoHideDelayMs, ovr.autoHideDelayMs);
+  applyIfSet(resolved.smartAutoHide, ovr.smartAutoHide);
+  applyIfSet(resolved.autoHideReserveSpace, ovr.autoHideReserveSpace);
+  applyIfSet(resolved.showOnWorkspaceSwitch, ovr.showOnWorkspaceSwitch);
+  applyIfSet(resolved.reserveSpace, ovr.reserveSpace);
+  applyIfSet(resolved.layer, ovr.layer);
+  applyIfSet(resolved.thickness, ovr.thickness);
+  applyIfSet(resolved.backgroundOpacity, ovr.backgroundOpacity);
+  applyIfSet(resolved.compositorBlur, ovr.compositorBlur);
+  applyIfSet(resolved.border, ovr.border);
+  applyIfSet(resolved.borderWidth, ovr.borderWidth);
+  if (ovr.radius) {
+    resolved.radius = *ovr.radius;
+    resolved.radiusTopLeft = *ovr.radius;
+    resolved.radiusTopRight = *ovr.radius;
+    resolved.radiusBottomLeft = *ovr.radius;
+    resolved.radiusBottomRight = *ovr.radius;
+  }
+  applyIfSet(resolved.radiusTopLeft, ovr.radiusTopLeft);
+  applyIfSet(resolved.radiusTopRight, ovr.radiusTopRight);
+  applyIfSet(resolved.radiusBottomLeft, ovr.radiusBottomLeft);
+  applyIfSet(resolved.radiusBottomRight, ovr.radiusBottomRight);
+  applyIfSet(resolved.concaveEdgeCorners, ovr.concaveEdgeCorners);
+  applyIfSet(resolved.marginEnds, ovr.marginEnds);
+  applyIfSet(resolved.marginEdge, ovr.marginEdge);
+  applyIfSet(resolved.marginOppositeEdge, ovr.marginOppositeEdge);
+  applyIfSet(resolved.padding, ovr.padding);
+  applyIfSet(resolved.widgetSpacing, ovr.widgetSpacing);
+  applyIfSet(resolved.shadow, ovr.shadow);
+  applyIfSet(resolved.contactShadow, ovr.contactShadow);
+  applyIfSet(resolved.panelOverlap, ovr.panelOverlap);
+  applyIfSet(resolved.capsuleThickness, ovr.capsuleThickness);
+  applyIfSet(resolved.fontFamily, ovr.fontFamily);
+  applyIfSet(resolved.startWidgets, ovr.startWidgets);
+  applyIfSet(resolved.centerWidgets, ovr.centerWidgets);
+  applyIfSet(resolved.endWidgets, ovr.endWidgets);
+  applyIfSet(resolved.scale, ovr.scale);
+  applyIfSet(resolved.fontScale, ovr.fontScale);
+  applyIfSet(resolved.widgetCapsuleDefault, ovr.widgetCapsuleDefault);
+  applyIfSet(resolved.widgetCapsuleFill, ovr.widgetCapsuleFill);
+  if (ovr.widgetCapsuleBorderSpecified) {
+    resolved.widgetCapsuleBorderSpecified = true;
+    resolved.widgetCapsuleBorder = ovr.widgetCapsuleBorder;
+  }
+  applyIfSet(resolved.widgetCapsuleForeground, ovr.widgetCapsuleForeground);
+  applyIfSet(resolved.widgetColor, ovr.widgetColor);
+  applyIfSet(resolved.widgetIconColor, ovr.widgetIconColor);
+  applyIfSet(resolved.widgetCapsuleGroups, ovr.widgetCapsuleGroups);
+  if (ovr.widgetCapsulePadding) {
+    resolved.widgetCapsulePadding = static_cast<float>(*ovr.widgetCapsulePadding);
+  }
+  if (ovr.widgetCapsuleRadius.has_value()) {
+    resolved.widgetCapsuleRadius = ovr.widgetCapsuleRadius;
+  }
+  if (ovr.widgetCapsuleOpacity) {
+    resolved.widgetCapsuleOpacity = static_cast<float>(*ovr.widgetCapsuleOpacity);
+  }
+  applyIfSet(resolved.widgetCapsuleBorderWidth, ovr.widgetCapsuleBorderWidth);
+  applyIfSet(resolved.hoverHighlight, ovr.hoverHighlight);
+  applyIfSet(resolved.showTooltip, ovr.showTooltip);
+  applyIfSet(resolved.deadZone.actions, ovr.deadZone.actions);
+  applyIfSet(resolved.deadZone.clickThrough, ovr.deadZone.clickThrough);
+  return resolved;
+}
+
+BarConfig resolveBarMonitorOverride(BarConfig base, const BarMonitorOverride& ovr) {
+  BarConfig resolved = applyMonitorOverride(std::move(base), ovr);
+  if (ovr.widgetCapsulePadding) {
+    resolved.widgetCapsulePadding = std::clamp(static_cast<float>(*ovr.widgetCapsulePadding), 0.0F, 48.0F);
+  }
+  if (ovr.widgetCapsuleRadius.has_value()) {
+    resolved.widgetCapsuleRadius = std::clamp(*ovr.widgetCapsuleRadius, 0.0, 80.0);
+  }
+  if (ovr.widgetCapsuleOpacity) {
+    resolved.widgetCapsuleOpacity = std::clamp(static_cast<float>(*ovr.widgetCapsuleOpacity), 0.0F, 1.0F);
+  }
+  if (ovr.widgetCapsuleBorderWidth) {
+    resolved.widgetCapsuleBorderWidth = noctalia::config::schema::applyRange(
+        *ovr.widgetCapsuleBorderWidth, noctalia::config::schema::kBarCapsuleBorderWidthRange
+    );
+  }
+  return resolved;
+}
+
 DockConfig resolveDockMonitorOverride(const DockConfig& base, const DockMonitorOverride& override) {
   DockConfig resolved = base;
   resolved.monitorOverrides.clear();

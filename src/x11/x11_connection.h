@@ -90,6 +90,7 @@ namespace x11 {
     void focusWindow(WindowId window);
     void moveWindow(WindowId window);
     void destroyWindow(WindowId window);
+    void setDockStacking(WindowId window, Geometry output, bool aboveFullscreen);
     void setPanelStrut(WindowId window, Geometry panel, Edge edge, int depth);
     bool supportsBlur() const noexcept;
     void setBlurRegion(WindowId window, const std::vector<InputRect>& rects);
@@ -109,13 +110,19 @@ namespace x11 {
   private:
     class Keyboard;
     Keyboard* m_keyboard = nullptr;
+    struct DockStacking {
+      Geometry output;
+      bool aboveFullscreen;
+    };
     struct Window {
       unsigned long colormap;
       EventHandler handler;
       std::uint32_t cursor = 1;
+      std::optional<DockStacking> dockStacking = std::nullopt;
     };
 
     void updateOutputs();
+    void restackDocks();
     void restoreInput();
 
     xcb_connection_t* m_xcb = nullptr;
@@ -124,6 +131,9 @@ namespace x11 {
     WindowId m_pointerWindow = 0;
     WindowId m_root = 0;
     unsigned long m_wmCheckAtom = 0;
+    std::uint32_t m_clientStackingAtom = 0;
+    std::uint32_t m_windowStateAtom = 0;
+    std::uint32_t m_fullscreenAtom = 0;
     unsigned long m_blurAtom = 0;
     unsigned long m_nxBlurAtom = 0;
     unsigned long m_nxBlurSelection = 0;

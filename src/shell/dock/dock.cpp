@@ -559,10 +559,7 @@ void Dock::syncInstances() {
     if (!cfg.showRunning) {
       return false;
     }
-    if (cfg.activeMonitorOnly) {
-      return !m_platform->runningAppIds(output.output).empty();
-    }
-    return !m_platform->runningAppIds(nullptr).empty();
+    return !m_platform->runningAppIds(shell::dock::dockFilterOutput(cfg, output.connectorName)).empty();
   };
 
   // Remove instances for dead outputs or outputs no longer selected.
@@ -700,6 +697,7 @@ void Dock::createInstance(const DisplayOutput& output) {
   auto instance = std::make_unique<shell::dock::DockInstance>();
   instance->outputName = output.name;
   instance->output = output.output;
+  instance->connectorName = output.connectorName;
   instance->scale = output.scale;
   instance->fractionalScale = (output.configuredScaleNumerator % output_scale::kScaleNumeratorBase) != 0;
   instance->outputLogicalX = output.logicalX;
@@ -809,7 +807,7 @@ bool Dock::syncInstanceModel(shell::dock::DockInstance& instance) {
   auto next = shell::dock::buildDockSnapshot({
       .platform = *m_platform,
       .config = instance.config,
-      .output = instance.output,
+      .connector = instance.connectorName,
       .globalActiveIdLower = activeIdLower,
       .pinnedEntries = instance.pinnedEntries,
       .sourceSerial = instance.modelSerial,
@@ -817,7 +815,6 @@ bool Dock::syncInstanceModel(shell::dock::DockInstance& instance) {
   shell::dock::keepRunningItemOrder(instance.snapshot, next, instance.pinnedEntries.size());
 
   const bool needRebuild = instance.snapshot.sourceSerial != next.sourceSerial
-      || instance.snapshot.filterOutput != next.filterOutput
       || !shell::dock::sameDockItemSet(instance.snapshot, next);
   instance.snapshot = std::move(next);
 
@@ -1054,27 +1051,10 @@ void Dock::tryFulfillPendingLaunchFocus() {
     return;
   }
 
-  auto windowsOnTarget =
-      shell::dock::windowsForDockItem(*m_platform, pending.idLower, pending.wmClassLower, pending.targetOutput);
-  std::optional<ToplevelInfo> window;
-  if (const ToplevelInfo* candidate = newestActivatableWindow(windowsOnTarget); candidate != nullptr) {
-    window = *candidate;
-  }
-  if (!window.has_value()) {
-    auto windows =
-        shell::dock::windowsForDockItem(*m_platform, pending.idLower, pending.wmClassLower, pending.outputFilter);
-    if (windows.empty() && pending.outputFilter != nullptr) {
-      windows = shell::dock::windowsForDockItem(*m_platform, pending.idLower, pending.wmClassLower, nullptr);
-    }
-    const ToplevelInfo* candidate = newestActivatableWindow(windows);
-    if (candidate == nullptr) {
-      return;
-    }
-    window = *candidate;
-    // Landed off the launch monitor; relocate before activate.
-    if (pending.targetOutput != nullptr) {
-      m_platform->moveToplevelToOutput(*window, pending.targetOutput);
-    }
+  const auto windows = m_platform->windowsForApp(pending.idLower, pending.wmClassLower, pending.outputFilter);
+  const ToplevelInfo* window = newestActivatableWindow(windows);
+  if (window == nullptr) {
+    return;
   }
 
   m_pendingLaunchFocus.reset();
@@ -1084,20 +1064,21 @@ void Dock::tryFulfillPendingLaunchFocus() {
 void Dock::activateOrLaunchItem(shell::dock::DockInstance& instance, const shell::dock::DockItemAction& action) {
   assertDockInitialized(m_platform, m_config, m_renderContext);
 
-  auto windows = shell::dock::windowsForDockItem(
-      *m_platform, action.windowLookupIdLower, action.windowLookupWmClassLower,
-      shell::dock::dockFilterOutput(instance.config, instance.output)
-  );
+  const std::string outputFilter = shell::dock::dockFilterOutput(instance.config, instance.connectorName);
+  auto windows = m_platform->windowsForApp(action.windowLookupIdLower, action.windowLookupWmClassLower, outputFilter);
 
   if (windows.empty()) {
     m_pendingLaunchFocus = PendingLaunchFocus{
         .idLower = action.windowLookupIdLower,
         .wmClassLower = action.windowLookupWmClassLower,
-        .outputFilter = shell::dock::dockFilterOutput(instance.config, instance.output),
-        .targetOutput = instance.output,
+        .outputFilter = outputFilter,
         .deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8),
     };
-    m_platform->prepareAppLaunchOnOutput(instance.output);
+    if (outputFilter.empty()) {
+      m_platform->prepareAppLaunchOnOutput(instance.output);
+    } else {
+      m_platform->prepareAppLaunchOnOutput(outputFilter);
+    }
     (void)desktop_entry_launch::launchEntry(action.entry, dockLaunchOptions(*m_config, action.entry));
     return;
   }
@@ -1131,10 +1112,8 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
 
   m_popupOwnerInstance = &instance;
 
-  auto windows = shell::dock::windowsForDockItem(
-      *m_platform, action.windowLookupIdLower, action.windowLookupWmClassLower,
-      shell::dock::dockFilterOutput(instance.config, instance.output)
-  );
+  const std::string outputFilter = shell::dock::dockFilterOutput(instance.config, instance.connectorName);
+  auto windows = m_platform->windowsForApp(action.windowLookupIdLower, action.windowLookupWmClassLower, outputFilter);
   const std::string entryId = action.entry.id;
   const std::string entryWorkingDir = action.entry.workingDir;
   const bool entryTerminal = action.entry.terminal;
@@ -1172,9 +1151,13 @@ void Dock::openItemMenu(shell::dock::DockInstance& instance, const shell::dock::
             }
           },
       .launchAction =
-          [this, entryId, entryWorkingDir, entryTerminal, entryForPin,
-           output = instance.output](const DesktopAction& desktopAction) {
-            m_platform->prepareAppLaunchOnOutput(output);
+          [this, entryId, entryWorkingDir, entryTerminal, entryForPin, output = instance.output,
+           outputFilter](const DesktopAction& desktopAction) {
+            if (outputFilter.empty()) {
+              m_platform->prepareAppLaunchOnOutput(output);
+            } else {
+              m_platform->prepareAppLaunchOnOutput(outputFilter);
+            }
             (void)desktop_entry_launch::launchAction(
                 desktopAction, entryId, entryWorkingDir, entryTerminal, dockLaunchOptions(*m_config, entryForPin)
             );

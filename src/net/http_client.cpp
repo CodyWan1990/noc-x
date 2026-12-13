@@ -342,36 +342,17 @@ void HttpClient::post(std::string_view url, std::string body, std::string_view c
   performMulti("post start");
 }
 
-void HttpClient::request(HttpRequest req, ResponseCallback cb) {
-  if (m_offlineMode) {
-    kLog.warn("request skipped in offline mode url={}", urlForLog(req.url));
-    deferResponse(std::move(cb));
-    return;
-  }
-
-  CURL* easy = curl_easy_init();
-  if (easy == nullptr) {
-    kLog.warn("request failed to create curl handle url={}", urlForLog(req.url));
-    deferResponse(std::move(cb));
-    return;
-  }
-
-  RequestTransfer transfer{};
-  transfer.callback = std::move(cb);
-  transfer.url = req.url;
-  transfer.body = std::move(req.body);
-  transfer.basicUsername = std::move(req.basicUsername);
-  transfer.basicPassword = std::move(req.basicPassword);
+void HttpClient::applyRequestOptions(CURL* easy, HttpRequest& req, auto& stored) const {
+  stored.url = std::move(req.url);
+  stored.body = std::move(req.body);
+  stored.basicUsername = std::move(req.basicUsername);
+  stored.basicPassword = std::move(req.basicPassword);
   for (const auto& header : req.headers) {
-    transfer.headers = curl_slist_append(transfer.headers, header.c_str());
+    stored.headers = curl_slist_append(stored.headers, header.c_str());
   }
-
-  m_requestTransfers[easy] = std::move(transfer);
-  RequestTransfer& stored = m_requestTransfers[easy];
 
   applyCommonOptions(easy);
   curl_easy_setopt(easy, CURLOPT_URL, stored.url.c_str());
-  curl_easy_setopt(easy, CURLOPT_TIMEOUT, 30L);
   curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 10L);
   if (req.allowInsecureTls) {
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
@@ -407,6 +388,26 @@ void HttpClient::request(HttpRequest req, ResponseCallback cb) {
     curl_easy_setopt(easy, CURLOPT_POSTFIELDS, stored.body.c_str());
   }
   curl_easy_setopt(easy, CURLOPT_ERRORBUFFER, stored.errorBuffer.data());
+}
+
+void HttpClient::request(HttpRequest req, ResponseCallback cb) {
+  if (m_offlineMode) {
+    kLog.warn("request skipped in offline mode url={}", urlForLog(req.url));
+    deferResponse(std::move(cb));
+    return;
+  }
+
+  CURL* easy = curl_easy_init();
+  if (easy == nullptr) {
+    kLog.warn("request failed to create curl handle url={}", urlForLog(req.url));
+    deferResponse(std::move(cb));
+    return;
+  }
+
+  RequestTransfer& stored = m_requestTransfers[easy];
+  stored.callback = std::move(cb);
+  applyRequestOptions(easy, req, stored);
+  curl_easy_setopt(easy, CURLOPT_TIMEOUT, 30L);
   curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, captureResponse);
   curl_easy_setopt(easy, CURLOPT_WRITEDATA, &stored.response);
   curl_easy_setopt(easy, CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(kMaxResponseBytes));
@@ -444,60 +445,13 @@ HttpClient::StreamId HttpClient::startStream(HttpRequest req, StreamDataCallback
     return 0;
   }
 
-  StreamTransfer transfer{};
-  transfer.id = m_nextStreamId++;
-  transfer.onData = std::move(onData);
-  transfer.onClose = std::move(onClose);
-  transfer.url = req.url;
-  transfer.body = std::move(req.body);
-  transfer.basicUsername = std::move(req.basicUsername);
-  transfer.basicPassword = std::move(req.basicPassword);
-  for (const auto& header : req.headers) {
-    transfer.headers = curl_slist_append(transfer.headers, header.c_str());
-  }
-
-  m_streamTransfers[easy] = std::move(transfer);
   StreamTransfer& stored = m_streamTransfers[easy];
+  stored.id = m_nextStreamId++;
+  stored.onData = std::move(onData);
+  stored.onClose = std::move(onClose);
   m_streamsById[stored.id] = easy;
 
-  applyCommonOptions(easy);
-  curl_easy_setopt(easy, CURLOPT_URL, stored.url.c_str());
-  // No CURLOPT_TIMEOUT: the transfer is expected to stay open indefinitely.
-  curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 10L);
-  if (req.allowInsecureTls) {
-    curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
-  }
-  applyTlsClientCert(easy, req.tlsClientCert);
-  if (req.followRedirects) {
-    curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
-    if (req.allowRedirectAuth) {
-      curl_easy_setopt(easy, CURLOPT_UNRESTRICTED_AUTH, 1L);
-    }
-  }
-  if (req.freshConnection) {
-    curl_easy_setopt(easy, CURLOPT_FRESH_CONNECT, 1L);
-    curl_easy_setopt(easy, CURLOPT_FORBID_REUSE, 1L);
-  }
-  if (!stored.basicUsername.empty() || !stored.basicPassword.empty()) {
-    curl_easy_setopt(easy, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
-    curl_easy_setopt(easy, CURLOPT_USERNAME, stored.basicUsername.c_str());
-    curl_easy_setopt(easy, CURLOPT_PASSWORD, stored.basicPassword.c_str());
-  }
-  // No CURLOPT_FAILONERROR: error responses stream their body and report status on close.
-  if (req.method == "POST") {
-    curl_easy_setopt(easy, CURLOPT_POST, 1L);
-  } else if (req.method != "GET") {
-    curl_easy_setopt(easy, CURLOPT_CUSTOMREQUEST, req.method.c_str());
-  }
-  if (stored.headers != nullptr) {
-    curl_easy_setopt(easy, CURLOPT_HTTPHEADER, stored.headers);
-  }
-  if (!stored.body.empty()) {
-    curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE, static_cast<long>(stored.body.size()));
-    curl_easy_setopt(easy, CURLOPT_POSTFIELDS, stored.body.c_str());
-  }
-  curl_easy_setopt(easy, CURLOPT_ERRORBUFFER, stored.errorBuffer.data());
+  applyRequestOptions(easy, req, stored);
   curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, forwardStreamChunk);
   curl_easy_setopt(easy, CURLOPT_WRITEDATA, &stored.onData);
 

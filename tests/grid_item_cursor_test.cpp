@@ -2,6 +2,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "render/scene/node.h"
 #include "tests/test_check.h"
+#include "tests/test_renderers.h"
 #include "ui/controls/virtual_grid_view.h"
 
 #include <cstdint>
@@ -12,28 +13,9 @@
 
 namespace {
 
-  class StubRenderer final : public Renderer {
+  class StubRenderer final : public noctalia::test::StubRenderer {
   public:
-    TextMetrics measureText(
-        std::string_view, float fontSize, const TextFont&, float, int, TextAlign, TextEllipsize, bool
-    ) override {
-      return TextMetrics{.bottom = fontSize};
-    }
-
-    TextMetrics measureFont(float fontSize, const TextFont&) override { return TextMetrics{.bottom = fontSize}; }
-
-    void measureTextCursorStops(
-        std::string_view, float, const std::vector<std::size_t>&, std::vector<float>&, const TextFont&
-    ) override {}
-
-    void measureTextCursorStopsWrapped(
-        std::string_view, float, const std::vector<std::size_t>&, float, std::vector<TextCursorStop>&, const TextFont&
-    ) override {}
-
     TextMetrics measureGlyph(char32_t, float) override { return TextMetrics{.width = 18.0F}; }
-
-    TextureManager& textureManager() override { std::abort(); }
-    float renderScale() const noexcept override { return 1.0F; }
   };
 
   class StubAdapter final : public VirtualGridAdapter {
