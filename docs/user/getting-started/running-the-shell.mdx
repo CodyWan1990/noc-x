@@ -1,0 +1,24 @@
+---
+title: Running Noc-X
+description: This page gives you a basic example on how to run the shell.
+sidebar:
+  order: 3
+---
+
+Start the shell from a terminal in your bspwm session with `noc-x`. Open Settings with `noc-x msg settings-open`.
+
+## Start at login
+
+Add these commands to `~/.config/bspwm/bspwmrc` if your session does not already start the shell and compositor.
+
+```sh
+for program in nx-picom noc-x; do
+    if ! pgrep -u "$(id -u)" -x --env "DISPLAY=$DISPLAY" "$program" >/dev/null; then
+        "$program" &
+    fi
+done
+```
+
+Run only one compositor on a display. If you already use picom, replace its startup command when switching to nx-picom. It reads `~/.config/nx-picom/nx-picom.conf`.
+
+You can also [start the shell with systemd](../compositor-settings/systemd-service.mdx).

@@ -1,0 +1,19 @@
+id = "x11/bspwm"
+name = "bspwm"
+version = "1.0.0"
+plugin_api = 60
+author = "CodyWan"
+description = "Adjust window layout, gaps and borders, and manage workspaces across monitors."
+icon = "layout-board"
+dependencies = ["python3", "bspc"]
+
+[[panel]]
+id = "settings"
+entry = "settings.luau"
+width = 660
+height = 560
+keyboard_focus = "exclusive"
+
+[[service]]
+id = "restore"
+entry = "restore.luau"

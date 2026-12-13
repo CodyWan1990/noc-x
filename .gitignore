@@ -1,0 +1,40 @@
+# Build
+build*/
+cmake-build-*/
+compile_commands.json
+/subprojects/.wraplock
+
+# Python cache
+__pycache__
+*.py[cod]
+
+# Local workspace and credentials
+/.agents/
+/.codex/
+/.aws/
+.env
+.env.*
+!.env.example
+/.ccache/
+
+# Editor / IDE
+.vscode/
+.idea/
+.cache/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Nix
+.envrc
+.direnv/
+result/
+result
+result-*
+
+# Docs formatter dependencies
+node_modules/

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Build and install Noc-X
+    url: https://github.com/CodyWan1990/noc-x/blob/main/BUILDING.md
+    about: Check build dependencies, runtime tools and upgrade instructions.

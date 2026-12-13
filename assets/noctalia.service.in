@@ -1,0 +1,13 @@
+[Unit]
+Description=Noc-X X11 shell
+Documentation=https://github.com/CodyWan1990/noc-x
+PartOf=graphical-session.target
+Before=graphical-session.target
+
+[Service]
+Type=notify
+ExecStart=@NOCTALIA_EXECUTABLE@
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

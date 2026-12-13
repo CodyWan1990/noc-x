@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Noc-X
+Comment=A sleek, customizable desktop shell crafted for X11.
+Exec=noc-x --daemon
+Icon=noc-x
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupNotify=false
+Actions=Settings;
+Keywords=desktop;shell;x11;bspwm;
+
+[Desktop Action Settings]
+Name=Open Settings
+Exec=sh -c "noc-x msg settings-open || { noc-x --daemon && noc-x msg settings-open; }"

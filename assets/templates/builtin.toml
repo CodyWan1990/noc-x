@@ -1,0 +1,156 @@
+[config]
+
+[catalog.alacritty]
+name = "Alacritty"
+category = "terminal"
+documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+
+[catalog.bspwm]
+name = "bspwm"
+category = "compositor"
+
+[catalog.btop]
+name = "Btop"
+category = "misc"
+documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+
+[catalog.cava]
+name = "Cava"
+category = "audio"
+documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+
+[catalog.emacs]
+name = "Emacs"
+category = "editor"
+documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/emacs/"
+
+[catalog.ghostty]
+name = "Ghostty"
+category = "terminal"
+documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+
+[catalog.gtk3]
+name = "GTK 3"
+category = "system"
+documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/gtk-qt/#gtk-34-applications"
+
+[catalog.gtk4]
+name = "GTK 4"
+category = "system"
+documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/gtk-qt/#gtk-34-applications"
+
+[catalog.helix]
+name = "Helix"
+category = "editor"
+documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+
+[catalog.kcolorscheme]
+name = "KColorScheme"
+category = "system"
+documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/gtk-qt/#kde-plasma-kcolorscheme"
+
+[catalog.kitty]
+name = "Kitty"
+category = "terminal"
+documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+
+[catalog.luciole]
+name = "Luciole"
+category = "misc"
+documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/luciole/"
+
+[catalog.qt]
+name = "Qt"
+category = "system"
+documentation_url = "https://docs.noctalia.dev/noctalia/templates/official/gtk-qt/#qt-applications"
+
+[catalog.wezterm]
+name = "Wezterm"
+category = "terminal"
+documentation_url = "https://docs.noctalia.dev/noctalia/theming/app-theming/#built-in-templates"
+
+[templates.alacritty]
+input_path = "./alacritty/alacritty.toml"
+output_path = "$XDG_CONFIG_HOME/alacritty/themes/noctalia.toml"
+post_hook = "bash '{{ config_dir }}/alacritty/apply.sh'"
+undo_hook = "bash '{{ config_dir }}/alacritty/undo.sh'"
+
+[templates.bspwm]
+input_path = "./bspwm/colors.conf"
+output_path = "$XDG_CONFIG_HOME/noc-x/bspwm/colors.conf"
+post_hook = "python3 '{{ config_dir }}/../plugins/bspwm/bspwm_config.py' colors-apply"
+undo_hook = "python3 '{{ config_dir }}/../plugins/bspwm/bspwm_config.py' colors-undo"
+
+[templates.btop]
+input_path = "./btop/btop.theme"
+output_path = "$XDG_CONFIG_HOME/btop/themes/noctalia.theme"
+post_hook = "bash '{{ config_dir }}/btop/apply.sh'"
+undo_hook = "bash '{{ config_dir }}/btop/undo.sh'"
+
+[templates.cava]
+input_path = "./cava/cava.ini"
+output_path = "$XDG_CONFIG_HOME/cava/themes/noctalia"
+post_hook = "bash '{{ config_dir }}/cava/apply.sh'"
+undo_hook = "bash '{{ config_dir }}/cava/undo.sh'"
+
+[templates.emacs]
+input_path = "./emacs/emacs.el"
+output_path_dynamic = "bash '{{ config_dir }}/emacs/output-path.sh'"
+post_hook = "bash '{{ config_dir }}/emacs/apply.sh'"
+undo_hook = "bash '{{ config_dir }}/emacs/undo.sh'"
+
+[templates.ghostty]
+input_path = "./ghostty/ghostty"
+output_path = "$XDG_CONFIG_HOME/ghostty/themes/noctalia"
+post_hook = "bash '{{ config_dir }}/ghostty/apply.sh'"
+undo_hook = "bash '{{ config_dir }}/ghostty/undo.sh'"
+
+[templates.gtk3]
+input_path = "./gtk/gtk3.css"
+output_path = "$XDG_CONFIG_HOME/gtk-3.0/noctalia.css"
+post_hook = "python3 '{{ config_dir }}/toolkit.py' gtk3 {{ mode }}"
+hook_async = false
+undo_hook = "python3 '{{ config_dir }}/toolkit.py' gtk3 undo"
+
+[templates.gtk4]
+input_path = "./gtk/gtk4.css"
+output_path = "$XDG_CONFIG_HOME/gtk-4.0/noctalia.css"
+post_hook = "python3 '{{ config_dir }}/toolkit.py' gtk4 {{ mode }}"
+hook_async = false
+undo_hook = "python3 '{{ config_dir }}/toolkit.py' gtk4 undo"
+
+[templates.helix]
+input_path = "./helix/helix.toml"
+output_path = "$XDG_CONFIG_HOME/helix/themes/noctalia.toml"
+post_hook = "bash '{{ config_dir }}/helix/apply.sh'"
+undo_hook = "bash '{{ config_dir }}/helix/undo.sh'"
+
+[templates.kcolorscheme]
+input_path = "./kde/kcolorscheme.colors"
+output_path = "$XDG_DATA_HOME/color-schemes/noctalia.colors"
+post_action = "kde-color-scheme"
+undo_hook = "bash '{{ config_dir }}/kde/undo.sh'"
+
+[templates.kitty]
+input_path = "./kitty/kitty.conf"
+output_path = "$XDG_CONFIG_HOME/kitty/themes/noctalia.conf"
+post_hook = "bash '{{ config_dir }}/kitty/apply.sh'"
+undo_hook = "bash '{{ config_dir }}/kitty/undo.sh'"
+
+[templates.luciole]
+input_path = "./luciole/colors.toml"
+output_path = "$XDG_CONFIG_HOME/luciole/colors.toml"
+undo_hook = "bash '{{ config_dir }}/luciole/undo.sh'"
+
+[templates.qt]
+input_path = "./qt/qtct.conf"
+output_path = ["$XDG_CONFIG_HOME/qt5ct/colors/noctalia.conf", "$XDG_CONFIG_HOME/qt6ct/colors/noctalia.conf"]
+post_hook = "python3 '{{ config_dir }}/toolkit.py' qt {{ mode }}"
+hook_async = false
+undo_hook = "python3 '{{ config_dir }}/toolkit.py' qt undo"
+
+[templates.wezterm]
+input_path = "./wezterm/wezterm.toml"
+output_path = "$XDG_CONFIG_HOME/wezterm/colors/Noctalia.toml"
+post_hook = "bash '{{ config_dir }}/wezterm/apply.sh'"
+undo_hook = "bash '{{ config_dir }}/wezterm/undo.sh'"

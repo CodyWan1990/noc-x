@@ -1,0 +1,22 @@
+---
+title: Noc-X systemd user service
+description: Start the X11 shell from bspwm through systemd.
+sidebar:
+  order: 10
+---
+
+Noc-X installs a user service under the installation prefix. For a local installation under /usr/local, link it once.
+
+```sh
+systemctl --user link /usr/local/share/noc-x/assets/noc-x.service
+systemctl --user daemon-reload
+```
+
+Use these lines in your bspwmrc if you want systemd to manage Noc-X. Remove any direct Noc-X launch from the same file to avoid starting it twice.
+
+```sh
+systemctl --user import-environment DISPLAY XAUTHORITY
+systemctl --user start noc-x.service
+```
+
+The service follows graphical-session.target. If your session does not stop that target at logout, run <code>systemctl --user stop noc-x.service</code> from your session cleanup script.

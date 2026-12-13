@@ -1,0 +1,22 @@
+---
+title: Installation
+description: Start here to install Noc-X on X11.
+sidebar:
+  order: 1
+---
+
+Build Noc-X from this repository. The distribution packages for upstream Noctalia install a different shell.
+
+Install the development packages in the [build guide](../../../BUILDING.md#dependencies) for your distribution. Then run
+
+```sh
+git clone https://github.com/CodyWan1990/noc-x.git
+cd noc-x
+meson setup build-release --buildtype=release
+meson compile -C build-release shell
+sudo meson install -C build-release --no-rebuild
+```
+
+The default install includes `noc-x`, `nx-picom`, the UI assets and the X11 plugins. For a shell-only build, pass `-Dnx_picom=false` to Meson.
+
+See [Running Noc-X](running-the-shell.mdx) for bspwm startup.

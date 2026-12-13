@@ -1,0 +1,83 @@
+---
+title: GTK and Qt Applications
+description: Theming GTK, Qt, and KDE Plasma applications
+sidebar:
+  order: 1
+---
+
+## GTK 3/4 Applications
+
+Install Python 3 and the `adw-gtk3` theme. In **Settings → Templates**, enable **GTK 3**, **GTK 4**, or both. Enable both for live switching on X11 with xsettingsd.
+
+If your bspwm session has no XSettings provider, install xsettingsd and add this before the Noc-X startup block in `~/.config/bspwm/bspwmrc`. Keep any existing settings in your configuration file.
+
+```sh
+settings_dir="${XDG_CONFIG_HOME:-$HOME/.config}/xsettingsd"
+mkdir -p "$settings_dir"
+if [ ! -e "$settings_dir/xsettingsd.conf" ]; then
+    printf '%s\n' 'Net/ThemeName "adw-gtk3-dark"' > "$settings_dir/xsettingsd.conf"
+fi
+if ! pgrep -u "$(id -u)" -x --env "DISPLAY=$DISPLAY" xsettingsd >/dev/null; then
+    xsettingsd -c "$settings_dir/xsettingsd.conf" &
+fi
+```
+
+The GTK 3 template alternates between `Noc-X-A` and `Noc-X-B` so open windows reload colors even when both palettes are dark. Both themes use the matching light or dark adw-gtk3 base. Run `dump_xsettings` to check `Net/ThemeName`. Without a matching xsettingsd process, GTK 3 loads the palette through the user stylesheet.
+
+Fully quit and reopen apps once after migrating from the old CSS import. Libadwaita ignores the X11 theme name and reads the GTK 4 user stylesheet at startup, so those apps may need reopening after each change.
+
+Noc-X syncs the desktop color preference separately through [`sync_color_scheme`](/noctalia/theming/#sync_color_scheme).
+
+### App extensions
+
+Some community templates (for example Thunar) are **GTK extensions**: app-scoped CSS layered on top of the GTK theme. They load through the built-in GTK template, so they only take effect while **GTK 3** (or **GTK 4**, depending on the extension) is enabled here. Noc-X keeps them in `noctalia-extensions/` next to `gtk.css` and never adds anything else to `gtk.css`. Restart the app after enabling or disabling one.
+
+### Troubleshooting
+
+- **Theme not applying:** Completely restart GTK applications (close and reopen)
+- If another theme still shows through, check for older theme imports in `~/.config/gtk-3.0/gtk.css` and `~/.config/gtk-4.0/gtk.css`. Back up the files before removing an import.
+- **Flatpak apps:** Flatpak apps may need the theme installed in their sandbox:
+  ```bash
+  flatpak install org.gtk.Gtk3theme.adw-gtk3-dark
+  flatpak install org.gtk.Gtk3theme.adw-gtk3
+  ```
+
+---
+
+## Qt Applications
+
+Install Python 3 and the matching `qt5ct` and `qt6ct` platform plugins. Set the platform theme in the profile that starts your X11 session. For a mixed Qt 5 and Qt 6 session with a qt6ct build that accepts the qt5ct alias, use
+
+```bash
+export QT_QPA_PLATFORMTHEME=qt5ct
+```
+
+For a Qt 6-only session use `qt6ct`. Log in again if you changed the environment.
+
+Enable **Settings → Templates → Qt**. Noc-X selects `colors/noctalia.conf` in both qtct configurations and keeps your style, icons and fonts. Disabling the template restores the previous palette settings. If an app caches colors, close it completely and reopen it.
+
+For KDE applications that require KColorScheme, use the **KColorScheme** template with a compatible platform plugin such as `qt6ct-kde` and select `noctalia (KColorScheme)` in its Appearance tab.
+
+---
+
+## KDE Plasma (KColorScheme)
+
+If you're using KDE Plasma, Noc-X can apply colors through the native KColorScheme system.
+
+### Setup
+
+1. **Enable KColorScheme in Noc-X:**
+
+- Open **Settings → Templates**
+- Toggle on **KColorScheme**
+
+2. **Apply in KDE System Settings:**
+
+- Open **System Settings → Appearance → Colors**
+- Select the `noctalia` color scheme
+- The scheme will update automatically when you change colors in Noc-X
+
+### Troubleshooting
+
+- **Scheme not appearing:** Restart KDE Plasma or log out and back in
+- **Colors not updating:** Ensure KColorScheme toggle is enabled in Noc-X settings

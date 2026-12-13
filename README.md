@@ -1,0 +1,161 @@
+<p align="center">
+  <img src="docs/assets/noc-x.png" alt="Noc-X pixel art owl perched on an X against a striped sunset" width="384" />
+</p>
+
+<p align="center">
+  <a href="#build-from-source">
+    <img src="https://img.shields.io/badge/Build_Noc--X-FFC44A?style=for-the-badge" alt="Build Noc-X" height="46" />
+  </a>
+</p>
+
+<p><br/></p>
+
+<p align="center">
+  <a href="VERSION">
+    <img src="https://img.shields.io/badge/Noc--X-0.1-FF725E?style=for-the-badge&amp;labelColor=262338" alt="Noc-X 0.1" />
+  </a>
+  <a href="#running-on-x11">
+    <img src="https://img.shields.io/badge/X11-bspwm-FFC44A?style=for-the-badge&amp;labelColor=262338" alt="X11 with bspwm" />
+  </a>
+  <a href="#nx-picom">
+    <img src="https://img.shields.io/badge/nx--picom-bundled-C5A0FF?style=for-the-badge&amp;labelColor=262338" alt="Bundled nx-picom" />
+  </a>
+  <a href="#configuration">
+    <img src="https://img.shields.io/badge/Configuration-FFF1CF?style=for-the-badge&amp;logo=gitbook&amp;logoColor=14121E" alt="Configuration" />
+  </a>
+</p>
+
+# Noc-X
+
+Noc-X is an independent **hard fork of [Noctalia](https://github.com/noctalia-dev/noctalia) built for X11**. It brings Noctalia’s bars, dock, widgets, and settings to bspwm, with a bundled compositor and tools for arranging monitors, managing workspaces, and recording shortcuts.
+
+> [!NOTE]
+> **AI disclosure** — AI tools have assisted with code, tests, and documentation in this fork. Generated suggestions can contain mistakes. Please review changes before deploying them and report any problems you find.
+
+New installs start with **Almost NES**, a black, gray, and red palette inspired by the original console. Both dark and light modes include matching terminal colors. The [panoramic wallpaper](assets/noctalia-wallpaper.png) also comes in [18 desktop sizes](assets/wallpapers/almost-nes/), from 1280×720 to 4K and 5120×1440 ultrawide.
+
+## What It Includes
+
+- [nx-picom](#nx-picom), a custom build of picom v13 that follows the shape of Noc-X panels when blurring the desktop behind them.
+- Three [bundled X11 plugins](#optional-x11-controls) for XRandR, bspwm, and sxhkd. Enable the ones you want in Settings.
+- Multi-monitor bars with configurable widgets, taskbar, workspaces, system tray, media, network, battery, brightness, weather, clipboard, and custom script-backed widgets.
+- Dock, launcher, control center, notification toasts/history, wallpaper picker, OSD overlays, lock screen, session panel, and desktop widgets.
+- TOML configuration with hot reload, GUI-managed overrides, theme/palette support, template application, and IPC for runtime control.
+- RandR display handling and Night Light, XKB keyboard layouts, clipboard history, screenshots, annotation, and a window switcher.
+
+> [!WARNING]
+> The **Noctalia plugin store** is available under **Settings → Plugins**. Compatibility with this X11 fork is **not guaranteed**. Plugins that depend on Wayland or a specific compositor may work only in part or fail to load. Please check [where to report issues](#reporting-issues) before opening a ticket.
+
+## Build from source
+
+Start with an X11 session running bspwm. Install the [build dependencies for your distribution](BUILDING.md#dependencies) and the [runtime tools](BUILDING.md#runtime-tools) for the features you want. Then build Noc-X and the bundled nx-picom from the same checkout.
+
+```sh
+git clone https://github.com/CodyWan1990/noc-x.git
+cd noc-x
+meson setup build-release --buildtype=release
+meson compile -C build-release shell
+sudo meson install -C build-release --no-rebuild
+```
+
+This installs both programs and their assets under `/usr/local`. For a [per-user install](BUILDING.md#per-user-install) or [upgrades](BUILDING.md#updating-an-existing-install), see the build guide.
+
+> [!WARNING]
+> The [Nix flake](flake.nix) and [NixOS, Home Manager, and Hjem modules](docs/user/getting-started/nixos.mdx) are **untested**. The Meson build above is the verified installation path.
+
+## Running on X11
+
+To start both programs at login, add the following to `~/.config/bspwm/bspwmrc`. Keep only one startup entry for each program. Remove any other picom startup command before enabling nx-picom.
+
+```sh
+for program in nx-picom noc-x; do
+    if ! pgrep -u "$(id -u)" -x --env "DISPLAY=$DISPLAY" "$program" >/dev/null; then
+        "$program" &
+    fi
+done
+```
+
+This checks for existing processes on your display when bspwm restarts. It needs a version of `pgrep` with `--env` support. To try the shell without changing your startup file, run `nx-picom &` and `noc-x &` in an X11 terminal.
+
+Run `noc-x msg settings-open` on the same `DISPLAY` to open Settings. Each display has its own IPC socket. The `--x11` flag remains valid in existing startup scripts. Version 0.1 reads `~/.config/noc-x/config.toml` and saves GUI settings in `~/.local/state/noc-x/settings.toml` by default.
+
+Install `bspc` for workspace and window actions. Window screenshots include any windows covering the selected area.
+
+### nx-picom
+
+Use one compositor per X11 display. If picom is already running, exit it before starting `nx-picom` or log in again after changing your startup commands.
+
+The first launch creates `$XDG_CONFIG_HOME/nx-picom/nx-picom.conf` (normally `~/.config/nx-picom/nx-picom.conf`). Edit this file to change effects. The compositor watches the file and preserves edits across restarts. Use `nx-picom --config /path/to/file` to select a different profile. It leaves system picom and Revenant profiles alone.
+
+The shell supplies the visible blur regions for its dock, bar, notification cards and panels. An empty region disables blur while preserving shadows and room for magnified icons. A profile rule that disables blur for the entire dock overrides this feature.
+
+### Session locking
+
+Session locking uses `i3lock` for authentication and appearance. The lock widget editor is available, but its widgets do not appear on i3lock. See [BUILDING.md](BUILDING.md) for dependencies and the X11 smoke test.
+
+### Optional X11 controls
+
+Clear the Settings search box, then scroll down the sidebar to **Plugins**. Enable **Displays · XRandR** and click **Configure** on the same row.
+
+You can also open **Settings → System** and look beside the **System** heading. If the button says **Enable XRandR controls**, click it once. The same button now reads **Displays · XRandR**. Click it to open the layout editor.
+
+Drag the monitor boxes into position. Select a monitor to adjust its mode or set it as primary, then click **Preview layout**. Use **Keep changes** within 15 seconds or the previous layout returns. The enabled plugin restores the last confirmed layout when Noc-X starts, provided the same outputs are connected and support the saved modes and refresh rates.
+
+All three bundled plugins are available under **Settings → Plugins** and require Python 3.
+
+- **Displays · XRandR** uses the xrandr command for output modes, refresh rates, positions, rotation and primary selection.
+- **bspwm** uses bspc for layout options and workspaces. It restores saved changes on plugin startup. Forget placement clears saved workspace assignments. Enable the separate [bspwm color template](docs/user/theming/app-theming.mdx#bspwm-colors) to follow the palette for borders and split previews.
+- **sxhkd** edits the active configuration from **Settings → Keybinds**. Choose **Edit** or **Add shortcut**, then **Record keys**. Escape cancels capture. Use **Unassigned** to find actions without a binding. Save writes the file, then **Reload sxhkd** activates the changes. Recording requires python-xlib. The application picker uses Python GObject bindings and gtk-launch.
+
+## Roadmap
+
+Noc-X 0.1 supports **bspwm**. We plan to add support for more **X11 window managers**. For each one, we’ll test workspace switching, window focus and actions, and how bars and docks reserve screen space. For Wayland, see [Noctalia](https://noctalia.dev/).
+
+## Configuration
+
+Start with [example.toml](example.toml) or open Settings with `noc-x msg settings-open`. Under **Appearance**, choose a built-in palette, including the original **Noctalia**. To switch back to the Noc-X default from a terminal, run
+
+```sh
+noc-x msg color-scheme-set builtin "Almost NES"
+```
+
+For [GTK and Qt themes](docs/user/templates/official/gtk-qt.mdx), enable the corresponding templates under **Settings → Templates**. The [theming guide](docs/user/theming/index.mdx) covers dark and light modes, custom palettes, and wallpaper colors. Other [inherited documentation](docs/user/) may still refer to upstream paths or commands.
+
+## Reporting issues
+
+Please [report Noc-X bugs here](https://github.com/CodyWan1990/noc-x/issues/new/choose), including problems with **nx-picom** and the bundled **XRandR, bspwm, and sxhkd** plugins. Include your window manager, compositor, and steps to reproduce the problem.
+
+**Store and third-party plugins** are maintained separately. If a problem is specific to one of them, please keep it out of the Noc-X tracker. Check the plugin’s documentation and contact its maintainer only if they support Noc-X.
+
+**Noc-X is an independent fork.** The Noctalia team is unaffiliated with this project and does not maintain it. Please keep Noc-X reports and support questions out of Noctalia’s issue tracker and community channels. Thanks for respecting both projects’ maintainers.
+
+## Contributing
+
+Fixes, documentation updates, themes, and configuration examples are welcome.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development notes and [ARCHITECTURE.md](ARCHITECTURE.md) for the project layout.
+
+## License
+
+Noc-X is distributed under the [MIT License](LICENSE). The bundled [nx-picom](subprojects/nx-picom/COPYING) retains picom’s MPL-2.0 and MIT licenses. See [CREDITS.md](CREDITS.md) for the other projects and artists behind the shell.
+
+## Packaging
+
+See [PACKAGING.md](PACKAGING.md) for distribution packaging notes, dependencies, and install paths.
+
+## Support Noctalia
+
+These donation links go directly to the upstream Noctalia project.
+
+<p>
+  <a href="https://www.buymeacoffee.com/noctalia">
+    <img src="https://img.shields.io/badge/Buy_Me_a_Coffee-FFC44A?style=for-the-badge&amp;logo=buymeacoffee&amp;logoColor=14121E&amp;labelColor=FFC44A" alt="Buy Me a Coffee">
+  </a>
+  <a href="https://ko-fi.com/noctaliadev">
+    <img src="https://img.shields.io/badge/Ko--fi-FFC44A?style=for-the-badge&amp;logo=kofi&amp;logoColor=14121E&amp;labelColor=FFC44A" alt="Ko-fi">
+  </a>
+</p>
+
+## Thank you
+
+To the [Noctalia team and contributors](https://github.com/noctalia-dev/noctalia/graphs/contributors), thank you for your amazing work on Wayland and for making this fork possible. From the smallest bar widget to the theme that ties the desktop together, your work is at the heart of Noc-X.

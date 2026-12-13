@@ -1,0 +1,424 @@
+"""Exercise the real shell on a disposable X display and session bus."""
+
+import ctypes
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import select
+import shutil
+import signal
+import struct
+import subprocess as sp
+import sys
+import tempfile
+import time
+
+
+def run(*args, **kwargs):
+    return sp.check_output(args, timeout=5, **kwargs)
+
+
+def check_window_depth(title):
+    window = int(run("xdotool", "search", "--onlyvisible", "--name", f"^{title}$").splitlines()[0])
+    xlib = ctypes.CDLL("libX11.so.6")
+    xlib.XOpenDisplay.restype = ctypes.c_void_p
+    display = ctypes.c_void_p(xlib.XOpenDisplay(None))
+    assert display
+    try:
+        root = ctypes.c_ulong()
+        fields = [ctypes.c_int() for _ in range(6)]
+        assert xlib.XGetGeometry(display, ctypes.c_ulong(window), ctypes.byref(root),
+                                 *(ctypes.byref(field) for field in fields))
+        depth = fields[-1].value
+        if title in ("noctalia-dock", "noctalia-notification"):
+            xext = ctypes.CDLL("libXext.so.6")
+            bounds = [ctypes.c_int() for _ in range(10)]
+            deadline = time.monotonic() + 3
+            while True:
+                assert xext.XShapeQueryExtents(display, ctypes.c_ulong(window), *(ctypes.byref(v) for v in bounds))
+                axis = 2 if title == "noctalia-dock" else 3
+                if bounds[0].value and 0 < bounds[axis + 1].value < fields[axis].value:
+                    break
+                assert time.monotonic() < deadline, (title, "missing content shape", [v.value for v in bounds])
+                time.sleep(0.05)
+        assert depth == 32, f"{title} has depth {depth}, expected 32 for transparency"
+    finally:
+        xlib.XCloseDisplay(display)
+
+
+def wait_for(predicate, description):
+    deadline = time.monotonic() + 8
+    while not predicate():
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Timed out waiting for {description}")
+        time.sleep(0.05)
+
+
+def check_shell(binary):
+    def msg(*args):
+        return run(binary, "--x11", "msg", *args)
+
+    def window(title, visible=True):
+        def matches():
+            result = sp.run(["xdotool", "search", "--onlyvisible", "--name", f"^{title}$"],
+                            stdout=sp.DEVNULL, timeout=3)
+            return result.returncode == (0 if visible else 1)
+        wait_for(matches, f"{title} visible={visible}")
+
+    def image_size():
+        data = run("xclip", "-selection", "clipboard", "-target", "image/png", "-o", stderr=sp.DEVNULL)
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise RuntimeError("Invalid PNG signature")
+        return struct.unpack_from(">II", data, 16)
+
+    def png_available():
+        targets = sp.run(["xclip", "-selection", "clipboard", "-target", "TARGETS", "-o"],
+                         stdout=sp.PIPE, stderr=sp.DEVNULL, timeout=5)
+        return b"image/png" in targets.stdout
+
+    options = ["--no-save-to-file", "--copy-to-clipboard", "--no-annotate"]
+    window("noctalia-bar-default")
+    check_window_depth("noctalia-bar-default")
+    window("noctalia-wallpaper")
+    wait_for(lambda: any(Path(os.environ["XDG_RUNTIME_DIR"]).glob("noctalia.x11-*.sock")), "IPC socket")
+    assert msg("color-scheme-get").strip() == b"builtin Almost NES"
+    msg("color-scheme-set", "builtin", "Noctalia")
+    assert msg("color-scheme-get").strip() == b"builtin Noctalia"
+    msg("color-scheme-set", "builtin", "Almost NES")
+    assert msg("color-scheme-get").strip() == b"builtin Almost NES"
+    colors = Path.home() / ".config/noc-x/bspwm/colors.conf"
+    assert not colors.exists()
+    run("bspc", "config", "focused_border_color", "#123456")
+    msg("config-set", "theme.templates.builtin_ids", '["bspwm"]')
+    wait_for(colors.exists, "bspwm palette")
+    palette = dict(line.split() for line in colors.read_text().splitlines())
+    assert len(palette) == 4 and palette["focused_border_color"] == palette["presel_feedback_color"]
+
+    def themed():
+        return all(run("bspc", "config", key).decode().strip().lower() == value.lower()
+                   for key, value in palette.items())
+
+    wait_for(themed, "bspwm theme applied")
+    run("bspc", "config", "focused_border_color", "#223344")
+    run("bspc", "wm", "-r")
+    wait_for(themed, "bspwm theme after restart")
+    msg("config-set", "theme.templates.builtin_ids", "[]")
+    wait_for(lambda: run("bspc", "config", "focused_border_color").strip() == b"#123456", "bspwm undo")
+
+    def bottom_padding():
+        return int(run("bspc", "config", "-m", "focused", "bottom_padding"))
+
+    run("bspc", "config", "-m", "focused", "bottom_padding", "13")
+    msg("config-set", "dock.pinned", '["noctalia-test"]')
+    msg("config-set", "dock.enabled", "true")
+    window("noctalia-dock")
+    wait_for(lambda: bottom_padding() > 13, "dock reservation")
+    msg("config-set", "dock.reserve_space", "false")
+    wait_for(lambda: bottom_padding() == 13, "original monitor padding")
+    msg("config-set", "dock.reserve_space", "true")
+    wait_for(lambda: bottom_padding() > 13, "restored dock reservation")
+    msg("config-set", "shell.shadow.alpha", "0.25")
+    window("noctalia-dock")
+    check_window_depth("noctalia-dock")
+    run("xdotool", "mousemove", "640", "755", "sleep", "0.3", "click", "3")
+    window("noctalia-popup")
+    run("xdotool", "key", "Escape")
+    window("noctalia-popup", False)
+    run("bspc", "config", "-m", "focused", "bottom_padding", "17")
+    msg("config-set", "dock.enabled", "false")
+    window("noctalia-dock", False)
+    assert bottom_padding() == 17
+    run("bspc", "config", "-m", "focused", "bottom_padding", "0")
+    if shutil.which("notify-send"):
+        msg("notification-dnd-set", "off")
+        run("notify-send", "-t", "1200", "X11 toast", "Check the notification bounds")
+        window("noctalia-notification")
+        check_window_depth("noctalia-notification")
+    msg("caffeine-enable")
+    msg("caffeine-disable")
+    msg("settings-open")
+    window("Noctalia Settings")
+    check_window_depth("Noctalia Settings")
+    wait_for(lambda: run("xdotool", "getactivewindow", "getwindowname").strip() == b"Noctalia Settings",
+             "focused settings window")
+    if importlib.util.find_spec("Xlib"):
+        from Xlib import Xatom, display
+        connection = display.Display()
+        try:
+            settings = connection.create_resource_object("window", int(run("xdotool", "getactivewindow")))
+            icon = settings.get_full_property(connection.intern_atom("_NET_WM_ICON"), Xatom.CARDINAL)
+            assert icon and list(icon.value[:2]) == [128, 128] and len(icon.value) == 2 + 128 * 128
+        finally:
+            connection.close()
+    geometry = run("xdotool", "getactivewindow", "getwindowgeometry", "--shell")
+    size = dict(line.split(b"=", 1) for line in geometry.splitlines())
+    msg("screenshot-window", *options)
+    wait_for(png_available, "window screenshot")
+    assert image_size() == (int(size[b"WIDTH"]), int(size[b"HEIGHT"]))
+    msg("window-switcher")
+    window("noctalia-window-switcher")
+    run("xdotool", "key", "Escape")
+    window("noctalia-window-switcher", False)
+    msg("settings-close")
+    window("Noctalia Settings", False)
+    msg("panel-open", "launcher")
+    window("noctalia-panel")
+    check_window_depth("noctalia-panel")
+    run("xdotool", "key", "Escape")
+    window("noctalia-panel", False)
+
+    msg("panel-open", "launcher")
+    window("noctalia-panel")
+    run("xdotool", "mousemove", "2", "400", "click", "1")
+    window("noctalia-panel", False)
+
+    msg("workspace-switch", "next")
+    wait_for(lambda: run("bspc", "query", "-D", "-d", "focused", "--names").strip() == b"two", "desktop two")
+    msg("workspace-switch", "prev")
+    wait_for(lambda: run("bspc", "query", "-D", "-d", "focused", "--names").strip() == b"one", "desktop one")
+
+    msg("desktop-widgets-edit")
+    window("noctalia-desktop-widgets-editor")
+    run("xdotool", "key", "Escape")
+    window("noctalia-desktop-widgets-editor", False)
+    msg("lockscreen-widgets-edit")
+    window("noctalia-lockscreen-widgets-editor")
+    msg("lockscreen-widgets-exit")
+    window("noctalia-lockscreen-widgets-editor", False)
+
+    msg("clipboard-copy", "héllo")
+    assert run("xclip", "-selection", "clipboard", "-o") == "héllo".encode()
+    large = b"x" * 600000
+    sp.run(["xclip", "-selection", "clipboard", "-i"], input=large, check=True, timeout=5)
+    wait_for(lambda: msg("clipboard-text") == large, "incremental clipboard read")
+
+    msg("screenshot-fullscreen", *options)
+    wait_for(png_available, "full screenshot")
+    assert image_size() == (1280, 800)
+    msg("screenshot-region", "--freeze-screen", "--no-confirm-region", *options)
+    window("noctalia-screenshot-region")
+    run("xdotool", "mousemove", "120", "200", "mousedown", "1", "mousemove", "--sync", "450", "380", "mouseup", "1")
+    window("noctalia-screenshot-region", False)
+    wait_for(lambda: image_size() == (330, 180), "region capture")
+    msg("annotate")
+    window("noctalia-annotate")
+    run("xdotool", "key", "Escape")
+    window("noctalia-annotate", False)
+
+    if shutil.which("xrandr"):
+        def calibration():
+            return [line for line in run("xrandr", "--verbose").splitlines()
+                    if b"Gamma:" in line or b"Brightness:" in line]
+
+        run("xrandr", "--output", "screen", "--gamma", "1.2:1.1:1.0")
+        before = calibration()
+        msg("nightlight-enable")
+        msg("nightlight-temperature-set", "2500")
+        wait_for(lambda: calibration() != before, "Night Light gamma")
+        msg("nightlight-disable")
+        wait_for(lambda: calibration() == before, "original calibration")
+    if shutil.which("setxkbmap"):
+        run("setxkbmap", "-layout", "us,fr")
+        wait_for(lambda: sp.run([binary, "--x11", "msg", "keyboard-layout-cycle"],
+                                stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=5).returncode == 0,
+                 "XKB layout cycle")
+    check_plugins(msg, window, wait_for)
+    if shutil.which("i3lock"):
+        msg("panel-open", "launcher")
+        window("noctalia-panel")
+        msg("session", "lock")
+        window("i3lock")
+        assert json.loads(msg("status"))["locked"]
+        msg("session", "lock")
+        assert json.loads(msg("status"))["locked"]
+
+
+def check_plugins(msg, window, wait_for):
+    plugins = Path(os.environ["NOCTALIA_APP_ASSETS_DIR"]) / "plugins"
+    sxhkd = Path.home() / ".config/sxhkd/sxhkdrc"
+    sxhkd.parent.mkdir(parents=True, exist_ok=True)
+    sxhkd.write_text("super + Return\n    kitty\n")
+
+    def plugin_status(plugin):
+        rows = [row.split() for row in msg("plugins", "list").decode().splitlines()]
+        return next((row[3] for row in rows if row[:2] == [plugin, "[bundled]"]), None)
+
+    for name in ("bspwm", "sxhkd", "displays"):
+        plugin = "x11/" + name
+        assert plugin_status(plugin) == "disabled"
+        msg("plugins", "enable", plugin)
+        wait_for(lambda: plugin_status(plugin) == "enabled", plugin)
+        msg("panel-open", plugin + ":settings")
+        window("noctalia-panel")
+        run("xdotool", "key", "Escape")
+        window("noctalia-panel", False)
+
+    if importlib.util.find_spec("Xlib"):
+        for key, expected in (("Escape", {"cancelled": True}), ("super+shift+t", {"chord": "shift + super + t"})):
+            with sp.Popen([sys.executable, plugins / "sxhkd/key_editor.py", "capture", "Test shortcut"],
+                          stdout=sp.PIPE) as recorder:
+                try:
+                    window("Test shortcut")
+                    run("xdotool", "key", key)
+                    assert json.loads(recorder.communicate(timeout=3)[0]) == expected
+                finally:
+                    if recorder.poll() is None:
+                        recorder.terminate()
+
+    def bspwm(action, payload):
+        result = json.loads(run(sys.executable, plugins / "bspwm/bspwm_config.py", action,
+                                Path.home(), json.dumps(payload)))
+        assert "error" not in result and not result.get("warning"), result
+        return result
+
+    assert bspwm("apply", {"window_gap": 12})["values"]["window_gap"] == 12
+    run("bspc", "config", "window_gap", "4")
+    bspwm("restore", {})
+    assert run("bspc", "config", "window_gap").strip() == b"12"
+    monitor = run("bspc", "query", "-M", "--names").decode().strip()
+    desks = bspwm("add", {"workspace": "test", "output": monitor})["desktops"]
+    added = next(d for d in desks if d["workspace"] == "test")
+    bspwm("edit", {"workspace": "test", "id": added["id"], "name": "renamed"})
+    bspwm("edit", {"workspace": "renamed", "id": added["id"]})
+    assert run("bspc", "query", "-D", "--names").splitlines() == [b"one", b"two"]
+
+    if shutil.which("xrandr"):
+        data = Path.home() / ".local/state/noc-x/plugins/data/x11/displays"
+        saved = data / "layout.json"
+
+        def display(action, value=""):
+            result = json.loads(run(sys.executable, plugins / "displays/display.py", action, data, value))
+            assert "error" not in result, result
+            return result
+
+        original = display("list")["outputs"]
+        changed = [dict(original[0], primary=not original[0]["primary"])]
+        token = display("preview", json.dumps(changed))["token"]
+        assert display("revert", token)["outputs"] == original
+        assert not saved.exists()
+        token = display("preview", json.dumps(changed))["token"]
+        assert display("keep", token)["outputs"] == changed
+        assert json.loads(saved.read_text())[0]["primary"] == changed[0]["primary"]
+        msg("plugins", "disable", "x11/displays")
+        wait_for(lambda: plugin_status("x11/displays") == "disabled", "disabled display plugin")
+        run("xrandr", *(["--noprimary"] if changed[0]["primary"] else ["--output", "screen", "--primary"]))
+        assert display("list")["outputs"] == original
+        msg("plugins", "enable", "x11/displays")
+        wait_for(lambda: (b"screen connected primary" in run("xrandr", "--query")) == changed[0]["primary"],
+                 "saved XRandR layout at plugin startup")
+        token = display("preview", json.dumps(original))["token"]
+        assert display("keep", token)["outputs"] == original
+
+
+def check_smart_docks(binary):
+    from Xlib import X, display
+    from Xlib.ext import shape
+
+    connection = display.Display()
+    root = connection.screen().root
+    run("xrandr", "--setmonitor", "Left", "640/160x800/200+0+0", "screen")
+    run("xrandr", "--setmonitor", "Right", "640/160x800/200+640+0", "none")
+    run("bspc", "monitor", "screen", "-g", "640x800+0+0")
+    run("bspc", "monitor", "screen", "-n", "Left")
+    run("bspc", "wm", "-a", "Right", "640x800+640+0")
+    run("bspc", "monitor", "-f", "Right")
+    run("xdotool", "mousemove", "960", "300")
+    config = Path.home() / "dock-test/noc-x"
+    config.mkdir(parents=True)
+    (config / "config.toml").write_text(
+        '[shell]\nsetup_wizard_enabled=false\n[dock]\nenabled=true\nsmart_auto_hide=true\n'
+        'reserve_space=false\nmargin_edge=10\npinned=["noctalia-test"]\n'
+    )
+    env = dict(os.environ, XDG_CONFIG_HOME=str(config.parent), XDG_STATE_HOME=str(config.parent / "state"))
+    with sp.Popen([binary], env=env) as shell:
+        try:
+            def docks():
+                return [w for w in root.query_tree().children if w.get_wm_name() == "noctalia-dock"]
+
+            wait_for(lambda: len(docks()) == 2, "two monitor docks")
+            left, right = sorted(docks(), key=lambda w: w.get_geometry().x)
+
+            def height(w):
+                return w.shape_query_extents().bounding_shape_extents_height
+
+            wait_for(lambda: height(left) > 2 and height(right) > 2, "visible docks on empty workspaces")
+            client = root.create_window(800, 120, 200, 200, 0, X.CopyFromParent)
+            client.set_wm_class("dock-test", "DockTest")
+            client.map()
+            connection.sync()
+            wait_for(lambda: height(left) > 2 and height(right) == 2, "hidden right dock")
+            run("xdotool", "mousemove", "960", "799")
+            wait_for(lambda: height(right) > 2, "dock edge reveal")
+            run("xdotool", "mousemove", "960", "300")
+            wait_for(lambda: height(right) == 2, "dock hiding after pointer leave")
+            run("bspc", "node", hex(client.id), "-m", "Left")
+            wait_for(lambda: height(left) == 2 and height(right) > 2, "moved window on left monitor")
+            run("bspc", "node", hex(client.id), "-g", "hidden=on")
+            wait_for(lambda: height(left) > 2, "hidden client on left monitor")
+        finally:
+            shell.terminate()
+            connection.close()
+        assert shell.wait(timeout=5) == 0
+
+
+def run_session(binary, smart_docks=False):
+    with sp.Popen(["bspwm", "-c", "/bin/true"]) as wm:
+        try:
+            for _ in range(80):
+                if sp.run(["bspc", "query", "-M"], stdout=sp.DEVNULL, stderr=sp.DEVNULL).returncode == 0:
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("bspwm failed to start")
+            run("bspc", "monitor", "-d", "one", "two")
+            if smart_docks:
+                check_smart_docks(binary)
+                return
+            if hasattr(os, "pidfd_open"):
+                started = sp.check_output([os.path.relpath(binary), "--daemon"], timeout=15, text=True)
+                pid = int(re.search(r"noc-x started \[pid: (\d+)\]", started).group(1))
+                fd = os.pidfd_open(pid)
+                try:
+                    assert os.path.samefile(f"/proc/{pid}/exe", binary)
+                    try:
+                        assert json.loads(run(binary, "msg", "status"))["barVisible"]
+                    finally:
+                        signal.pidfd_send_signal(fd, signal.SIGTERM)
+                        assert select.select([fd], [], [], 5)[0], "Daemon did not stop"
+                finally:
+                    os.close(fd)
+            with sp.Popen([binary]) as shell:
+                try:
+                    check_shell(binary)
+                finally:
+                    shell.terminate()
+                assert shell.wait(timeout=5) == 0
+        finally:
+            wm.terminate()
+
+
+def main(binary):
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory() as home:
+        apps = Path(home) / ".local/share/applications"
+        apps.mkdir(parents=True)
+        (apps / "noctalia-test.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=Noctalia Test\nExec=/bin/true\nIcon=utilities-terminal\n"
+        )
+        env = dict(PATH=os.environ["PATH"], HOME=home, XDG_RUNTIME_DIR=home, XDG_SESSION_TYPE="x11",
+                   DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={home}/no-system-bus", LANG="C.UTF-8",
+                   LIBGL_ALWAYS_SOFTWARE="1", GIT_ALLOW_PROTOCOL="file",
+                   NOCTALIA_APP_ASSETS_DIR=root / "assets", NOCTALIA_LIBRARY_ASSETS_DIR=root / "lib/assets")
+        session = ["dbus-run-session", "--", "xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
+                   sys.executable, "-B", "-c",
+                   "import sys, x11_smoke_test as test; test.run_session(sys.argv[1], len(sys.argv) > 2)",
+                   str(Path(binary).resolve())]
+        if shutil.which("xrandr") and importlib.util.find_spec("Xlib"):
+            sp.run([*session, "smart-docks"], cwd=root / "tests", env=env, check=True)
+        sp.run(session, cwd=root / "tests", env=env, check=True)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

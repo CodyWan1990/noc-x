@@ -1,0 +1,19 @@
+id = "x11/displays"
+name = "Displays · XRandR"
+version = "1.1.0"
+plugin_api = 60
+author = "CodyWan"
+description = "Arrange displays, preview changes and restore the confirmed layout at startup."
+icon = "device-desktop"
+dependencies = ["python3", "xrandr"]
+
+[[panel]]
+id = "settings"
+entry = "settings.luau"
+width = 660
+height = 620
+keyboard_focus = "exclusive"
+
+[[service]]
+id = "restore"
+entry = "restore.luau"

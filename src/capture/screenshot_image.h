@@ -1,0 +1,45 @@
+#pragma once
+
+#include "capture/screencopy_capture.h"
+
+#include <cstdint>
+#include <optional>
+
+class DisplayConnection;
+struct DisplayOutput;
+
+namespace capture {
+
+  using OutputId = std::uint32_t;
+  const DisplayOutput* findOutput(const DisplayConnection& connection, OutputId id);
+
+  enum class CursorToggleStatus : std::uint8_t { Available, NotCaptured, CaptureFailed };
+
+  struct ScreenshotImage {
+    // Images are oriented to logical output coordinates at native pixel resolution.
+    ScreencopyImage image;
+    // An available capture needs no second image when the cursor is outside it.
+    std::optional<ScreencopyImage> alternative;
+    bool cursorVisible = false;
+    CursorToggleStatus cursorStatus = CursorToggleStatus::NotCaptured;
+
+    bool canToggleCursor() const noexcept { return cursorStatus == CursorToggleStatus::Available; }
+
+    const ScreencopyImage& imageForCursor(bool visible) const noexcept {
+      return canToggleCursor() && alternative && visible != cursorVisible ? *alternative : image;
+    }
+  };
+
+  struct FrozenScreenshot {
+    capture::OutputId output = 0;
+    ScreenshotImage image;
+  };
+
+  struct CapturedCursor;
+
+  std::optional<ScreenshotImage>
+  cropScreenshotImage(const ScreenshotImage& source, int logicalWidth, int logicalHeight, LogicalRect region);
+
+  ScreenshotImage composeCapturedCursor(ScreencopyImage background, CapturedCursor cursor);
+
+} // namespace capture

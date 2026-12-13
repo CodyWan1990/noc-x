@@ -1,0 +1,18 @@
+---
+title: Uninstall
+description: Remove a Noc-X source installation.
+sidebar:
+  order: 99
+---
+
+Disable any application templates in Settings first so their undo hooks can run. Remove your Noc-X and nx-picom startup entries and exit both programs.
+
+For a system-wide source install, use the build directory from your most recent install. Review `build-release/meson-logs/install-log.txt` first, especially if you also use Noctalia.
+
+```sh
+sudo ninja -C build-release uninstall
+```
+
+For a per-user install, run `ninja -C build-local uninstall` without sudo. If you installed a distribution package, use its package manager.
+
+Meson's uninstall target leaves personal settings in place. Back up `~/.config/noc-x/`, `~/.local/state/noc-x/`, `~/.local/share/noc-x/` and `~/.config/nx-picom/` before making any manual changes.
