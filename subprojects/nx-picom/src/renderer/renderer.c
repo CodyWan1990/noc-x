@@ -167,8 +167,8 @@ renderer_set_root_size(struct renderer *r, struct backend_base *backend, ivec2 r
 	return false;
 }
 
-static bool
-renderer_bind_mask(struct renderer *r, struct backend_base *backend, struct win *w) {
+static image_handle renderer_make_mask(struct renderer *r, struct backend_base *backend,
+                                       struct win *w, const region_t *region) {
 	ivec2 size = {.width = w->widthb, .height = w->heightb};
 	bool succeeded = false;
 	auto image = backend->ops.new_image(backend, BACKEND_IMAGE_FORMAT_MASK, size);
@@ -177,23 +177,25 @@ renderer_bind_mask(struct renderer *r, struct backend_base *backend, struct win 
 		goto err;
 	}
 
-	auto bound_region_local = win_get_bounding_shape_global_by_val(w);
-	pixman_region32_translate(&bound_region_local, -w->g.x, -w->g.y);
 	succeeded = backend->ops.copy_area(backend, (ivec2){0, 0}, (image_handle)image,
-	                                   r->white_image, &bound_region_local);
-	pixman_region32_fini(&bound_region_local);
+	                                   r->white_image, region);
 	if (!succeeded) {
 		log_error("Failed to fill the mask");
 		goto err;
 	}
-	w->mask_image = image;
-	image = NULL;
+	return image;
 
 err:
 	if (image != NULL) {
 		backend->ops.release_image(backend, image);
 	}
-	return succeeded;
+	return NULL;
+}
+
+static bool
+renderer_bind_mask(struct renderer *r, struct backend_base *backend, struct win *w) {
+	w->mask_image = renderer_make_mask(r, backend, w, &w->bounding_shape);
+	return w->mask_image != NULL;
 }
 
 image_handle
@@ -281,7 +283,15 @@ err:
 
 static bool
 renderer_bind_shadow(struct renderer *r, struct backend_base *backend, struct win *w) {
-	if (backend->ops.quirks(backend) & BACKEND_QUIRK_SLOW_BLUR) {
+	if (pixman_region32_not_empty(&w->nx_shadow_region)) {
+		auto mask = renderer_make_mask(r, backend, w, &w->nx_shadow_region);
+		if (!mask) {
+			return false;
+		}
+		w->shadow_mask = renderer_shadow_mask_from_shape_mask(
+		    r, backend, mask, 0, (ivec2){.width = w->widthb, .height = w->heightb});
+		backend->ops.release_image(backend, mask);
+	} else if (backend->ops.quirks(backend) & BACKEND_QUIRK_SLOW_BLUR) {
 		ivec2 shadow_size;
 		int shadow_stride;
 		uint8_t *shadow_pixels =

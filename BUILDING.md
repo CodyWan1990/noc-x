@@ -163,7 +163,7 @@ Use a C++23 compiler and standard library. See the [toolchain notes](PACKAGING.m
 
 ## Runtime tools
 
-Run Noc-X in an X11 session with bspwm and its `bspc` command. The default build supplies nx-picom. Start it once per display as shown in the [bspwm startup example](README.md#running-on-x11).
+Run Noc-X in an X11 session with bspwm and its `bspc` command. The default build starts nx-picom on screens without a compositor. See the [bspwm startup example](README.md#running-on-x11).
 
 | Feature                                    | Install or configure                                            |
 | ------------------------------------------ | --------------------------------------------------------------- |
@@ -235,7 +235,7 @@ sudo just install release
 
 The install recipe uses the existing build. The matching uninstall recipe is `just uninstall release` with the same permissions used for installation.
 
-To try the build on X11, run `just run release` for the shell. If the display has no compositor, start `just run-picom release` in a separate terminal first. Both commands run in the foreground. Omit `release` for a debug build.
+To try the build on X11, run `just run release`. The shell starts the bundled nx-picom when needed. Use `just run-picom release` to test the compositor separately on a screen without a compositor. Omit `release` for a debug build.
 
 ### Debug build
 

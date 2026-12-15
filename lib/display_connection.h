@@ -11,6 +11,7 @@
 #include <vector>
 
 struct OutputHandle;
+struct SurfaceShadow;
 class GlSharedContext;
 namespace x11 {
   class Connection;
@@ -93,6 +94,7 @@ public:
   GlSharedContext* x11Egl = nullptr;
   std::function<void(std::uint32_t)> cursor;
   std::function<std::uint32_t()> modifiers;
+  std::function<void(unsigned long, const SurfaceShadow&)> setWindowShadow;
 
   const std::vector<DisplayOutput>& outputs() const noexcept { return m_outputs; }
   void setX11Outputs(std::vector<DisplayOutput> outputs) { m_outputs = std::move(outputs); }

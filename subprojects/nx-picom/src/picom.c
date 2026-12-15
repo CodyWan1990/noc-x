@@ -1036,6 +1036,11 @@ static int register_cm(session_t *ps) {
 		casprintf(&buf, "_NX_PICOM_BLUR_S%d", ps->c.screen);
 		xcb_set_selection_owner(ps->c.c, ps->reg_win, get_atom_with_nul(ps->atoms, buf, ps->c.c), 0);
 		free(buf);
+		if (ps->o.shell_shadows) {
+			casprintf(&buf, "_NX_PICOM_SHADOW_S%d", ps->c.screen);
+			xcb_set_selection_owner(ps->c.c, ps->reg_win, get_atom_with_nul(ps->atoms, buf, ps->c.c), 0);
+			free(buf);
+		}
 	}
 
 	return 0;

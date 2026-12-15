@@ -17,7 +17,7 @@ For Wi-Fi, Bluetooth, power profiles, and battery status, enable the correspondi
 
 ## Installation
 
-The [Noc-X flake](https://github.com/CodyWan1990/noc-x) packages both `noc-x` and `nx-picom`. From a checkout, use `nix build .#noc-x` to build both. In an X11 session with bspwm, run `nix run .#nx-picom` only if no compositor is running, then start the shell with `nix run .#noc-x` in another terminal.
+The [Noc-X flake](https://github.com/CodyWan1990/noc-x) packages both `noc-x` and `nx-picom`. From a checkout, use `nix build .#noc-x` to build both. In an X11 session with bspwm, start the shell with `nix run .#noc-x`. Noc-X starts nx-picom if the screen has no compositor.
 
 If you used an earlier checkout of this fork, move its options from `programs.noctalia` to `programs.noc-x`. The overlay provides `pkgs.noc-x`. The upstream Noctalia modules remain independent.
 
@@ -349,7 +349,7 @@ in {
 
 ### Systemd Service
 
-Set `programs.noc-x.systemd.enable = true;` in one module to start `noc-x.service` with the graphical session. The service starts only the shell. Start `nx-picom` separately if needed. Ensure the user manager has the session’s `DISPLAY` and `XAUTHORITY` (if set) before the service starts.
+Set `programs.noc-x.systemd.enable = true;` in one module to start `noc-x.service` with the graphical session. The shell manages nx-picom by default. Ensure the user manager has the session’s `DISPLAY` and `XAUTHORITY` (if set) before the service starts.
 
 If bspwm starts the shell directly through `bspwmrc`, leave the service disabled to avoid launching Noc-X twice.
 

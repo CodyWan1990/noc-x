@@ -86,10 +86,13 @@
 #include <csignal>
 #include <cstdint>
 #include <filesystem>
+#include <format>
+#include <gio/gio.h>
 #include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 
@@ -102,6 +105,12 @@ namespace {
   constexpr auto kTemplateHoldPoll = std::chrono::milliseconds(100);
   // Bounds the hold so a stream of redirected transitions cannot starve template application.
   constexpr auto kTemplateHoldLimit = std::chrono::seconds(10);
+
+#ifndef NOC_X_DISABLE_NX_PICOM
+  auto nxPicomSettings(const ShellConfig& shell) {
+    return std::tuple{shell.nxPicom, shell.animation.enabled ? shell.animation.speed : 0.0F, shell.shadow};
+  }
+#endif
 
   void signal_handler(int signum) {
     if (signum == SIGTERM || signum == SIGINT) {
@@ -834,6 +843,20 @@ void Application::initStyleThemeAndDisplay() {
   if (!m_x11->connect()) {
     throw std::runtime_error("failed to connect to X11 display");
   }
+#ifndef NOC_X_DISABLE_NX_PICOM
+  // Wait until daemon startup has redirected its standard streams.
+  m_nxPicomTimer.start(std::chrono::milliseconds(0), [this] { syncNxPicom(); });
+  m_configService.addReloadCallback(
+      [this, previous = nxPicomSettings(m_configService.config().shell)]() mutable {
+        const auto current = nxPicomSettings(m_configService.config().shell);
+        if (previous != current) {
+          previous = current;
+          m_nxPicomTimer.start(std::chrono::milliseconds(250), [this] { syncNxPicom(); });
+        }
+      },
+      "nx-picom"
+  );
+#endif
   syncX11Outputs();
   m_x11->bindInput(m_displayConnection);
   m_compositorPlatform.initialize();
@@ -908,6 +931,61 @@ void Application::initStyleThemeAndDisplay() {
     return m_configService.matchesKeybind(KeybindAction::Validate, sym, modifiers);
   });
 }
+
+#ifndef NOC_X_DISABLE_NX_PICOM
+void Application::stopNxPicom(GSubprocess* child) {
+  g_subprocess_send_signal(child, SIGTERM);
+  g_subprocess_wait(child, nullptr, nullptr);
+  g_object_unref(child);
+}
+
+void Application::syncNxPicom() {
+  m_nxPicom.reset();
+  const auto [config, animationSpeed, shadow] = nxPicomSettings(m_configService.config().shell);
+  if (!config.enabled || m_x11->hasCompositor()) {
+    return;
+  }
+
+  std::error_code ec;
+  const auto executable = std::filesystem::read_symlink("/proc/self/exe", ec);
+  if (ec) {
+    kLog.warn("cannot locate nx-picom: {}", ec.message());
+    return;
+  }
+  auto binary = executable.parent_path() / "nx-picom";
+  if (!std::filesystem::exists(binary, ec)) {
+    binary = executable.parent_path() / "subprojects/nx-picom/src/nx-picom";
+  }
+  const auto speed = std::format("{}", animationSpeed);
+  const auto offset = shadow.offset();
+  const auto radius = std::to_string(surface_shadow::kBlurRadius);
+  const auto opacity = std::format("{}", shadow.alpha);
+  const auto dx = std::to_string(offset.x - surface_shadow::kBlurRadius);
+  const auto dy = std::to_string(offset.y - surface_shadow::kBlurRadius);
+  std::vector<const char*> args{binary.c_str(),    "--animation-speed", speed.c_str(),  "--shadow",
+                                "--shell-shadows", "--shadow-radius",   radius.c_str(), "--shadow-opacity",
+                                opacity.c_str(),   "--shadow-offset-x", dx.c_str(),     "--shadow-offset-y",
+                                dy.c_str()};
+  const auto duration = std::to_string(config.fadeDurationMs);
+  const auto strength = std::to_string(config.blurStrength);
+  if (config.fadeDurationMs > 0 && animationSpeed > 0) {
+    // Unit opacity steps make delta the base duration in milliseconds.
+    args.insert(
+        args.end(), {"--fading", "--fade-in-step", "1", "--fade-out-step", "1", "--fade-delta", duration.c_str()}
+    );
+  }
+  if (config.blurStrength > 0) {
+    args.insert(args.end(), {"--blur-strength", strength.c_str()});
+  }
+  args.push_back(nullptr);
+  GError* error = nullptr;
+  m_nxPicom.reset(g_subprocess_newv(args.data(), G_SUBPROCESS_FLAGS_NONE, &error));
+  if (error != nullptr) {
+    kLog.warn("could not start nx-picom: {}", error->message);
+    g_error_free(error);
+  }
+}
+#endif
 
 void Application::syncX11Outputs() {
   std::vector<DisplayOutput> outputs;

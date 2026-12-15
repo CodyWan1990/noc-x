@@ -233,7 +233,7 @@ path = "/usr/share/backgrounds/distro/default.png"
 
 ## Session components
 
-Noc-X targets bspwm on X11. Start one compositor, such as the bundled `nx-picom`, for transparency and desktop effects.
+Noc-X targets bspwm on X11. Noc-X starts the bundled `nx-picom` for transparency and desktop effects when the X11 screen has no compositor.
 
 ## Versioning
 

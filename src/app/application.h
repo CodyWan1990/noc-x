@@ -111,6 +111,7 @@ namespace sdbus {
 }
 
 class LauncherPanel;
+struct _GSubprocess;
 class AccountsService;
 class BluetoothAgent;
 class BluetoothService;
@@ -256,6 +257,12 @@ private:
 
   void syncX11Outputs();
   std::unique_ptr<x11::Connection> m_x11;
+#ifndef NOC_X_DISABLE_NX_PICOM
+  static void stopNxPicom(_GSubprocess* child);
+  void syncNxPicom();
+  std::unique_ptr<_GSubprocess, decltype(&stopNxPicom)> m_nxPicom{nullptr, stopNxPicom};
+  Timer m_nxPicomTimer;
+#endif
   DisplayConnection m_displayConnection;
   WorkspaceAlertService m_workspaceAlertService;
   CompositorPlatform m_compositorPlatform{m_displayConnection};

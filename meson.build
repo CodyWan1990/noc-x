@@ -311,6 +311,9 @@ _noc_x_compile_definitions = [
   '-DNOCTALIA_PAM_HELPER="' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper') + '"',
   '-DNOCTALIA_VERSION="' + meson.project_version() + '"',
 ] + jemalloc_cpp_args
+if not get_option('nx_picom')
+  _noc_x_compile_definitions += ['-DNOC_X_DISABLE_NX_PICOM']
+endif
 
 # PipeWire's pkg-config adds -fno-strict-aliasing and -fno-strict-overflow to
 # every target that uses it. lib/ does not depend on PipeWire, so both trees set
@@ -1463,8 +1466,8 @@ if build_tests
     endforeach
     if x11_test_ready
       test('x11_smoke', x11_test_python,
-        args: [meson.current_source_dir() / 'tests/x11_smoke_test.py', noc_x_exe.full_path()],
-        depends: noc_x_exe,
+        args: [meson.current_source_dir() / 'tests/x11_smoke_test.py', noc_x_exe.full_path()] + (get_option('nx_picom') ? ['--nx-picom'] : []),
+        depends: shell_targets,
         timeout: 60,
       )
     endif

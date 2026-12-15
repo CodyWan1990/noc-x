@@ -2726,7 +2726,7 @@ void PanelManager::placePanelChrome() {
     const auto& shadowConfig = m_config->config().shell.shadow;
     const bool panelShadow = m_config->config().shell.panel.shadow && surface_shadow::enabled(true, shadowConfig);
     m_panelShadowNode->setVisible(panelShadow);
-    const auto shadowOff = shadowDirectionOffset(shadowConfig.direction);
+    const auto shadowOff = shadowConfig.offset();
     const auto shadowOffsetX = static_cast<float>(shadowOff.x);
     const auto shadowOffsetY = static_cast<float>(shadowOff.y);
     m_panelShadowNode->setPosition(bgX + shadowOffsetX, bgY + shadowOffsetY);

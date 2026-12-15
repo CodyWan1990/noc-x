@@ -93,7 +93,9 @@ bool LayerSurface::initializeX11(
       static_cast<unsigned long>(visualId), geometry, role, m_config.nameSpace,
       [this](const _XEvent& event) { handleX11Event(event); }
   );
-  attachX11Window(m_window);
+  // Switcher tiles have internal shadows that belong inside the scene.
+  const bool surfaceShadow = role != x11::WindowRole::Desktop && m_config.nameSpace != "noctalia-window-switcher";
+  attachX11Window(m_window, surfaceShadow ? &m_connection : nullptr);
   updateX11Strut();
   applyInputRegion();
   // Keep transparent padding out of the compositor until the first layout supplies the shape.

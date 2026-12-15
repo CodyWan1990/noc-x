@@ -1,4 +1,4 @@
-"""Exercise the private compositor profile and the noc-x blur mask under Xvfb."""
+"""Exercise the private compositor profile, blur, shadows and motion under Xvfb."""
 
 import os
 from pathlib import Path
@@ -40,11 +40,18 @@ def check(binary, home):
         data = root.get_image(x, 64, 8, 1, X.ZPixmap, 0xffffffff).data[::4]
         return max(data) - min(data)
 
+    def pixel(x):
+        return root.get_image(x, 64, 1, 1, X.ZPixmap, 0xffffffff).data[0]
+
     for attempt in range(2):
         panel.change_property(hint, Xatom.CARDINAL, 32, [32, 0, 64, 64])
         panel.map()
         db.sync()
-        with subprocess.Popen([binary], env=env) as proc:
+        args = [binary]
+        if attempt:
+            args += ["--shadow", "--shell-shadows", "--shadow-radius", "12",
+                     "--shadow-offset-x", "-12", "--shadow-offset-y", "-10"]
+        with subprocess.Popen(args, env=env) as proc:
             try:
                 wait_for(proc, lambda: db.get_selection_owner(selection))
                 assert profile.is_file()
@@ -62,6 +69,22 @@ def check(binary, home):
                 panel.change_property(hint, Xatom.CARDINAL, 32, [])
                 db.sync()
                 wait_for(proc, lambda: contrast(80) > 220)
+                if attempt:
+                    # Sample the white stripes at the right edges of the shell shape and app.
+                    assert pixel(128) == pixel(224) == 255
+                    app = root.create_window(192, 32, 32, 64, 0, screen.root_depth, background_pixel=0xffffff)
+                    app.map()
+                    shadow = db.intern_atom("_NX_PICOM_SHADOW_REGION")
+                    panel.change_property(shadow, Xatom.CARDINAL, 32, [52428, 32, 8, 64, 48])
+                    db.sync()
+                    wait_for(proc, lambda: pixel(224) < 200 and pixel(128) < 200)
+                    # Only the visible shape casts a shadow, leaving the padding and interior clear.
+                    assert pixel(160) == pixel(64) == 255
+                    panel.change_property(shadow, Xatom.CARDINAL, 32, [13107, 32, 8, 64, 48])
+                    wait_for(proc, lambda: 215 < pixel(128) < 250)
+                    panel.change_property(shadow, Xatom.CARDINAL, 32, [])
+                    wait_for(proc, lambda: pixel(128) == 255)
+                    app.destroy()
                 bg.destroy()
                 db.sync()
             finally:
@@ -70,6 +93,33 @@ def check(binary, home):
         if not attempt:
             edited = profile.read_bytes() + b"\n# Preserve user changes\n"
             profile.write_bytes(edited)
+    panel.destroy()
+    db.sync()
+    profile.write_text('backend = "xrender"; vsync = false;\n'
+                       'animations = ({ triggers = ["size", "position"]; '
+                       'preset = "geometry-change"; duration = 0.4; });\n')
+
+    # The easing curve can reach the last visible pixel before the script ends.
+    for speed, earliest, latest in (("0.5", 0.45, 1.2), ("2", 0.05, 0.3), ("0", 0, 0.12)):
+        tile = root.create_window(0, 0, 64, 128, 0, screen.root_depth, background_pixel=0xffffff)
+        with subprocess.Popen([binary, "--animation-speed", speed], env=env) as proc:
+            try:
+                wait_for(proc, lambda: db.get_selection_owner(selection))
+                tile.map()
+                db.sync()
+                wait_for(proc, lambda: pixel(32) > 240 and pixel(191) <= 240)
+                for edge, change in ((191, {"x": 128}), (255, {"width": 128})):
+                    start = time.monotonic()
+                    tile.configure(**change)
+                    db.sync()
+                    wait_for(proc, lambda: pixel(edge) > 240)
+                    elapsed = time.monotonic() - start
+                    assert earliest <= elapsed < latest, (speed, change, elapsed)
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+                tile.destroy()
+                db.sync()
     db.close()
 
 

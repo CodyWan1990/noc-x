@@ -347,7 +347,8 @@ void Surface::onFrameDone() {
   onFrameCallbackDone();
 }
 
-void Surface::attachX11Window(unsigned long window) {
+void Surface::attachX11Window(unsigned long window, DisplayConnection* shadowConnection) {
+  m_shadowConnection = shadowConnection;
   m_x11Window = window;
   resizeRenderTarget();
 }
@@ -1000,8 +1001,14 @@ void Surface::render() {
 
   requestFrame();
   traceSurfaceEvent(*this, "render-begin");
-  const float renderMs =
-      elapsedMs([this] { m_renderContext->renderScene(m_renderTarget, m_sceneRoot, m_overlayNode); });
+  SurfaceShadow shadow;
+  const bool delegated = m_shadowConnection && m_shadowConnection->setWindowShadow;
+  const float renderMs = elapsedMs([&] {
+    m_renderContext->renderScene(m_renderTarget, m_sceneRoot, m_overlayNode, delegated ? &shadow : nullptr);
+  });
+  if (delegated) {
+    m_shadowConnection->setWindowShadow(m_x11Window, shadow);
+  }
   traceSurfaceEvent(*this, "render-end");
   recordSurfaceProfileEvent(*this, SurfaceProfileEvent::Render, renderMs);
   logSlowSurfaceOperation(

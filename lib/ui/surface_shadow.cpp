@@ -12,7 +12,7 @@ namespace surface_shadow {
     if (!enabled(componentShadow, shadow)) {
       return {};
     }
-    const auto offset = shadowDirectionOffset(shadow.direction);
+    const auto offset = shadow.offset();
     return {
         .left = kBlurRadius + std::max(0, -offset.x),
         .right = kBlurRadius + std::max(0, offset.x),
@@ -22,7 +22,7 @@ namespace surface_shadow {
   }
 
   RoundedRectStyle style(const ShadowStyle& shadow, float backgroundOpacity, const Shape& shape) noexcept {
-    const auto offset = shadowDirectionOffset(shadow.direction);
+    const auto offset = shadow.offset();
     const float shadowAlpha = std::clamp(shadow.alpha, 0.0F, 1.0F) * std::clamp(backgroundOpacity, 0.0F, 1.0F);
     return RoundedRectStyle{
         .fill = rgba(0.0F, 0.0F, 0.0F, shadowAlpha),
@@ -40,11 +40,11 @@ namespace surface_shadow {
   }
 
   MaskStyle maskStyle(const ShadowStyle& shadow) noexcept {
-    return {.tint = style(shadow, 1.0F, {}).fill, .offset = shadowDirectionOffset(shadow.direction)};
+    return {.tint = style(shadow, 1.0F, {}).fill, .offset = shadow.offset()};
   }
 
   bool sameSurfaceMetrics(const ShadowStyle& previous, const ShadowStyle& next) noexcept {
-    return previous.direction == next.direction;
+    return previous.offset() == next.offset();
   }
 
 } // namespace surface_shadow

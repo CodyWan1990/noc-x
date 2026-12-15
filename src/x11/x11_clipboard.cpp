@@ -39,12 +39,14 @@ namespace x11 {
       auto version = owned(xcb_xfixes_query_version_reply(m_xcb, xcb_xfixes_query_version(m_xcb, 5, 0), nullptr));
       if (version && version->major_version >= 1) {
         m_selectionEvent = ext->first_event + XCB_XFIXES_SELECTION_NOTIFY;
-        xcb_xfixes_select_selection_input(
-            m_xcb, m_window, m_clipboard,
-            XCB_XFIXES_SELECTION_EVENT_MASK_SET_SELECTION_OWNER
-                | XCB_XFIXES_SELECTION_EVENT_MASK_SELECTION_WINDOW_DESTROY
-                | XCB_XFIXES_SELECTION_EVENT_MASK_SELECTION_CLIENT_CLOSE
-        );
+        for (const auto selection : {m_clipboard, m_connection.shadowSelection()}) {
+          xcb_xfixes_select_selection_input(
+              m_xcb, m_window, selection,
+              XCB_XFIXES_SELECTION_EVENT_MASK_SET_SELECTION_OWNER
+                  | XCB_XFIXES_SELECTION_EVENT_MASK_SELECTION_WINDOW_DESTROY
+                  | XCB_XFIXES_SELECTION_EVENT_MASK_SELECTION_CLIENT_CLOSE
+          );
+        }
       }
     }
     if (m_selectionEvent < 0) {
@@ -279,6 +281,8 @@ namespace x11 {
         const auto& change = *reinterpret_cast<xcb_xfixes_selection_notify_event_t*>(event.get());
         if (change.selection == m_clipboard && change.owner == owner()) {
           ownerChanged(change.owner);
+        } else if (change.selection != m_clipboard) {
+          m_connection.selectionChanged(change.selection);
         }
       } else if (type == XCB_SELECTION_NOTIFY) {
         const auto& notify = *reinterpret_cast<xcb_selection_notify_event_t*>(event.get());

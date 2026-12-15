@@ -1141,6 +1141,14 @@ struct ShellConfig {
     bool operator==(const AnimationConfig&) const = default;
   };
 
+  struct NxPicomConfig {
+    bool enabled = true;
+    std::int32_t fadeDurationMs = 0;
+    std::int32_t blurStrength = 0;
+
+    bool operator==(const NxPicomConfig&) const = default;
+  };
+
   struct PanelConfig {
     PanelTransparencyMode transparencyMode = PanelTransparencyMode::Solid;
     bool borders = true; // outline on floating panel surfaces
@@ -1367,6 +1375,7 @@ struct ShellConfig {
   /// Readline-style editing shortcuts in every text input (Ctrl+A moves to the start instead of selecting all).
   bool readlineShortcuts = false;
   AnimationConfig animation;
+  NxPicomConfig nxPicom;
   std::string avatarPath;
   bool circularAvatar = true;
   bool settingsShowAdvanced = true;

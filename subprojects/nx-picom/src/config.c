@@ -682,6 +682,7 @@ bool parse_config(options_t *opt, const char *config_file) {
 	    .fade_in_step = 0.028,
 	    .fade_out_step = 0.03,
 	    .fade_delta = 10,
+	    .animation_speed = 1.0,
 	    .no_fading_openclose = false,
 	    .no_fading_destroyed_argb = false,
 	    .fade_blacklist = NULL,

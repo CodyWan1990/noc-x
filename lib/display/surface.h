@@ -30,6 +30,11 @@ struct InputRect {
   bool operator==(const InputRect&) const = default;
 };
 
+struct SurfaceShadow {
+  float opacity = 0.0F;
+  std::vector<InputRect> region;
+};
+
 struct SurfaceIdleProfileEntry {
   std::string label;
   std::uint64_t requestUpdate = 0;
@@ -145,7 +150,7 @@ public:
 
 protected:
   explicit Surface(DisplayConnection* displayConnection = nullptr);
-  void attachX11Window(unsigned long window);
+  void attachX11Window(unsigned long window, DisplayConnection* shadowConnection = nullptr);
   virtual void onConfigure(std::uint32_t width, std::uint32_t height);
   virtual void render();
   virtual void onFrameCallbackDone();
@@ -190,6 +195,7 @@ private:
   std::uint32_t effectiveScaleNumerator() const noexcept;
 
   unsigned long m_x11Window = 0;
+  DisplayConnection* m_shadowConnection = nullptr;
   Timer m_x11FrameTimer;
   RenderContext* m_renderContext = nullptr;
   RenderTarget m_renderTarget;

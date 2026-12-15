@@ -246,21 +246,30 @@ bool win_update_opacity_prop(struct x_connection *c, struct atom *atoms, struct 
 // alternative
 //             way to do all this.
 
-static void win_update_nx_blur(session_t *ps, struct win *w) {
-	auto cookie = xcb_get_property(ps->c.c, false, win_id(w), ps->atoms->a_NX_PICOM_BLUR_REGION,
-	                               XCB_ATOM_CARDINAL, 0, 4096 * 4);
+static void win_update_nx_region(session_t *ps, struct win *w, xcb_atom_t atom) {
+	bool shadow = atom == ps->atoms->a_NX_PICOM_SHADOW_REGION;
+	region_t *region = shadow ? &w->nx_shadow_region : &w->nx_blur_region;
+	// Shadow rectangles are prefixed by the effective opacity on a 0–65535 scale.
+	uint32_t header = shadow ? 1 : 0;
+	auto cookie = xcb_get_property(ps->c.c, false, win_id(w), atom,
+	                               XCB_ATOM_CARDINAL, 0, 4096 * 4 + header);
 	auto reply = xcb_get_property_reply(ps->c.c, cookie, NULL);
-	w->has_nx_blur_region = reply && reply->type != XCB_NONE;
-	pixman_region32_clear(&w->nx_blur_region);
+	if (!shadow) {
+		w->has_nx_blur_region = reply && reply->type != XCB_NONE;
+	}
+	pixman_region32_clear(region);
 	if (reply && reply->type == XCB_ATOM_CARDINAL && reply->format == 32 &&
-	    !reply->bytes_after && reply->value_len % 4 == 0) {
+	    !reply->bytes_after && reply->value_len % 4 == header) {
 		const int32_t *v = xcb_get_property_value(reply);
-		for (uint32_t i = 0; i < reply->value_len; i += 4) {
+		if (shadow) {
+			w->shadow_opacity = clamp(v[0] / 65535.0, 0.0, 1.0);
+		}
+		for (uint32_t i = header; i < reply->value_len; i += 4) {
 			if (v[i] < -65535 || v[i] > 65535 || v[i + 1] < -65535 || v[i + 1] > 65535 ||
 			    v[i + 2] <= 0 || v[i + 2] > 65535 || v[i + 3] <= 0 || v[i + 3] > 65535) {
 				continue;
 			}
-			pixman_region32_union_rect(&w->nx_blur_region, &w->nx_blur_region,
+			pixman_region32_union_rect(region, region,
 			                           v[i], v[i + 1], (unsigned)v[i + 2], (unsigned)v[i + 3]);
 		}
 	}
@@ -305,7 +314,14 @@ static void win_update_properties(session_t *ps, struct win *w) {
 
 	if (win_fetch_and_unset_property_stale(w, ps->atoms->a_NX_PICOM_BLUR_REGION) &&
 	    w->class_instance && strcmp(w->class_instance, "noctalia") == 0) {
-		win_update_nx_blur(ps, w);
+		win_update_nx_region(ps, w, ps->atoms->a_NX_PICOM_BLUR_REGION);
+	}
+	if (ps->o.shell_shadows &&
+	    win_fetch_and_unset_property_stale(w, ps->atoms->a_NX_PICOM_SHADOW_REGION) &&
+	    w->class_instance && strcmp(w->class_instance, "noctalia") == 0) {
+		win_update_nx_region(ps, w, ps->atoms->a_NX_PICOM_SHADOW_REGION);
+		win_release_shadow(ps->backend_data, w);
+		win_set_flags(w, WIN_FLAGS_FACTOR_CHANGED);
 	}
 
 	if (win_fetch_and_unset_property_stale(w, ps->atoms->aWM_WINDOW_ROLE)) {
@@ -1082,6 +1098,18 @@ void win_on_factor_change(session_t *ps, struct win *w) {
 		w->opacity = win_options(w).opacity;
 	}
 
+	if (ps->o.shell_shadows) {
+		if (w->has_nx_blur_region) {
+			w->options.shadow = tri_from_bool(pixman_region32_not_empty(&w->nx_shadow_region));
+		} else if (w->is_fullscreen || w->a.override_redirect || w->prop_shadow == 0 ||
+		           !(w->window_types & ((1 << WINTYPE_NORMAL) | (1 << WINTYPE_DIALOG)))) {
+			w->options.shadow = TRI_FALSE;
+		}
+		if (ps->o.shadow_opacity == 0) {
+			w->options.shadow = TRI_FALSE;
+		}
+	}
+
 	w->mode = win_calc_mode(w);
 	log_debug("Window mode changed to %d", w->mode);
 
@@ -1201,6 +1229,7 @@ void free_win_res(session_t *ps, struct win *w) {
 	// Except when we are called by session_destroy
 
 	pixman_region32_fini(&w->damaged);
+	pixman_region32_fini(&w->nx_shadow_region);
 	pixman_region32_fini(&w->nx_blur_region);
 	pixman_region32_fini(&w->bounding_shape);
 	// BadDamage may be thrown if the window is destroyed
@@ -1336,10 +1365,12 @@ struct win *win_maybe_allocate(session_t *ps, struct wm_ref *cursor,
 	    ps->atoms->aWM_WINDOW_ROLE,      ps->atoms->a_COMPTON_SHADOW,
 	    ps->atoms->aWM_CLIENT_LEADER,    ps->atoms->aWM_TRANSIENT_FOR,
 	    ps->atoms->a_NET_WM_STATE,       ps->atoms->a_NX_PICOM_BLUR_REGION,
+	    ps->atoms->a_NX_PICOM_SHADOW_REGION,
 	};
 	win_set_properties_stale(new, init_stale_props, ARR_SIZE(init_stale_props));
 	c2_window_state_init(ps->c2_state, &new->c2_state);
 	pixman_region32_init(&new->damaged);
+	pixman_region32_init(&new->nx_shadow_region);
 	pixman_region32_init(&new->nx_blur_region);
 
 	wm_ref_set(cursor, new);
@@ -1705,7 +1736,8 @@ static bool win_advance_animation(struct win *w, double delta_t,
 	if (!script_instance_is_finished(w->running_animation_instance)) {
 		auto elapsed_slot =
 		    script_elapsed_slot(w->running_animation_instance->script);
-		w->running_animation_instance->memory[elapsed_slot] += delta_t;
+		w->running_animation_instance->memory[elapsed_slot] +=
+		    delta_t * w->running_animation_speed;
 		auto result = script_instance_evaluate(w->running_animation_instance,
 		                                       (void *)win_ctx, false);
 		if (result != SCRIPT_EVAL_OK) {
@@ -1848,7 +1880,10 @@ bool win_process_animation_and_state_change(struct session *ps, struct win *w, d
 	}
 
 	auto wopts = win_options(w);
-	if (wopts.animations[trigger].script == NULL) {
+	bool scale_speed = trigger == ANIMATION_TRIGGER_SIZE ||
+	                   trigger == ANIMATION_TRIGGER_POSITION || wopts.animations[trigger].is_generated;
+	double speed = scale_speed ? ps->o.animation_speed : 1.0;
+	if (wopts.animations[trigger].script == NULL || speed == 0) {
 		return true;
 	}
 
@@ -1950,6 +1985,7 @@ bool win_process_animation_and_state_change(struct session *ps, struct win *w, d
 	}
 	w->running_animation_instance = new_animation;
 	w->running_animation = wopts.animations[trigger];
+	w->running_animation_speed = speed;
 	script_instance_evaluate(w->running_animation_instance, &win_ctx, true);
 	return script_instance_is_finished(w->running_animation_instance);
 }

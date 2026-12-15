@@ -403,7 +403,7 @@ void DialogPopupHost::syncSceneGeometryFromSurface() {
   const float panelH = m_chrome.contentHeight;
   if (m_panelShadow != nullptr && Style::popupShadowsEnabled()) {
     const auto shadow = settings().shadow;
-    const auto offset = shadowDirectionOffset(shadow.direction);
+    const auto offset = shadow.offset();
     m_panelShadow->setPosition(panelX + static_cast<float>(offset.x), panelY + static_cast<float>(offset.y));
     m_panelShadow->setFrameSize(panelW, panelH);
   }

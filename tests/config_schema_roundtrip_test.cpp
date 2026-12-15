@@ -525,7 +525,10 @@ location = "https://example.invalid/bad"
     c.shell.circularAvatar = false;
     c.shell.settingsWindowTranslucent = true;
     c.shell.animation.speed = 1.5F;
+    c.shell.nxPicom = {.enabled = false, .fadeDurationMs = 160, .blurStrength = 7};
     c.shell.shadow.direction = ShadowDirection::UpLeft;
+    c.shell.shadow.offsetX = 0;
+    c.shell.shadow.offsetY = -9;
     c.shell.panel.transparencyMode = PanelTransparencyMode::Glass;
     c.shell.panel.floatingLayer = "top";
     c.shell.panel.launcherPlacement = PanelPlacement::Floating;
@@ -640,6 +643,14 @@ location = "https://example.invalid/bad"
   }
 
   void checkClamps() {
+    {
+      auto t = toml::parse("[shadow]\noffset_x = -100\noffset_y = 100");
+      ShellConfig shell{};
+      Diagnostics d;
+      readInto(t, shell, shellSchema(), "shell", d);
+      TEST_CHECK(shell.shadow.offset().x == *kShadowOffsetRange.min);
+      TEST_CHECK(shell.shadow.offset().y == *kShadowOffsetRange.max);
+    }
     for (const auto& [text, expected] :
          {std::pair{"", 1.0F}, std::pair{"icon_saturation = -1.0", 0.0F}, std::pair{"icon_saturation = 0.82", 0.82F},
           std::pair{"icon_saturation = 2.0", 1.0F}}) {

@@ -40,10 +40,21 @@ namespace noctalia::config::schema {
       return s;
     }
 
+    const Schema<ShellConfig::NxPicomConfig>& nxPicomSchema() {
+      static const Schema<ShellConfig::NxPicomConfig> s = {
+          field(&ShellConfig::NxPicomConfig::enabled, "enabled"),
+          field(&ShellConfig::NxPicomConfig::fadeDurationMs, "fade_duration_ms", kNxPicomFadeDurationRange),
+          field(&ShellConfig::NxPicomConfig::blurStrength, "blur_strength", kNxPicomBlurStrengthRange),
+      };
+      return s;
+    }
+
     const Schema<ShadowStyle>& shellShadowSchema() {
       static const Schema<ShadowStyle> s = {
           enumField(&ShadowStyle::direction, "direction", kShadowDirections),
           field(&ShadowStyle::alpha, "alpha", kUnitRange),
+          optionalIntField(&ShadowStyle::offsetX, "offset_x", kShadowOffsetRange),
+          optionalIntField(&ShadowStyle::offsetY, "offset_y", kShadowOffsetRange),
       };
       return s;
     }
@@ -469,6 +480,7 @@ namespace noctalia::config::schema {
         pathStringField(&ShellConfig::avatarPath, "avatar_path"),
         field(&ShellConfig::circularAvatar, "circular_avatar"),
         subTable(&ShellConfig::animation, "animation", shellAnimationSchema()),
+        subTable(&ShellConfig::nxPicom, "nx_picom", nxPicomSchema()),
         subTable(&ShellConfig::shadow, "shadow", shellShadowSchema()),
         subTable(&ShellConfig::panel, "panel", shellPanelSchema()),
         subTable(&ShellConfig::launcher, "launcher", shellLauncherSchema()),

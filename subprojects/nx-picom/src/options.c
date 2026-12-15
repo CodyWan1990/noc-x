@@ -411,6 +411,7 @@ static const struct picom_option picom_options[] = {
     ['i'] = {"inactive-opacity"         , FLOAT_RULE(inactive_opacity, 0, 1)    , "Opacity of inactive windows. (0.0 - 1.0)"},
 
     // Simple flags
+    [344] = {"shell-shadows"            , ENABLE(shell_shadows)            , "Accept Noc-X surface shadow regions and limit default shadows to application windows."},
     ['c'] = {"shadow"                   , ENABLE(shadow_enable)            , "Enabled client-side shadows on windows."},
     ['f'] = {"fading"                   , ENABLE(fading_enable)            , "Fade windows in/out when opening/closing and when opacity changes, "
                                                                              "unless --no-fading-openclose is used."},
@@ -483,6 +484,7 @@ static const struct picom_option picom_options[] = {
     ['I'] = {"fade-in-step"                , FLOAT(fade_in_step, 0, 1)                      , "Opacity change between steps while fading in. (default 0.028)"},
     ['O'] = {"fade-out-step"               , FLOAT(fade_out_step, 0, 1)                     , "Opacity change between steps while fading out. (default 0.03)"},
     ['D'] = {"fade-delta"                  , INTEGER(fade_delta, 1, INT_MAX)                , "The time between steps in a fade in milliseconds. (default 10)"},
+    [343] = {"animation-speed"             , FLOAT(animation_speed, 0, 4)                   , "Speed multiplier for built-in fades, moves and resizes. Zero disables them. (default 1)"},
     ['e'] = {"frame-opacity"               , FLOAT(frame_opacity, 0, 1)                     , "Opacity of window titlebars and borders. (0.0 - 1.0)"},
     [257] = {"shadow-red"                  , FLOAT(shadow_red, 0, 1)                        , "Red color value of shadow (0.0 - 1.0, defaults to 0)."},
     [258] = {"shadow-green"                , FLOAT(shadow_green, 0, 1)                      , "Green color value of shadow (0.0 - 1.0, defaults to 0)."},

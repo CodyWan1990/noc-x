@@ -251,6 +251,32 @@ namespace settings::registry {
         tr("settings.schema.appearance.animation-speed.description"), {"shell", "animation", "speed"},
         sliderFor(cfg.shell.animation.speed, noctalia::config::schema::kAnimationSpeedRange, false), "motion"
     ));
+#ifndef NOC_X_DISABLE_NX_PICOM
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "motion", tr("settings.schema.appearance.nx-picom-enabled.label"),
+        tr("settings.schema.appearance.nx-picom-enabled.description"), {"shell", "nx_picom", "enabled"},
+        ToggleSetting{cfg.shell.nxPicom.enabled}, "compositor startup"
+    ));
+    {
+      const auto managed = [](const Config& c) { return c.shell.nxPicom.enabled; };
+      auto fade = makeEntry(
+          SettingsSection::Appearance, "motion", tr("settings.schema.appearance.nx-picom-fade.label"),
+          tr("settings.schema.appearance.nx-picom-fade.description"), {"shell", "nx_picom", "fade_duration_ms"},
+          sliderFor(cfg.shell.nxPicom.fadeDurationMs, noctalia::config::schema::kNxPicomFadeDurationRange, true),
+          "nx-picom compositor animation motion opacity"
+      );
+      fade.visibleWhen = managed;
+      entries.push_back(std::move(fade));
+      auto blur = makeEntry(
+          SettingsSection::Appearance, "motion", tr("settings.schema.appearance.nx-picom-blur.label"),
+          tr("settings.schema.appearance.nx-picom-blur.description"), {"shell", "nx_picom", "blur_strength"},
+          sliderFor(cfg.shell.nxPicom.blurStrength, noctalia::config::schema::kNxPicomBlurStrengthRange, true),
+          "nx-picom compositor blur effects"
+      );
+      blur.visibleWhen = managed;
+      entries.push_back(std::move(blur));
+    }
+#endif
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "borders", tr("settings.schema.appearance.button-borders.label"),
         tr("settings.schema.appearance.button-borders.description"), {"shell", "button_borders"},
@@ -271,15 +297,52 @@ namespace settings::registry {
         tr("settings.schema.appearance.card-borders.description"), {"shell", "card_borders"},
         ToggleSetting{cfg.shell.cardBorders}, "card section outline border flat minimal"
     ));
+    const auto offset = cfg.shell.shadow.offset();
+    auto direction = enumSelect(kShadowDirections, cfg.shell.shadow.direction);
+    if (cfg.shell.shadow.offsetX || cfg.shell.shadow.offsetY) {
+      direction.selectedValue = "custom";
+      for (const auto& preset : kShadowDirections) {
+        if (shadowDirectionOffset(preset.value) == offset) {
+          direction.selectedValue = preset.key;
+          break;
+        }
+      }
+      if (direction.selectedValue == "custom") {
+        direction.options.push_back({"custom", tr("settings.options.shell.shadow-direction.custom")});
+      }
+      direction.groupedCommit = [](std::string_view value, const std::vector<std::string>& path) {
+        std::vector<std::pair<std::vector<std::string>, ConfigOverrideValue>> changes;
+        if (const auto preset = enumFromKey(kShadowDirections, value)) {
+          const auto pixels = shadowDirectionOffset(*preset);
+          changes = {
+              {path, std::string(value)},
+              {{"shell", "shadow", "offset_x"}, std::int64_t{pixels.x}},
+              {{"shell", "shadow", "offset_y"}, std::int64_t{pixels.y}},
+          };
+        }
+        return changes;
+      };
+    }
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "effects", tr("settings.schema.shared.shadow-direction.label"),
         tr("settings.schema.appearance.global-shadow-direction.description"), {"shell", "shadow", "direction"},
-        enumSelect(kShadowDirections, cfg.shell.shadow.direction), "shadow direction"
+        std::move(direction), "shadow direction nx-picom windows"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "effects", tr("settings.schema.appearance.shadow-offset-x.label"),
+        tr("settings.schema.appearance.shadow-offset-x.description"), {"shell", "shadow", "offset_x"},
+        sliderFor(offset.x, noctalia::config::schema::kShadowOffsetRange, true), "shadow horizontal offset nx-picom"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "effects", tr("settings.schema.appearance.shadow-offset-y.label"),
+        tr("settings.schema.appearance.shadow-offset-y.description"), {"shell", "shadow", "offset_y"},
+        sliderFor(offset.y, noctalia::config::schema::kShadowOffsetRange, true), "shadow vertical offset nx-picom"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "effects", tr("settings.schema.shared.shadow-alpha.label"),
         tr("settings.schema.appearance.global-shadow-alpha.description"), {"shell", "shadow", "alpha"},
-        sliderFor(cfg.shell.shadow.alpha, noctalia::config::schema::kUnitRange, false), "shadow opacity", true
+        sliderFor(cfg.shell.shadow.alpha, noctalia::config::schema::kUnitRange, false),
+        "shadow opacity nx-picom windows"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "effects", tr("settings.schema.appearance.popup-shadows.label"),

@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "core/scoped_timer.h"
 #include "core/ui_phase.h"
+#include "display/surface.h"
 #include "render/backend/render_backend.h"
 #include "render/core/render_math.h"
 #include "render/core/texture_handle.h"
@@ -164,7 +165,7 @@ void RenderContext::notifyFontConfigChanged() {
   ++m_textMetricsGeneration;
 }
 
-void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay) {
+void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay, SurfaceShadow* shadow) {
   if (m_backend == nullptr || m_graphicsResetPending) {
     return;
   }
@@ -174,6 +175,7 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
   }
   const float renderScale = target.contentScale();
   m_frameTextScale = target.textScale().value_or(m_textScale);
+  m_frameShadow = shadow;
 
   for (Node* root : {sceneRoot, overlay}) {
     if (root != nullptr && m_gpuResourceGeneration != 0 && root->gpuResourceGeneration() != m_gpuResourceGeneration) {
@@ -202,6 +204,7 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
       }
     }
   }
+  m_frameShadow = nullptr;
   float ms = elapsedSince(drawStart);
   logSlowOperation(
       kLog, ms, "scene draw took {:.1F}ms ({}x{} logical, {}x{} buffer)", ms, target.logicalWidth(),
@@ -356,6 +359,20 @@ void RenderContext::renderNode(
   case NodeType::Rect: {
     const auto* rect = static_cast<const RectNode*>(node);
     auto style = rect->style();
+    if (style.outerShadow && m_frameShadow && !style.shadowExclusion) {
+      const auto& inset = style.logicalInset;
+      const auto pixels = [renderScale](float n) { return static_cast<int>(std::lround(n * renderScale)); };
+      m_frameShadow->opacity = style.fill.a * effectiveOpacity;
+      if (m_frameShadow->opacity > 0.0F) {
+        m_frameShadow->region = Surface::tessellateShape(
+            pixels(boundsLeft - style.shadowCutoutOffsetX + inset.left),
+            pixels(boundsTop - style.shadowCutoutOffsetY + inset.top),
+            pixels(boundsRight - boundsLeft - inset.left - inset.right),
+            pixels(boundsBottom - boundsTop - inset.top - inset.bottom), style.corners, inset, style.radius
+        );
+      }
+      break;
+    }
     style.fill.a *= effectiveOpacity;
     style.border.a *= effectiveOpacity;
     for (auto& stop : style.gradientStops) {

@@ -322,7 +322,7 @@ namespace shell::dock {
 
     // Shadow follows the same shape as the background
     if (instance.shadow != nullptr) {
-      const auto shadowOff = shadowDirectionOffset(shadowConfig.direction);
+      const auto shadowOff = shadowConfig.offset();
       const auto shadowOffsetX = static_cast<float>(shadowOff.x);
       const auto shadowOffsetY = static_cast<float>(shadowOff.y);
       const RoundedRectStyle shadowStyle = surface_shadow::style(

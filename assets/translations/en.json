@@ -1748,6 +1748,7 @@
         },
         "shadow-direction": {
           "center": "Center",
+          "custom": "Custom",
           "down": "Down",
           "down-left": "Down Left",
           "down-right": "Down Right",
@@ -1961,11 +1962,11 @@
       },
       "appearance": {
         "animation-speed": {
-          "description": "Speed multiplier for all animations",
+          "description": "Adjust how fast the shell animates and windows fade, move or resize",
           "label": "Animation Speed"
         },
         "animations": {
-          "description": "Enable or disable UI animations",
+          "description": "Animate the shell and windows as they fade, move or resize",
           "label": "Animations"
         },
         "app-icon-color": {
@@ -2020,10 +2021,10 @@
           "label": "Font Scale"
         },
         "global-shadow-alpha": {
-          "description": "Global surface shadow opacity"
+          "description": "Set shadow opacity for shell surfaces and managed app windows. Zero turns shadows off."
         },
         "global-shadow-direction": {
-          "description": "Direction the shadow is cast from surfaces"
+          "description": "Choose a preset to set both shadow offsets"
         },
         "input-borders": {
           "description": "Draw outlines around text fields and other inputs throughout the shell",
@@ -2032,6 +2033,18 @@
         "language": {
           "description": "Override automatic locale detection",
           "label": "Language"
+        },
+        "nx-picom-blur": {
+          "description": "Adjust dual Kawase blur. Set to 0 to use the profile strength.",
+          "label": "Blur Strength"
+        },
+        "nx-picom-enabled": {
+          "description": "Start nx-picom when no compositor is running. Effects apply only to the instance Noc-X starts.",
+          "label": "Manage nx-picom"
+        },
+        "nx-picom-fade": {
+          "description": "Base duration at 1× speed. Set to 0 to use the profile.",
+          "label": "Window Fade Duration (ms)"
         },
         "palette-inspector": {
           "button": "Inspect Colors",
@@ -2049,6 +2062,14 @@
         "popup-shadows": {
           "description": "Draw drop shadows behind popups and dropdowns",
           "label": "Popup Shadows"
+        },
+        "shadow-offset-x": {
+          "description": "Negative values move shadows left. Positive values move them right.",
+          "label": "Horizontal Shadow Offset (px)"
+        },
+        "shadow-offset-y": {
+          "description": "Negative values move shadows up. Positive values move them down.",
+          "label": "Vertical Shadow Offset (px)"
         },
         "pure-black-dark": {
           "description": "Anchor dark surfaces to true black, preventing banding on OLED panels (dark mode only)",

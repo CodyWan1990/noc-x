@@ -899,7 +899,7 @@ namespace {
     const float barAreaW = barVisual.width + concave.logicalInset.left + concave.logicalInset.right;
     const float barAreaH = barVisual.height + concave.logicalInset.top + concave.logicalInset.bottom;
     const float bgOpacity = std::clamp(instance.barConfig.backgroundOpacity, 0.0F, 1.0F);
-    const auto shadowOff = shadowDirectionOffset(shadowConfig.direction);
+    const auto shadowOff = shadowConfig.offset();
     const float shadowX = barVisual.x - concave.logicalInset.left + static_cast<float>(shadowOff.x);
     const float shadowY = barVisual.y - concave.logicalInset.top + static_cast<float>(shadowOff.y);
     RoundedRectStyle shadowStyle = surface_shadow::style(
@@ -3505,7 +3505,7 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
   const auto padding = static_cast<float>(instance.barConfig.padding);
   const auto widgetSpacing = static_cast<float>(instance.barConfig.widgetSpacing);
   const auto& shadowConfig = m_config->config().shell.shadow;
-  const auto shadowOffset = shadowDirectionOffset(shadowConfig.direction);
+  const auto shadowOffset = shadowConfig.offset();
   const float shadowSize = surface_shadow::enabled(instance.barConfig.shadow, shadowConfig)
       ? static_cast<float>(surface_shadow::kBlurRadius)
       : 0.0F;

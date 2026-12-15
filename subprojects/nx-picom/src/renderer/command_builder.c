@@ -184,7 +184,15 @@ command_for_shadow(struct layer *layer, struct backend_command *cmd,
 	                           (unsigned)shadow_size_scaled.height);
 	log_trace("Calculate shadow for %#010x (%s)", win_id(w), w->name);
 	log_region(TRACE, &cmd->target_mask);
-	if (!layer->options.full_shadow) {
+	if (pixman_region32_not_empty(&w->nx_shadow_region)) {
+		region_t body;
+		pixman_region32_init(&body);
+		pixman_region32_copy(&body, &w->nx_shadow_region);
+		pixman_region32_translate(&body, layer->window.origin.x, layer->window.origin.y);
+		region_scale(&body, layer->window.origin, layer->scale);
+		pixman_region32_subtract(&cmd->target_mask, &cmd->target_mask, &body);
+		pixman_region32_fini(&body);
+	} else if (!layer->options.full_shadow) {
 		// We need to not draw under the window
 		// From this command up, until the next WINDOW_START
 		// should be blits for the current window.

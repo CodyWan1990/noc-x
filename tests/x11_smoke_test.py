@@ -56,6 +56,102 @@ def wait_for(predicate, description):
         time.sleep(0.05)
 
 
+def check_nx_picom(msg):
+    from Xlib import X, Xatom, display, error
+
+    connection = display.Display()
+    try:
+        selection = connection.intern_atom("_NET_WM_CM_S0")
+        blur = connection.intern_atom("_NX_PICOM_BLUR_S0")
+        pid_atom = connection.intern_atom("_NET_WM_PID")
+
+        def compositor_args():
+            owner = connection.get_selection_owner(blur)
+            if not owner or owner != connection.get_selection_owner(selection):
+                return []
+            try:
+                pid = owner.get_full_property(pid_atom, Xatom.CARDINAL).value[0]
+                return Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+            except (error.BadWindow, FileNotFoundError, ProcessLookupError):
+                return []
+
+        wait_for(compositor_args, "bundled compositor at startup")
+        profile = Path.home() / ".config/nx-picom/nx-picom.conf"
+        original = profile.read_bytes()
+
+        def effects_applied(speed, duration):
+            args = compositor_args()
+            options = dict(zip(args, args[1:]))
+            return (options.get(b"--animation-speed") == speed and options.get(b"--blur-strength") == b"7"
+                    and (b"--fading" in args) == (duration is not None)
+                    and options.get(b"--fade-delta") == duration)
+
+        msg("config-set", "shell.nx_picom.fade_duration_ms", "160")
+        msg("config-set", "shell.nx_picom.blur_strength", "7")
+        wait_for(lambda: effects_applied(b"1", b"160"), "window effects applied")
+        msg("config-set", "shell.animation.speed", "2.0")
+        wait_for(lambda: effects_applied(b"2", b"160"), "faster window fades")
+        msg("config-set", "shell.animation.enabled", "false")
+        wait_for(lambda: effects_applied(b"0", None), "fades disabled without changing blur")
+        msg("config-set", "shell.animation.speed", "0.5")
+        msg("config-set", "shell.animation.enabled", "true")
+        wait_for(lambda: effects_applied(b"0.5", b"160"), "slower fades with original base duration")
+        msg("config-set", "shell.nx_picom.fade_duration_ms", "0")
+        msg("config-set", "shell.animation.speed", "1.0")
+        wait_for(lambda: effects_applied(b"1", None), "profile fade settings restored")
+        shadow = connection.intern_atom("_NX_PICOM_SHADOW_REGION")
+
+        def bar_shadow():
+            try:
+                for w in connection.screen().root.query_tree().children:
+                    if w.get_wm_name() == "noctalia-bar-default":
+                        region = w.get_full_property(shadow, Xatom.CARDINAL)
+                        return region.value if region else []
+            except error.BadWindow:
+                pass
+            return []
+
+        def shadow_applied(x, y):
+            args = compositor_args()
+            options = dict(zip(args, args[1:]))
+            return (b"--shadow" in args and b"--shell-shadows" in args
+                    and options.get(b"--shadow-opacity") == b"0.4"
+                    and options.get(b"--shadow-offset-x") == str(x - 12).encode()
+                    and options.get(b"--shadow-offset-y") == str(y - 12).encode())
+
+        msg("config-set", "shell.shadow.direction", '"up_right"')
+        msg("config-set", "shell.shadow.alpha", "0.4")
+        wait_for(lambda: shadow_applied(2, -2), "Effects shadow direction and opacity")
+        wait_for(lambda: len(bar_shadow()) >= 5, "bar shadow delegated to nx-picom")
+        assert 0 < bar_shadow()[0] <= 26214
+        msg("config-set", "shell.shadow.offset_x", "-9")
+        wait_for(lambda: shadow_applied(-9, -2), "horizontal offset with inherited vertical direction")
+        msg("config-set", "shell.shadow.offset_y", "15")
+        wait_for(lambda: shadow_applied(-9, 15), "independent vertical offset")
+        msg("config-set", "shell.shadow.offset_x", "0")
+        msg("config-set", "shell.shadow.offset_y", "0")
+        wait_for(lambda: shadow_applied(0, 0), "explicit zero offsets center the shadow")
+        msg("config-set", "shell.shadow.alpha", "0.0")
+        wait_for(lambda: not bar_shadow(), "bar shadow disabled")
+        msg("config-set", "shell.shadow.alpha", "0.55")
+        msg("config-set", "shell.shadow.direction", '"down"')
+        msg("config-set", "shell.shadow.offset_y", "2")
+        wait_for(lambda: len(bar_shadow()) >= 5, "bar shadow restored")
+        assert profile.read_bytes() == original
+        msg("config-set", "shell.nx_picom.enabled", "false")
+        wait_for(lambda: not connection.get_selection_owner(selection), "managed compositor stopped")
+        wait_for(lambda: not bar_shadow(), "shell resumed local shadows")
+        root = connection.screen().root
+        root.set_selection_owner(selection, X.CurrentTime)
+        connection.sync()
+        msg("config-set", "shell.nx_picom.enabled", "true")
+        time.sleep(0.5)
+        assert connection.get_selection_owner(selection) == root
+        assert not connection.get_selection_owner(blur)
+    finally:
+        connection.close()
+
+
 def check_shell(binary):
     def msg(*args):
         return run(binary, "--x11", "msg", *args)
@@ -83,6 +179,8 @@ def check_shell(binary):
     check_window_depth("noctalia-bar-default")
     window("noctalia-wallpaper")
     wait_for(lambda: any(Path(os.environ["XDG_RUNTIME_DIR"]).glob("noctalia.x11-*.sock")), "IPC socket")
+    if "--nx-picom" in sys.argv and importlib.util.find_spec("Xlib"):
+        check_nx_picom(msg)
     assert msg("color-scheme-get").strip() == b"builtin Almost NES"
     msg("color-scheme-set", "builtin", "Noctalia")
     assert msg("color-scheme-get").strip() == b"builtin Noctalia"
@@ -479,8 +577,8 @@ def main(binary):
                    NOCTALIA_APP_ASSETS_DIR=root / "assets", NOCTALIA_LIBRARY_ASSETS_DIR=root / "lib/assets")
         session = ["dbus-run-session", "--", "xvfb-run", "-a", "-s", "-screen 0 1280x800x24 -nolisten tcp",
                    sys.executable, "-B", "-c",
-                   "import sys, x11_smoke_test as test; test.run_session(sys.argv[1], len(sys.argv) > 2)",
-                   str(Path(binary).resolve())]
+                   "import sys, x11_smoke_test as test; test.run_session(sys.argv[1], 'smart-docks' in sys.argv)",
+                   str(Path(binary).resolve()), *sys.argv[2:]]
         if shutil.which("xrandr") and importlib.util.find_spec("Xlib"):
             sp.run([*session, "smart-docks"], cwd=root / "tests", env=env, check=True)
         sp.run(session, cwd=root / "tests", env=env, check=True)

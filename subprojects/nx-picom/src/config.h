@@ -390,6 +390,7 @@ typedef struct options {
 	/// Don't draw shadow over these windows. A linked list of conditions.
 	struct list_node shadow_clip_list;
 	bool shadow_enable;
+	bool shell_shadows;
 
 	// === Fading ===
 	/// How much to fade in in a single fading step.
@@ -398,6 +399,7 @@ typedef struct options {
 	double fade_out_step;
 	/// Fading time delta. In milliseconds.
 	int fade_delta;
+	double animation_speed;
 	/// Whether to disable fading on window open/close.
 	bool no_fading_openclose;
 	/// Whether to disable fading on ARGB managed destroyed windows.

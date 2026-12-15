@@ -390,7 +390,7 @@ namespace shell::dock {
     float contentRight = cfg.iconShadow ? surfaceW : panel.panelX + panel.panelW;
     float contentBottom = cfg.iconShadow ? surfaceH : panel.panelY + panel.panelH;
     if (surface_shadow::enabled(cfg.shadow, shadow)) {
-      const auto offset = shadowDirectionOffset(shadow.direction);
+      const auto offset = shadow.offset();
       const float sx = panel.panelX + static_cast<float>(offset.x);
       const float sy = panel.panelY + static_cast<float>(offset.y);
       contentLeft = std::min(contentLeft, sx);

@@ -44,35 +44,64 @@ The system font is GNOME's `font-name`, or `gtk-font-name` in `~/.config/gtk-3.0
 
 Searchable widget and palette lists adjust their row height to your chosen font size.
 
-## Animation
+## Motion
+
+**Settings → Appearance → Motion** groups shell animations and window effects. **Animations** and **Animation Speed** also control built-in nx-picom fades and any move or resize animations in your profile. For example, a 140 ms `geometry-change` animation on the `size` and `position` triggers takes 70 ms at 2× when your window manager rearranges tiles. The slider leaves blur and the timing of other custom animations unchanged.
 
 ```toml
-# Global animation switch and speed
+# Shell animations and managed window motion
 [shell.animation]
 enabled = true
 speed   = 1.0
 ```
 
-| Key       | Default | Description                                                  |
-| --------- | ------- | ------------------------------------------------------------ |
-| `enabled` | `true`  | `false` disables all animated transitions.                   |
-| `speed`   | `1.0`   | Duration multiplier: `0.5` is 2× slower, `2.0` is 2× faster. |
+| Key       | Default | Description                                                                                |
+| --------- | ------- | ------------------------------------------------------------------------------------------ |
+| `enabled` | `true`  | Set to `false` to turn off shell animations, built-in fades and move or resize animations. |
+| `speed`   | `1.0`   | At `2.0`, a 160 ms fade takes 80 ms. At `0.5`, it takes 320 ms.                            |
+
+### nx-picom
+
+Enable **Manage nx-picom** to show **Window Fade Duration** and **Blur Strength**. Noc-X leaves any compositor already running on the screen alone.
+
+```toml
+[shell.nx_picom]
+enabled = true
+fade_duration_ms = 0
+blur_strength = 0
+```
+
+- `enabled` starts nx-picom on an uncomposited screen. Turning it off or quitting Noc-X stops the instance the shell started.
+- `fade_duration_ms` sets the base window fade time from 1 to 500 ms at 1× speed. Custom animation scripts in the profile take precedence.
+- `blur_strength` sets dual Kawase blur strength from 1 to 20.
+
+Zero uses the corresponding setting in `~/.config/nx-picom/nx-picom.conf`. Changes to motion or window effects briefly restart the managed compositor and leave that file intact.
 
 ## Shadow
+
+**Settings → Appearance → Effects** controls shadow direction, horizontal and vertical offsets, and opacity. Managed nx-picom draws shadows around normal app windows, dialogs and the visible shapes of shell surfaces. Set **Shadow Opacity** to zero to turn them off. Changing the direction, offsets or opacity restarts managed nx-picom and preserves your profile.
+
+Choose **Shadow Direction** to set both offsets to a preset, or adjust each slider independently. Positive values move the shadow right or down. Set both offsets to zero to center the shadow.
+
+When nx-picom is unavailable, Noc-X draws its own surface shadows and leaves app shadows to your compositor.
 
 ```toml
 # Shared shadow style
 [shell.shadow]
 direction = "down"
+# offset_x = 0
+# offset_y = 2
 alpha     = 0.55
 ```
 
-| Key         | Default  | Description                                                                                                          |
-| ----------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
-| `direction` | `"down"` | `center`, `up`, `down`, `left`, `right`, `up_left`, `up_right`, `down_left` or `down_right`. Blur is fixed at 12 px. |
-| `alpha`     | `0.55`   | Shadow opacity, multiplied by each component's background opacity.                                                   |
+| Key         | Default        | Description                                                                                                          |
+| ----------- | -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `direction` | `"down"`       | `center`, `up`, `down`, `left`, `right`, `up_left`, `up_right`, `down_left` or `down_right`. Blur is fixed at 12 px. |
+| `offset_x`  | From direction | Horizontal displacement from −24 to 24 px. Overrides the horizontal part of the preset.                              |
+| `offset_y`  | From direction | Vertical displacement from −24 to 24 px. Overrides the vertical part of the preset.                                  |
+| `alpha`     | `0.55`         | Shadow opacity. Shell surfaces also account for their background opacity.                                            |
 
-Panels, bars and the dock opt in with their own `shadow = true|false`; popups use `popup_shadows`.
+Panels, bars and the dock have their own `shadow` toggles. **Popup Shadows** controls `shell.popup_shadows` for menus and dropdowns.
 
 ## Screen corners
 

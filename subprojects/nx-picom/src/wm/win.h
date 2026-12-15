@@ -134,6 +134,7 @@ struct win {
 	/// Bounding shape of the window. In local coordinates.
 	/// See above about coordinate systems.
 	region_t bounding_shape;
+	region_t nx_shadow_region;
 	region_t nx_blur_region;
 	bool has_nx_blur_region;
 	/// Window flags. Definitions above.
@@ -228,6 +229,7 @@ struct win {
 	struct win_state_change previous;
 	struct script_instance *running_animation_instance;
 	struct win_script running_animation;
+	double running_animation_speed;
 
 	/// Number of times each animation trigger is blocked
 	unsigned int animation_block[ANIMATION_TRIGGER_COUNT];

@@ -3,6 +3,7 @@
 #include "render/core/render_styles.h"
 
 #include <cstdint>
+#include <optional>
 
 enum class ShadowDirection : std::uint8_t {
   Center = 0,
@@ -19,6 +20,8 @@ enum class ShadowDirection : std::uint8_t {
 struct ShadowDirectionOffset {
   std::int32_t x;
   std::int32_t y;
+
+  bool operator==(const ShadowDirectionOffset&) const = default;
 };
 
 constexpr ShadowDirectionOffset shadowDirectionOffset(ShadowDirection dir) noexcept {
@@ -48,6 +51,13 @@ constexpr ShadowDirectionOffset shadowDirectionOffset(ShadowDirection dir) noexc
 struct ShadowStyle {
   ShadowDirection direction = ShadowDirection::Down;
   float alpha = 0.55F;
+  std::optional<std::int32_t> offsetX;
+  std::optional<std::int32_t> offsetY;
+
+  constexpr ShadowDirectionOffset offset() const noexcept {
+    const auto preset = shadowDirectionOffset(direction);
+    return {offsetX.value_or(preset.x), offsetY.value_or(preset.y)};
+  }
 
   bool operator==(const ShadowStyle&) const = default;
 };

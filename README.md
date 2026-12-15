@@ -65,17 +65,15 @@ This installs both programs and their assets under `/usr/local`. For a [per-user
 
 ## Running on X11
 
-To start both programs at login, add the following to `~/.config/bspwm/bspwmrc`. Keep only one startup entry for each program. Remove any other picom startup command before enabling nx-picom.
+To start Noc-X at login, add this to `~/.config/bspwm/bspwmrc` if your session does not already start the shell.
 
 ```sh
-for program in nx-picom noc-x; do
-    if ! pgrep -u "$(id -u)" -x --env "DISPLAY=$DISPLAY" "$program" >/dev/null; then
-        "$program" &
-    fi
-done
+if ! pgrep -u "$(id -u)" -x --env "DISPLAY=$DISPLAY" noc-x >/dev/null; then
+    noc-x &
+fi
 ```
 
-This checks for existing processes on your display when bspwm restarts. It needs a version of `pgrep` with `--env` support. To try the shell without changing your startup file, run `nx-picom &` and `noc-x &` in an X11 terminal.
+The default build starts nx-picom if the X11 screen has no compositor. Remove separate nx-picom startup entries when switching to shell management. If you prefer to start your own compositor, disable **Manage nx-picom** in **Settings → Appearance → Motion**.
 
 Run `noc-x msg settings-open` on the same `DISPLAY` to open Settings. Each display has its own IPC socket. The `--x11` flag remains valid in existing startup scripts. Version 0.1 reads `~/.config/noc-x/config.toml` and saves GUI settings in `~/.local/state/noc-x/settings.toml` by default.
 
@@ -83,7 +81,9 @@ Install `bspc` for workspace and window actions. Window screenshots include any 
 
 ### nx-picom
 
-Use one compositor per X11 display. If picom is already running, exit it before starting `nx-picom` or log in again after changing your startup commands.
+Noc-X manages only the nx-picom process it starts. **Settings → Appearance → Motion** controls shell animations, built-in window fades and any move or resize animations configured in the nx-picom profile. **Window Fade Duration** sets the duration at 1× speed. Set it or **Blur Strength** to zero to use the corresponding profile setting. Changing these controls restarts the managed compositor. Exiting Noc-X stops it.
+
+**Settings → Appearance → Effects** sets shadow direction, X and Y offsets, and opacity for app windows and shell surfaces. Set opacity to zero to turn shadows off. Bars, panels, the dock and popups retain their own shadow toggles.
 
 The first launch creates `$XDG_CONFIG_HOME/nx-picom/nx-picom.conf` (normally `~/.config/nx-picom/nx-picom.conf`). Edit this file to change effects. The compositor watches the file and preserves edits across restarts. Use `nx-picom --config /path/to/file` to select a different profile. It leaves system picom and Revenant profiles alone.
 

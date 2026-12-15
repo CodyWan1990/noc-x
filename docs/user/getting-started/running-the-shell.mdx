@@ -9,16 +9,14 @@ Start the shell from a terminal in your bspwm session with `noc-x`. Open Setting
 
 ## Start at login
 
-Add these commands to `~/.config/bspwm/bspwmrc` if your session does not already start the shell and compositor.
+To start Noc-X at login, add this to `~/.config/bspwm/bspwmrc` if your session does not already start the shell.
 
 ```sh
-for program in nx-picom noc-x; do
-    if ! pgrep -u "$(id -u)" -x --env "DISPLAY=$DISPLAY" "$program" >/dev/null; then
-        "$program" &
-    fi
-done
+if ! pgrep -u "$(id -u)" -x --env "DISPLAY=$DISPLAY" noc-x >/dev/null; then
+    noc-x &
+fi
 ```
 
-Run only one compositor on a display. If you already use picom, replace its startup command when switching to nx-picom. It reads `~/.config/nx-picom/nx-picom.conf`.
+The default build starts nx-picom if the X11 screen has no compositor. Remove separate nx-picom startup entries when switching to shell management. If you prefer to start your own compositor, disable **Manage nx-picom** in **Settings → Appearance → Motion**.
 
 You can also [start the shell with systemd](../compositor-settings/systemd-service.mdx).

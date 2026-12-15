@@ -432,7 +432,7 @@ void PersistentPanelHost::layoutScene(Instance& instance, std::uint32_t width, s
     const auto& shadowConfig = m_config->config().shell.shadow;
     const bool panelShadow = m_config->config().shell.panel.shadow && surface_shadow::enabled(true, shadowConfig);
     instance.shadowNode->setVisible(panelShadow);
-    const auto shadowOff = shadowDirectionOffset(shadowConfig.direction);
+    const auto shadowOff = shadowConfig.offset();
     instance.shadowNode->setPosition(
         panelX + static_cast<float>(shadowOff.x), panelY + static_cast<float>(shadowOff.y)
     );

@@ -57,9 +57,16 @@ screen_filter_regex = ""             # screen-sharing app names to ignore in pri
 enabled = true
 speed   = 1.0                       # 0.5 = 2× slower, 2.0 = 2× faster
 
+[shell.nx_picom]
+enabled = true                      # start nx-picom if this X11 screen has no compositor
+fade_duration_ms = 0                # 1–500 ms at 1× speed, 0 uses the profile. Follows [shell.animation].
+blur_strength = 0                   # 1–20 for dual Kawase blur, 0 uses the profile
+
 [shell.shadow]
 direction = "down"                  # center, up, down, left, right, up_left, up_right, down_left, down_right
-alpha     = 0.55                    # multiplied by each component's background opacity
+# offset_x = 0                       # −24 to 24 px, positive moves right. Defaults to direction.
+# offset_y = 2                       # −24 to 24 px, positive moves down. Defaults to direction.
+alpha     = 0.55                    # shell and managed app shadows, 0 turns shadows off
 
 [shell.panel]
 transparency_mode     = "solid"     # solid | soft | glass; controls floating-panel opacity and card translucency

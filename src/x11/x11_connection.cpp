@@ -18,6 +18,7 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <linux/input-event-codes.h>
@@ -632,6 +633,8 @@ namespace x11 {
   void Connection::bindInput(DisplayConnection& context) {
     m_context = &context;
     context.x11Connection = this;
+    m_nxShadowAtom = XInternAtom(m_display, "_NX_PICOM_SHADOW_REGION", False);
+    m_nxShadowSelection = XInternAtom(m_display, ("_NX_PICOM_SHADOW_S" + std::to_string(m_screen)).c_str(), False);
     context.modifiers = [this] {
       XkbStateRec state{};
       return XkbGetState(m_display, XkbUseCoreKbd, &state) == Success ? keyboardModifiers(state.mods) : 0U;
@@ -895,6 +898,53 @@ namespace x11 {
         m_display, window, XInternAtom(m_display, "_NET_WM_STRUT_PARTIAL", False), XA_CARDINAL, 32, PropModeReplace,
         bytes, static_cast<int>(strut.size())
     );
+  }
+
+  bool Connection::hasCompositor() const {
+    const auto selection = XInternAtom(m_display, ("_NET_WM_CM_S" + std::to_string(m_screen)).c_str(), False);
+    return XGetSelectionOwner(m_display, selection) != None;
+  }
+
+  void Connection::selectionChanged(std::uint32_t selection) {
+    if (selection != m_nxShadowSelection || !m_context) {
+      return;
+    }
+    const auto owner = XGetSelectionOwner(m_display, selection);
+    const bool active = owner != None && owner == XGetSelectionOwner(m_display, m_nxBlurSelection);
+    if (active == static_cast<bool>(m_context->setWindowShadow)) {
+      return;
+    }
+    m_context->setWindowShadow = {};
+    if (active) {
+      m_context->setWindowShadow = [this](WindowId id, const SurfaceShadow& shadow) {
+        auto& cached = m_windows.at(id).shadow;
+        std::vector<long> values;
+        if (!shadow.region.empty()) {
+          values.reserve(1 + shadow.region.size() * 4);
+          values.push_back(std::lround(std::clamp(shadow.opacity, 0.0F, 1.0F) * 65535.0F));
+          for (const auto& rect : shadow.region) {
+            values.insert(values.end(), {rect.x, rect.y, rect.width, rect.height});
+          }
+        }
+        if (cached != values) {
+          XChangeProperty(
+              m_display, id, m_nxShadowAtom, XA_CARDINAL, 32, PropModeReplace,
+              reinterpret_cast<const unsigned char*>(values.data()), static_cast<int>(values.size())
+          );
+          cached = std::move(values);
+        }
+      };
+    }
+    for (auto& [id, window] : m_windows) {
+      if (!active && !window.shadow.empty()) {
+        XDeleteProperty(m_display, id, m_nxShadowAtom);
+        window.shadow.clear();
+      }
+      XEvent event{};
+      event.xexpose.type = Expose;
+      event.xexpose.window = id;
+      XSendEvent(m_display, id, False, ExposureMask, &event);
+    }
   }
 
   bool Connection::supportsBlur() const noexcept {

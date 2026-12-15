@@ -15,6 +15,9 @@
 namespace {
 
   bool settingPathNeedsSceneRebuild(const std::vector<std::string>& path) {
+    if (path.size() == 3 && path[0] == "shell" && path[1] == "shadow" && path[2] != "alpha") {
+      return true;
+    }
     if (path.size() == 2 && path[0] == "shell") {
       return path[1] == "font_family"
           || path[1] == "lang"

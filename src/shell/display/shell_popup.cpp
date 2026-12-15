@@ -87,7 +87,7 @@ bool ShellPopup::openX11(
         }
       }
   );
-  attachX11Window(m_window);
+  attachX11Window(m_window, &m_connection);
   if (placement == Placement::Tooltip) {
     setInputRegion({});
   }

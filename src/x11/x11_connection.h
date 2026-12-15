@@ -92,7 +92,10 @@ namespace x11 {
     void destroyWindow(WindowId window);
     void setDockStacking(WindowId window, Geometry output, bool aboveFullscreen);
     void setPanelStrut(WindowId window, Geometry panel, Edge edge, int depth);
+    bool hasCompositor() const;
     bool supportsBlur() const noexcept;
+    std::uint32_t shadowSelection() const noexcept { return static_cast<std::uint32_t>(m_nxShadowSelection); }
+    void selectionChanged(std::uint32_t selection);
     void setBlurRegion(WindowId window, const std::vector<InputRect>& rects);
     void setInputRegion(WindowId window, const std::vector<InputRect>& rects);
     void setBoundingRegion(WindowId window, const std::vector<InputRect>& rects);
@@ -118,6 +121,7 @@ namespace x11 {
       unsigned long colormap;
       EventHandler handler;
       std::uint32_t cursor = 1;
+      std::vector<long> shadow = {};
       std::optional<DockStacking> dockStacking = std::nullopt;
     };
 
@@ -135,6 +139,8 @@ namespace x11 {
     std::uint32_t m_windowStateAtom = 0;
     std::uint32_t m_fullscreenAtom = 0;
     unsigned long m_blurAtom = 0;
+    unsigned long m_nxShadowAtom = 0;
+    unsigned long m_nxShadowSelection = 0;
     unsigned long m_nxBlurAtom = 0;
     unsigned long m_nxBlurSelection = 0;
     WindowId m_locker = 0;

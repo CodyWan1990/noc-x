@@ -108,7 +108,7 @@ namespace popup_chrome {
             shadow, backgroundOpacity, surface_shadow::Shape{.radius = Radii{radius, radius, radius, radius}}
         )
     );
-    const auto offset = shadowDirectionOffset(shadow.direction);
+    const auto offset = shadow.offset();
     shadowNode->setPosition(
         geometry.contentX() + static_cast<float>(offset.x), geometry.contentY() + static_cast<float>(offset.y)
     );

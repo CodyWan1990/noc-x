@@ -16,6 +16,7 @@ class RenderBackend;
 class RenderTarget;
 enum class RenderGraphicsResetStatus;
 struct Mat3;
+struct SurfaceShadow;
 
 class RenderContext {
 public:
@@ -32,7 +33,7 @@ public:
   void finishGraphicsResetRecovery() noexcept { m_graphicsResetPending = false; }
 
   // overlay renders after sceneRoot in surface coordinates, for content that must cover the whole scene.
-  void renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay = nullptr);
+  void renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay = nullptr, SurfaceShadow* shadow = nullptr);
   // Returns false if the surface could not be made current (e.g. teardown);
   // best-effort callers may ignore it, render paths must skip the frame.
   bool makeCurrent(RenderTarget& target);
@@ -105,6 +106,7 @@ private:
   float m_textScale = 1.0F;
   // Text scale of the target being drawn; valid only during renderScene.
   float m_frameTextScale = 1.0F;
+  SurfaceShadow* m_frameShadow = nullptr;
   bool m_textBaseDirRtl = false;
   std::uint64_t m_textMetricsGeneration = 1;
   std::uint64_t m_gpuResourceGeneration = 0;
