@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/timer_manager.h"
 #include "display/surface.h"
 #include "x11/x11_connection.h"
 
@@ -50,6 +51,7 @@ struct LayerSurfaceConfig {
   std::int32_t marginBottom = 0;
   std::int32_t marginLeft = 0;
   SurfaceKeyboard keyboard = SurfaceKeyboard::None;
+  bool retryKeyboardGrab = false;
   std::uint32_t defaultWidth = 1920;
   std::uint32_t defaultHeight = 0;
   bool prewarmBlur = false;
@@ -114,6 +116,7 @@ private:
   x11::Geometry m_x11OutputGeometry;
   std::function<void(const PointerEvent&)> m_x11Input;
   std::function<void(const KeyboardEvent&)> m_x11Keyboard;
+  Timer m_keyboardGrabRetry;
   std::optional<std::vector<InputRect>> m_x11InputRegion;
 
   LayerSurfaceConfig m_config;

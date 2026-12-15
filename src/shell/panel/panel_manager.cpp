@@ -934,6 +934,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       .marginBottom = standaloneMarginBottom,
       .marginLeft = standaloneMarginLeft,
       .keyboard = m_activePanel->keyboardMode(),
+      .retryKeyboardGrab = panelId == "launcher",
       .defaultWidth = fallbackSurfaceWidth,
       .defaultHeight = fallbackSurfaceHeight,
       .prewarmBlur = true,

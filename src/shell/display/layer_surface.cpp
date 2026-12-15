@@ -6,6 +6,7 @@
 
 #include <X11/Xlib.h>
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <stdexcept>
 #include <utility>
@@ -200,8 +201,25 @@ bool LayerSurface::grabX11Input(
 ) {
   bool ok = true;
   if (keyboard) {
+    m_keyboardGrabRetry.stop();
     if (m_x11->grabKeyboard(m_window)) {
       m_x11Keyboard = std::move(keyboard);
+    } else if (m_config.retryKeyboardGrab) {
+      // A shortcut daemon can own the keyboard until the triggering key is released.
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+      m_keyboardGrabRetry.startRepeating(
+          std::chrono::milliseconds(10), [this, deadline, keyboard = std::move(keyboard)] {
+            if (m_x11->grabKeyboard(m_window)) {
+              m_x11Keyboard = keyboard;
+            } else if (std::chrono::steady_clock::now() < deadline) {
+              return;
+            } else {
+              kLog.warn("could not grab X11 keyboard input for '{}'", m_config.nameSpace);
+            }
+            m_keyboardGrabRetry.stop();
+          }
+      );
+      ok = false;
     } else {
       ok = false;
       kLog.warn("could not grab X11 keyboard input for '{}'", m_config.nameSpace);
@@ -215,6 +233,7 @@ bool LayerSurface::grabX11Input(
 }
 
 void LayerSurface::releaseX11Input() {
+  m_keyboardGrabRetry.stop();
   if (m_x11 != nullptr) {
     m_x11->releaseInput(m_window);
   }

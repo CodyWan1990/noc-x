@@ -163,6 +163,38 @@ def check_shell(binary):
     window("noctalia-window-switcher", False)
     msg("settings-close")
     window("Noctalia Settings", False)
+    if importlib.util.find_spec("Xlib"):
+        from Xlib import X, display
+        connection = display.Display()
+        try:
+            root = connection.screen().root
+
+            def grab_keyboard():
+                return root.grab_keyboard(False, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime)
+
+            # A shortcut daemon holds the keyboard until the triggering key is released.
+            assert grab_keyboard() == X.GrabSuccess
+            msg("panel-open", "launcher")
+            window("noctalia-panel")
+            connection.ungrab_keyboard(X.CurrentTime)
+            connection.sync()
+
+            def launcher_has_keyboard():
+                if grab_keyboard() == X.AlreadyGrabbed:
+                    return True
+                connection.ungrab_keyboard(X.CurrentTime)
+                connection.sync()
+                return False
+
+            wait_for(launcher_has_keyboard, "launcher keyboard grab after shortcut release")
+            run("xdotool", "type", "noctalia test")
+            run("xdotool", "key", "ctrl+a", "ctrl+c")
+            wait_for(lambda: msg("clipboard-text") == b"noctalia test", "launcher search text")
+            run("xdotool", "key", "Escape")
+            window("noctalia-panel", False)
+        finally:
+            connection.close()
+
     msg("panel-open", "launcher")
     window("noctalia-panel")
     check_window_depth("noctalia-panel")
