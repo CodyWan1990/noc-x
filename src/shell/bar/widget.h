@@ -167,6 +167,7 @@ protected:
   void requestUpdate();
   void requestRedraw();
   void requestFrameTick();
+  void attachHoverAnimation(InputArea& area, Box* hoverBox, float initialProgress);
   void requestPanelToggle(
       std::string_view panelId, std::string_view context = {}, std::optional<float> anchorSurfaceX = std::nullopt,
       std::optional<float> anchorSurfaceY = std::nullopt, PanelActivation activation = PanelActivation::Toggle

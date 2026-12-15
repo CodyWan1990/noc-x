@@ -29,7 +29,6 @@
   sdbus-cpp_2,
   systemd,
   pipewire,
-  pam,
   curl,
   libwebp,
   libjxl,
@@ -128,7 +127,6 @@ lib.warnIf cudaSupport
     systemd
     pipewire
     wireplumber
-    pam
     curl
     libwebp
     libjxl

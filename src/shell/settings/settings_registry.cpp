@@ -179,12 +179,7 @@ namespace settings {
     return it->section;
   }
 
-  std::vector<SettingEntry> buildSettingsRegistry(
-      const Config& cfg, const BarConfig* selectedBar, const BarMonitorOverride* selectedMonitorOverride,
-      const RegistryEnvironment& env
-  ) {
-    (void)selectedBar;
-    (void)selectedMonitorOverride;
+  std::vector<SettingEntry> buildSettingsRegistry(const Config& cfg, const RegistryEnvironment& env) {
     std::vector<SettingEntry> entries;
     registry::addAppearanceSettings(entries, cfg, env);
     registry::addWallpaperSettings(entries, cfg, env);

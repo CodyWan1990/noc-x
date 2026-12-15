@@ -701,7 +701,6 @@ void TrayService::startAsWatcherOwner() {
 
   m_watcherObject->emitSignal("StatusNotifierHostRegistered").onInterface(kWatcherInterface);
   DeferredCall::callLater([this] { discoverExistingItems(); });
-  DeferredCall::callLater([this] { discoverExistingItems(); });
 }
 
 void TrayService::startAsWatcherClient() {
@@ -722,7 +721,6 @@ void TrayService::startAsWatcherClient() {
     // before the shell UI that consumes them has been initialized.
     DeferredCall::callLater([this] { connectToExternalWatcher(); });
   }
-  DeferredCall::callLater([this] { discoverExistingItems(); });
   DeferredCall::callLater([this] { discoverExistingItems(); });
 }
 

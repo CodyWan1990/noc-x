@@ -8,19 +8,15 @@
 
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <chrono>
-#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
-#include <poll.h>
 #include <sodium.h>
 #include <stdexcept>
 #include <string_view>
-#include <unistd.h>
 #include <unordered_set>
 
 namespace {
@@ -37,12 +33,6 @@ namespace {
   // the same distinction (MAX_TEXT_SIZE 4 MiB, MAX_IMAGE_SIZE 200 MiB).
   constexpr std::size_t kMaxTextEntryBytes = 4U * 1024U * 1024U;
   constexpr std::size_t kMaxImageEntryBytes = 32U * 1024U * 1024U;
-  // Ceiling on the live selection kept for adoption. Deliberately far above the
-  // history limits, because an item too large to store is still one the user
-  // expects to paste; it only exists to keep a pathological copy out of a
-  // process that stays resident. Matches mutter's MAX_IMAGE_SIZE, which bounds
-  // the equivalent cache in GNOME.
-  constexpr std::size_t kMaxSelectionBackupBytes = 200U * 1024U * 1024U;
   constexpr std::size_t kMaxManifestBytes = 16U * 1024U * 1024U;
   constexpr std::size_t kPreviewBytes = 200;
   constexpr std::string_view kManifestPurpose = "clipboard-manifest-v1";
@@ -57,21 +47,6 @@ namespace {
       std::string_view{"image/png"},  std::string_view{"image/jpeg"}, std::string_view{"image/jxl"},
       std::string_view{"image/avif"}, std::string_view{"image/heic"}, std::string_view{"image/heif"},
   };
-
-  constexpr std::array kPasswordHintMimeTypes = {
-      std::string_view{"x-kde-passwordManagerHint"},
-  };
-
-  bool selectionAdvertisesPasswordHint(const std::vector<std::string>& mimeTypes) {
-    for (const std::string& advertised : mimeTypes) {
-      for (const std::string_view hint : kPasswordHintMimeTypes) {
-        if (advertised == hint) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
 
   constexpr Logger kLog("clipboard");
   std::uint64_t gStorageCounter = 0;
@@ -184,13 +159,6 @@ namespace {
     return extension;
   }
 
-  void closeFd(int& fd) {
-    if (fd >= 0) {
-      close(fd);
-      fd = -1;
-    }
-  }
-
 } // namespace
 
 ClipboardService::ClipboardService(security::StorageKeyProvider& storageKeyProvider)
@@ -254,69 +222,16 @@ void ClipboardService::setMaxHistoryEntries(std::size_t maxEntries) {
   notifyChanged();
 }
 
-ClipboardService::~ClipboardService() { cleanup(); }
+ClipboardService::~ClipboardService() {
+  cancelActiveRead();
+  setSelectionText(std::nullopt);
+}
 
 bool ClipboardEntry::isImage() const {
   return std::ranges::any_of(mimeTypes, [](const std::string& mimeType) { return mimeType.starts_with("image/"); });
 }
 
-bool ClipboardService::bind(void* manager, const DataControlOps* ops) {
-  if (manager == nullptr || ops == nullptr) {
-    cleanup();
-    return false;
-  }
-
-  if (m_manager == manager && m_ops == ops && m_device != nullptr) {
-    return true;
-  }
-
-  cleanup();
-
-  m_manager = manager;
-  m_ops = ops;
-  m_device = m_ops->getDataDevice(m_manager);
-  if (m_device == nullptr) {
-    kLog.warn("failed to create data control device");
-    return false;
-  }
-
-  if (m_ops->addDeviceListener(m_device, this) != 0) {
-    kLog.warn("failed to attach clipboard device listener");
-    cleanup();
-    return false;
-  }
-
-  kLog.info("clipboard service bound via {}", m_ops->managerInterfaceName);
-  return true;
-}
-
-void ClipboardService::cleanup() {
-  m_pendingOrphanAdopt = false;
-  cancelActiveRead();
-  cancelActiveWrites();
-  clearOffers();
-
-  if (m_ops != nullptr) {
-    for (auto& outgoing : m_outgoingSources) {
-      if (outgoing.source != nullptr) {
-        m_ops->destroySource(outgoing.source);
-      }
-    }
-  }
-  m_outgoingSources.clear();
-
-  if (m_device != nullptr && m_ops != nullptr) {
-    m_ops->destroyDevice(m_device);
-  }
-
-  m_device = nullptr;
-  m_selectionOffer = nullptr;
-  setSelectionText(std::nullopt);
-  m_ops = nullptr;
-  m_manager = nullptr;
-}
-
-bool ClipboardService::isAvailable() const noexcept { return m_device != nullptr || m_nativeCopy; }
+bool ClipboardService::isAvailable() const noexcept { return static_cast<bool>(m_nativeCopy); }
 
 const std::deque<ClipboardEntry>& ClipboardService::history() const noexcept { return m_history; }
 
@@ -443,19 +358,6 @@ void ClipboardService::setPersistenceState(ClipboardPersistenceState state, bool
   if (m_persistenceChangeCallback) {
     m_persistenceChangeCallback();
   }
-}
-
-std::size_t ClipboardService::addPollFds(std::vector<pollfd>& fds) const {
-  const std::size_t start = fds.size();
-  if (m_activeRead.fd >= 0) {
-    fds.push_back({.fd = m_activeRead.fd, .events = POLLIN | POLLHUP | POLLERR, .revents = 0});
-  }
-  for (const auto& write : m_activeWrites) {
-    if (write.fd >= 0) {
-      fds.push_back({.fd = write.fd, .events = POLLOUT | POLLHUP | POLLERR, .revents = 0});
-    }
-  }
-  return fds.size() - start;
 }
 
 bool ClipboardService::hasPendingOrphanAdopt() const noexcept { return m_pendingOrphanAdopt; }
@@ -785,35 +687,7 @@ bool ClipboardService::copyData(
   if (mimeTypes.empty() || data == nullptr || data->empty()) {
     return false;
   }
-  if (m_nativeCopy) {
-    return m_nativeCopy(mimeTypes, std::move(data));
-  }
-  if (m_device == nullptr || m_ops == nullptr) {
-    return false;
-  }
-
-  void* source = m_ops->createDataSource(m_manager);
-  if (source == nullptr) {
-    return false;
-  }
-
-  if (m_ops->addSourceListener(source, this) != 0) {
-    m_ops->destroySource(source);
-    return false;
-  }
-
-  for (const auto& mimeType : mimeTypes) {
-    m_ops->sourceOffer(source, mimeType.c_str());
-  }
-  m_outgoingSources.push_back(
-      OutgoingSource{
-          .source = source,
-          .mimeTypes = std::move(mimeTypes),
-          .data = std::move(data),
-      }
-  );
-  m_ops->deviceSetSelection(m_device, source);
-  return true;
+  return m_nativeCopy && m_nativeCopy(mimeTypes, std::move(data));
 }
 
 void ClipboardService::setChangeCallback(ChangeCallback callback) { m_changeCallback = std::move(callback); }
@@ -822,136 +696,19 @@ void ClipboardService::setPersistenceChangeCallback(ChangeCallback callback) {
   m_persistenceChangeCallback = std::move(callback);
 }
 
-void ClipboardService::dispatchReadEvents(short revents) {
-  if (m_activeRead.fd < 0) {
-    return;
-  }
-
-  if ((revents & POLLERR) != 0) {
-    finishRead(true);
-    return;
-  }
-
-  std::array<std::uint8_t, 16384> buffer{};
-  for (;;) {
-    const ssize_t bytesRead = read(m_activeRead.fd, buffer.data(), buffer.size());
-    if (bytesRead > 0) {
-      const auto nextSize = m_activeRead.buffer.size() + static_cast<std::size_t>(bytesRead);
-      // The read has to run to the ceiling of whatever might still want the
-      // bytes: an item too large for history can still be worth keeping alive
-      // for paste, so aborting at the history limit would silently cap
-      // adoption too.
-      const std::size_t readLimit =
-          m_keepFromClosedApps ? kMaxSelectionBackupBytes : maxEntryBytesFor(m_activeRead.mimeType);
-      if (nextSize > readLimit) {
-        kLog.warn("discarding oversized clipboard selection ({} bytes)", nextSize);
-        finishRead(true);
-        return;
-      }
-      m_activeRead.buffer.insert(m_activeRead.buffer.end(), buffer.begin(), buffer.begin() + bytesRead);
-      continue;
-    }
-
-    if (bytesRead == 0) {
-      finishRead(false);
-      return;
-    }
-
-    if (errno == EINTR) {
-      continue;
-    }
-    if (errno == EAGAIN || errno == EWOULDBLOCK) {
-      break;
-    }
-
-    finishRead(true);
-    return;
-  }
-
-  if ((revents & POLLHUP) != 0) {
-    finishRead(false);
-  }
-}
-
-void ClipboardService::dispatchPollEvents(const std::vector<pollfd>& fds, std::size_t startIdx, std::size_t count) {
-  const std::size_t end = std::min(fds.size(), startIdx + count);
-  for (std::size_t i = startIdx; i < end; ++i) {
-    if (fds[i].revents == 0) {
-      continue;
-    }
-    if (fds[i].fd == m_activeRead.fd) {
-      dispatchReadEvents(fds[i].revents);
-    }
-  }
-
-  for (std::size_t i = startIdx; i < end; ++i) {
-    if (fds[i].revents == 0) {
-      continue;
-    }
-    dispatchWriteEvents(fds[i].fd, fds[i].revents);
-  }
-
-  flushPendingOrphanAdopt();
-}
-
-void ClipboardService::handleDataOffer(void* offer) {
-  if (offer == nullptr || m_ops == nullptr) {
-    return;
-  }
-
-  m_offers.push_back(
-      OfferState{
-          .offer = offer,
-          .mimeTypes = {},
-      }
-  );
-  if (m_ops->addOfferListener(offer, this) != 0) {
-    kLog.warn("failed to attach clipboard offer listener");
-  }
-}
-
-void ClipboardService::handleOfferMimeType(void* offer, const char* mimeType) {
-  auto* state = findOffer(offer);
-  if (state == nullptr || mimeType == nullptr) {
-    return;
-  }
-  state->mimeTypes.emplace_back(mimeType);
-}
-
-void ClipboardService::handleSelection(void* offer) {
+void ClipboardService::selectionOwnerChanged(bool hasOwner) {
   cancelActiveRead();
-  destroyOffer(m_selectionOffer);
-  m_selectionOffer = offer;
-
-  if (offer == nullptr) {
-    // A null selection is normal during handoff between clients. Defer adoption
-    // until the next poll tick so a replacement offer in the same dispatch batch
-    // can arrive first; only adopt if the selection is still empty then.
-    m_pendingOrphanAdopt = true;
-    if (m_selectionText.has_value()) {
-      setSelectionText(std::nullopt);
-      notifyChanged();
-    }
-    return;
+  // Wait one poll tick for a replacement owner during a handoff.
+  m_pendingOrphanAdopt = !hasOwner;
+  if (hasOwner) {
+    m_selectionBackup.reset();
   }
-
-  m_pendingOrphanAdopt = false;
-  m_selectionBackup.reset();
-  // Cleared without notifying: the read that follows reports the new content.
-  const bool hadText = m_selectionText.has_value();
-  setSelectionText(std::nullopt);
-  if (!startReceive(offer)) {
-    kLog.debug("selection offer has no supported MIME types");
-    if (hadText) {
-      notifyChanged();
-    }
+  if (m_selectionText) {
+    setSelectionText(std::nullopt);
+    notifyChanged();
   }
 }
 
-// A short read is indistinguishable from a complete one at the protocol level:
-// there is no length, and a writer that dies mid-transfer just closes the pipe.
-// Re-offering truncated bytes would hand every paste target a corrupt file, so
-// formats that say where they end are checked before the shell adopts them.
 bool ClipboardService::payloadLooksComplete(std::string_view mimeType, std::span<const std::uint8_t> data) {
   static constexpr std::array kPngTrailer =
       std::to_array<std::uint8_t>({0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82});
@@ -981,16 +738,7 @@ void ClipboardService::flushPendingOrphanAdopt() {
   if (!m_pendingOrphanAdopt) {
     return;
   }
-  // Cleared before the selection check so the pending state always lasts a
-  // single tick; the poll source keys its immediate timeout on it.
   m_pendingOrphanAdopt = false;
-  if (m_selectionOffer != nullptr) {
-    return;
-  }
-  adoptOrphanedSelection();
-}
-
-void ClipboardService::adoptOrphanedSelection() {
   if (!m_keepFromClosedApps || !m_selectionBackup.has_value()) {
     return;
   }
@@ -1012,159 +760,42 @@ void ClipboardService::adoptOrphanedSelection() {
   }
 }
 
-void ClipboardService::handlePrimarySelection(void* offer) { destroyOffer(offer); }
-
-void ClipboardService::handleDeviceFinished() { cleanup(); }
-
-void ClipboardService::handleSourceSend(void* source, const char* mimeType, int fd) {
-  const auto it = std::ranges::find(m_outgoingSources, source, &OutgoingSource::source);
-  if (it != m_outgoingSources.end() && mimeType != nullptr) {
-    const auto mimeIt = std::ranges::find(it->mimeTypes, std::string_view(mimeType));
-    if (mimeIt != it->mimeTypes.end() && queueOutgoingWrite(source, fd, it->data)) {
-      return;
-    }
-  }
-  if (fd >= 0) {
-    close(fd);
-  }
-}
-
-void ClipboardService::handleSourceCancelled(void* source) {
-  const auto it = std::ranges::find(m_outgoingSources, source, &OutgoingSource::source);
-  if (it == m_outgoingSources.end()) {
-    return;
-  }
-
-  if (m_ops != nullptr && it->source != nullptr) {
-    m_ops->destroySource(it->source);
-  }
-  for (auto& write : m_activeWrites) {
-    if (write.source == source) {
-      write.source = nullptr;
-    }
-  }
-  m_outgoingSources.erase(it);
-}
-
-const ClipboardService::OfferState* ClipboardService::findOffer(void* offer) const {
-  const auto it = std::ranges::find(m_offers, offer, &OfferState::offer);
-  return it != m_offers.end() ? &*it : nullptr;
-}
-
-ClipboardService::OfferState* ClipboardService::findOffer(void* offer) {
-  const auto it = std::ranges::find(m_offers, offer, &OfferState::offer);
-  return it != m_offers.end() ? &*it : nullptr;
-}
-
-void ClipboardService::destroyOffer(void* offer) {
-  if (offer == nullptr || m_ops == nullptr) {
-    return;
-  }
-
-  const auto it = std::ranges::find(m_offers, offer, &OfferState::offer);
-  if (it == m_offers.end()) {
-    return;
-  }
-
-  m_ops->destroyOffer(offer);
-  m_offers.erase(it);
-}
-
-void ClipboardService::clearOffers() {
-  if (m_ops != nullptr) {
-    for (auto& offer : m_offers) {
-      if (offer.offer != nullptr) {
-        m_ops->destroyOffer(offer.offer);
-      }
-    }
-  }
-  m_offers.clear();
-}
-
 void ClipboardService::cancelActiveRead() {
-  closeFd(m_activeRead.fd);
   if (m_activeRead.sensitive) {
     sodium_memzero(m_activeRead.buffer.data(), m_activeRead.buffer.size());
   }
   m_activeRead.buffer.clear();
   m_activeRead.mimeType.clear();
   m_activeRead.offeredMimeTypes.clear();
-  m_activeRead.offer = nullptr;
   m_activeRead.sensitive = false;
 }
 
-void ClipboardService::cancelActiveWrites() {
-  for (auto& write : m_activeWrites) {
-    closeFd(write.fd);
-  }
-  m_activeWrites.clear();
-}
-
-bool ClipboardService::startReceive(void* offer) {
-  if (m_ops == nullptr) {
-    return false;
-  }
-
-  const OfferState* state = findOffer(offer);
-  if (state == nullptr) {
-    return false;
-  }
-
-  if (!beginSelectionRead(*state)) {
-    return false;
-  }
-  int pipeFds[2] = {-1, -1};
-  if (pipe2(pipeFds, O_CLOEXEC | O_NONBLOCK) != 0) {
-    cancelActiveRead();
-    return false;
-  }
-
-  m_ops->offerReceive(offer, m_activeRead.mimeType.c_str(), pipeFds[1]);
-  close(pipeFds[1]);
-
-  m_activeRead.fd = pipeFds[0];
-  return true;
-}
-
-bool ClipboardService::beginSelectionRead(const OfferState& state) {
+bool ClipboardService::beginSelectionRead(std::vector<std::string> mimeTypes) {
   // A password-hinted selection is still read so it can be pasted into shell
   // text fields; finishRead keeps it out of history and adoption. Only its text
   // flavour is useful for that.
-  const bool sensitive = selectionAdvertisesPasswordHint(state.mimeTypes);
-  const std::string mimeType = chooseMimeType(state);
+  const bool sensitive = std::ranges::contains(mimeTypes, "x-kde-passwordManagerHint");
+  const std::string mimeType = chooseMimeType(mimeTypes);
   if (mimeType.empty() || (sensitive && !isTextMimeType(mimeType))) {
     return false;
   }
 
-  m_activeRead.offer = state.offer;
   m_activeRead.mimeType = mimeType;
   m_activeRead.buffer.clear();
-  m_activeRead.offeredMimeTypes = state.mimeTypes;
+  m_activeRead.offeredMimeTypes = std::move(mimeTypes);
   m_activeRead.sensitive = sensitive;
   return true;
 }
 
-void ClipboardService::finishRead(bool discard) {
-  const bool shouldStore = !discard && !m_activeRead.buffer.empty();
+void ClipboardService::finishRead() {
   const bool sensitive = m_activeRead.sensitive;
   const std::string mimeType = m_activeRead.mimeType;
   auto mimeTypes = std::move(m_activeRead.offeredMimeTypes);
   auto data = std::move(m_activeRead.buffer);
-  const void* offer = m_activeRead.offer;
 
   cancelActiveRead();
 
-  if (offer == m_selectionOffer) {
-    destroyOffer(m_selectionOffer);
-    m_selectionOffer = nullptr;
-  }
-
-  if (!shouldStore) {
-    if (sensitive) {
-      sodium_memzero(data.data(), data.size());
-    }
-    // handleSelection cleared the live text without notifying, expecting this
-    // read to report the new content.
+  if (data.empty()) {
     notifyChanged();
     return;
   }
@@ -1183,13 +814,6 @@ void ClipboardService::finishRead(bool discard) {
   // Paste and scripts follow the live text, so a selection history declines to
   // keep still has to be reported.
   const std::uint64_t serialBefore = m_changeSerial;
-
-  // A selection too large to hold is simply not backed up; the reset in
-  // handleSelection already dropped the previous one, so nothing stale can be
-  // adopted in its place.
-  if (m_keepFromClosedApps && data.size() > kMaxSelectionBackupBytes) {
-    kLog.debug("selection of {} bytes is too large to keep for adoption", data.size());
-  }
 
   ClipboardEntry entry;
   if (m_keepFromClosedApps && data.size() <= kMaxSelectionBackupBytes) {
@@ -1819,11 +1443,11 @@ std::string ClipboardService::generateStorageId() {
   return std::to_string(now) + "-" + std::to_string(++gStorageCounter);
 }
 
-std::string ClipboardService::chooseMimeType(const OfferState& offer) const {
-  const auto choose = [&offer](const auto& preferred) -> std::string {
+std::string ClipboardService::chooseMimeType(const std::vector<std::string>& types) {
+  const auto choose = [&types](const auto& preferred) -> std::string {
     for (std::string_view mimeType : preferred) {
-      const auto it = std::ranges::find(offer.mimeTypes, mimeType);
-      if (it != offer.mimeTypes.end()) {
+      const auto it = std::ranges::find(types, mimeType);
+      if (it != types.end()) {
         return *it;
       }
     }
@@ -1853,95 +1477,6 @@ bool ClipboardService::isEmptyTextPayload(const std::vector<std::uint8_t>& data)
     break;
   }
   return !sawContent;
-}
-
-bool ClipboardService::queueOutgoingWrite(void* source, int fd, std::shared_ptr<const std::vector<std::uint8_t>> data) {
-  if (fd < 0 || data == nullptr || data->empty()) {
-    return false;
-  }
-
-  const int flags = fcntl(fd, F_GETFL, 0);
-  if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0) {
-    kLog.warn("failed to make clipboard send fd nonblocking");
-    return false;
-  }
-
-  m_activeWrites.push_back(
-      ActiveWrite{
-          .fd = fd,
-          .source = source,
-          .data = std::move(data),
-          .offset = 0,
-      }
-  );
-  drainOutgoingWrite(m_activeWrites.size() - 1);
-  return true;
-}
-
-void ClipboardService::dispatchWriteEvents(int fd, short revents) {
-  if (fd < 0 || revents == 0) {
-    return;
-  }
-
-  const auto findWrite = [this, fd] { return std::ranges::find(m_activeWrites, fd, &ActiveWrite::fd); };
-
-  auto it = findWrite();
-  if (it == m_activeWrites.end()) {
-    return;
-  }
-
-  if ((revents & POLLOUT) != 0) {
-    drainOutgoingWrite(static_cast<std::size_t>(it - m_activeWrites.begin()));
-    it = findWrite();
-  }
-
-  if (it != m_activeWrites.end() && (revents & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
-    closeActiveWrite(static_cast<std::size_t>(it - m_activeWrites.begin()));
-  }
-}
-
-void ClipboardService::drainOutgoingWrite(std::size_t index) {
-  if (index >= m_activeWrites.size()) {
-    return;
-  }
-
-  auto& writeState = m_activeWrites[index];
-  if (writeState.fd < 0 || writeState.data == nullptr) {
-    closeActiveWrite(index);
-    return;
-  }
-
-  const auto& data = *writeState.data;
-  while (writeState.offset < data.size()) {
-    const auto* bytes = reinterpret_cast<const char*>(data.data() + writeState.offset);
-    const std::size_t remaining = data.size() - writeState.offset;
-    const ssize_t written = write(writeState.fd, bytes, remaining);
-    if (written > 0) {
-      writeState.offset += static_cast<std::size_t>(written);
-      continue;
-    }
-    if (written < 0 && errno == EINTR) {
-      continue;
-    }
-    if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-      return;
-    }
-    closeActiveWrite(index);
-    return;
-  }
-
-  closeActiveWrite(index);
-}
-
-void ClipboardService::closeActiveWrite(std::size_t index) {
-  if (index >= m_activeWrites.size()) {
-    return;
-  }
-  closeFd(m_activeWrites[index].fd);
-  if (index + 1 < m_activeWrites.size()) {
-    m_activeWrites[index] = std::move(m_activeWrites.back());
-  }
-  m_activeWrites.pop_back();
 }
 
 std::string ClipboardService::buildTextPreview(const std::vector<std::uint8_t>& data) {

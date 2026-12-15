@@ -40,6 +40,13 @@ namespace {
     return status;
   }
 
+  void checkNoTemporaryFiles(const fs::path& output) {
+    TEST_CHECK(!fs::exists(output.string() + ".tmp"));
+    for (const auto& file : fs::directory_iterator(output.parent_path())) {
+      TEST_CHECK(!file.path().filename().string().starts_with(".noc-x-"));
+    }
+  }
+
   void atomicReplacement(const fs::path& root, TemplateEngine& engine) {
     const auto output = root / "atomic.conf";
     writeFile(output, kPrevious);
@@ -54,7 +61,7 @@ namespace {
     TEST_CHECK((fileStatus(output).st_mode & 0777) == 0640);
     const std::string oldText{std::istreambuf_iterator<char>(oldReader), std::istreambuf_iterator<char>()};
     TEST_CHECK(oldText == kPrevious);
-    TEST_CHECK(!fs::exists(output.string() + ".tmp"));
+    checkNoTemporaryFiles(output);
 
     const auto unchanged = engine.renderFile(root / "input.tmpl", output);
     TEST_CHECK(unchanged.success && !unchanged.wrote);
@@ -95,7 +102,7 @@ namespace {
     TEST_CHECK(after.st_ino == before.st_ino);
     TEST_CHECK(after.st_uid == before.st_uid && after.st_gid == before.st_gid);
     TEST_CHECK((after.st_mode & 0777) == 0640);
-    TEST_CHECK(!fs::exists(output.string() + ".tmp"));
+    checkNoTemporaryFiles(output);
 
     writeFile(output, kPrevious);
     const auto linked = engine.renderFile(root / "input.tmpl", link);
@@ -116,26 +123,27 @@ namespace {
     fs::permissions(dir, fs::perms(0755));
   }
 
-  void unrelatedTempFailure(const fs::path& root, TemplateEngine& engine) {
+  void unrelatedTempPreserved(const fs::path& root, TemplateEngine& engine) {
     const auto output = root / "blocked.conf";
     const auto temporary = fs::path(output.string() + ".tmp");
-    writeFile(output, kPrevious);
-    fs::create_directory(temporary);
+    const auto unrelated = root / "unrelated";
+    writeFile(unrelated, kPrevious);
+    fs::create_symlink(unrelated, temporary);
     const auto result = engine.renderFile(root / "input.tmpl", output);
-    TEST_CHECK(!result.success && !result.wrote);
-    TEST_CHECK(readFile(output) == kPrevious);
+    TEST_CHECK(result.success && result.wrote);
+    TEST_CHECK(readFile(output) == kRendered);
+    TEST_CHECK(fs::is_symlink(temporary));
+    TEST_CHECK(readFile(unrelated) == kPrevious);
     fs::remove(temporary);
-
-    if (::geteuid() != 0) {
-      // An unrelated unwritable .tmp file must not disable atomic protection.
-      writeFile(temporary, "unrelated file");
-      fs::permissions(temporary, fs::perms(0444));
-      const auto denied = engine.renderFile(root / "input.tmpl", output);
-      TEST_CHECK(!denied.success && !denied.wrote);
-      TEST_CHECK(readFile(output) == kPrevious);
-      TEST_CHECK(readFile(temporary) == "unrelated file");
-      fs::remove(temporary);
-    }
+    fs::create_directory(temporary);
+    TEST_CHECK(writeTextFileAtomic(output, kPrevious));
+    TEST_CHECK(readFile(output) == kPrevious && fs::is_directory(temporary));
+    fs::remove(temporary);
+    writeFile(temporary, "unrelated file");
+    fs::permissions(temporary, fs::perms(0444));
+    const auto second = engine.renderFile(root / "input.tmpl", output);
+    TEST_CHECK(second.success && second.wrote);
+    TEST_CHECK(readFile(output) == kRendered && readFile(temporary) == "unrelated file");
   }
 
   void failedWritePreservesOutput(const fs::path& root, TemplateEngine& engine) {
@@ -154,7 +162,7 @@ namespace {
       const auto result = engine.renderFile(input, output);
       TEST_CHECK(!result.success && !result.wrote);
       TEST_CHECK(readFile(output) == kPrevious);
-      TEST_CHECK(!fs::exists(output.string() + ".tmp"));
+      checkNoTemporaryFiles(output);
       ::_exit(EXIT_SUCCESS);
     }
     int status = 0;
@@ -179,7 +187,7 @@ int main() {
   TemplateEngine engine(TemplateEngine::ThemeData{{"dark", {{"surface", "#123456"}}}}, options);
   atomicReplacement(root, engine);
   protectedDirectory(root, engine);
-  unrelatedTempFailure(root, engine);
+  unrelatedTempPreserved(root, engine);
   failedWritePreservesOutput(root, engine);
   fs::remove_all(root);
 }

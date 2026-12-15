@@ -21,7 +21,7 @@ configure m=mode install_prefix=prefix:
     fi
     ln -sfn "build-{{m}}/compile_commands.json" compile_commands.json
 
-# Build Noc-X, the PAM helper and nx-picom when enabled.
+# Build Noc-X and nx-picom when enabled.
 build m=mode: (_ensure-configured m)
     meson compile -C build-{{m}} shell
 

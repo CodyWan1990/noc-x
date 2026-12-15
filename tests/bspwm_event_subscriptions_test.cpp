@@ -27,7 +27,7 @@ int main() {
   int count = 0;
   subscriptions.subscribe(1, 1, {"desktop_focus"}, [&](std::string_view event, const auto& data) {
     TEST_CHECK(event == "desktop_focus");
-    TEST_CHECK(data && std::get<std::string>(data->value) == "0x1 0x2");
+    TEST_CHECK(data && data->value == "0x1 0x2");
     ++count;
     return true;
   });

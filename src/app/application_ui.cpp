@@ -417,7 +417,7 @@ void Application::initPanelManagerAndPanels() {
     }
   });
   m_settingsWindow.setOpenWallpaperPanel([this] {
-    OutputHandle* output = m_compositorPlatform.preferredInteractiveOutput(std::chrono::milliseconds(1200));
+    OutputHandle* output = m_compositorPlatform.preferredInteractiveOutput();
     m_panelManager.openPanel("wallpaper", PanelOpenRequest{.output = output});
   });
   m_settingsWindow.setCalendarService(&m_calendarService);
@@ -823,11 +823,7 @@ void Application::initBarDockAndLayout() {
       [this](SurfaceHandle* surface) { return m_bar.popupParentContextForSurface(surface); },
       [this](SurfaceHandle* surface) { m_bar.beginAttachedPopup(surface); },
       [this](SurfaceHandle* surface) { m_bar.endAttachedPopup(surface); },
-      [this] {
-        return m_bar.preferredPopupParentContext(
-            m_compositorPlatform.preferredInteractiveOutput(std::chrono::milliseconds(1200))
-        );
-      }
+      [this] { return m_bar.preferredPopupParentContext(m_compositorPlatform.preferredInteractiveOutput()); }
   );
   m_layerPopupHosts.registerHost(
       [this](SurfaceHandle* surface) { return m_settingsWindow.popupParentContextForSurface(surface); }, {}, {},

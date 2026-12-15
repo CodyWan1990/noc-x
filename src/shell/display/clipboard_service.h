@@ -12,7 +12,6 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <poll.h>
 #include <span>
 #include <string>
 #include <string_view>
@@ -49,25 +48,6 @@ struct ClipboardEntry {
   bool isImage() const;
 };
 
-struct DataControlOps {
-  const char* managerInterfaceName = nullptr;
-
-  void* (*getDataDevice)(void* manager) = nullptr;
-  void (*destroyDevice)(void* device) = nullptr;
-  int (*addDeviceListener)(void* device, void* data) = nullptr;
-
-  void* (*createDataSource)(void* manager) = nullptr;
-  void (*destroySource)(void* source) = nullptr;
-  int (*addSourceListener)(void* source, void* data) = nullptr;
-  void (*sourceOffer)(void* source, const char* mimeType) = nullptr;
-
-  void (*deviceSetSelection)(void* device, void* source) = nullptr;
-
-  void (*destroyOffer)(void* offer) = nullptr;
-  int (*addOfferListener)(void* offer, void* data) = nullptr;
-  void (*offerReceive)(void* offer, const char* mimeType, int fd) = nullptr;
-};
-
 class ClipboardService : public TextClipboard {
 public:
   using ChangeCallback = std::function<void()>;
@@ -78,18 +58,12 @@ public:
   ClipboardService(const ClipboardService&) = delete;
   ClipboardService& operator=(const ClipboardService&) = delete;
 
-  bool bind(void* manager, const DataControlOps* ops);
-  void cleanup();
-
   bool isAvailable() const noexcept;
   const std::deque<ClipboardEntry>& history() const noexcept;
   std::uint64_t changeSerial() const noexcept;
   ClipboardPersistenceState persistenceState() const noexcept;
   bool persistenceMigrationPending() const noexcept;
-  std::size_t addPollFds(std::vector<pollfd>& fds) const;
-  // The poll source has to advertise an immediate timeout while this is set:
-  // adoption is only flushed from dispatchPollEvents, and a NULL selection
-  // leaves the service with no fd to wake on.
+  void flushPendingOrphanAdopt();
   bool hasPendingOrphanAdopt() const noexcept;
 
   void syncPersistence();
@@ -143,41 +117,21 @@ public:
   void clearHistory();
   void setChangeCallback(ChangeCallback callback);
   void setPersistenceChangeCallback(ChangeCallback callback);
-  void dispatchReadEvents(short revents);
-  void dispatchPollEvents(const std::vector<pollfd>& fds, std::size_t startIdx, std::size_t count);
-
-  // Protocol callback entrypoints used by the generated listeners.
-  void handleDataOffer(void* offer);
-  void handleOfferMimeType(void* offer, const char* mimeType);
-  void handleSelection(void* offer);
-  void handlePrimarySelection(void* offer);
-  void handleDeviceFinished();
-  void handleSourceSend(void* source, const char* mimeType, int fd);
-  void handleSourceCancelled(void* source);
 
 private:
+  friend class ClipboardServiceTestAccess;
   friend class x11::Clipboard;
+
+  static constexpr std::size_t kMaxSelectionBackupBytes = 200U * 1024U * 1024U;
   std::function<bool(const std::vector<std::string>&, std::shared_ptr<const std::vector<std::uint8_t>>)> m_nativeCopy;
-  struct OfferState {
-    void* offer = nullptr;
-    std::vector<std::string> mimeTypes;
-  };
 
   struct ActiveRead {
-    int fd = -1;
-    void* offer = nullptr;
     std::string mimeType;
     std::vector<std::uint8_t> buffer;
     std::vector<std::string> offeredMimeTypes;
     // Set for selections advertising a password-manager hint: the text is kept
     // for paste only, never in history or the backup used for adoption.
     bool sensitive = false;
-  };
-
-  struct OutgoingSource {
-    void* source = nullptr;
-    std::vector<std::string> mimeTypes;
-    std::shared_ptr<const std::vector<std::uint8_t>> data;
   };
 
   // The payload of the current selection, kept so it can be re-offered when its
@@ -189,25 +143,11 @@ private:
     std::shared_ptr<const std::vector<std::uint8_t>> data;
   };
 
-  struct ActiveWrite {
-    int fd = -1;
-    void* source = nullptr;
-    std::shared_ptr<const std::vector<std::uint8_t>> data;
-    std::size_t offset = 0;
-  };
-
-  const OfferState* findOffer(void* offer) const;
-  OfferState* findOffer(void* offer);
-  void destroyOffer(void* offer);
-  void clearOffers();
+  void selectionOwnerChanged(bool hasOwner);
   void cancelActiveRead();
-  void cancelActiveWrites();
-  bool beginSelectionRead(const OfferState& state);
-  bool startReceive(void* offer);
-  void finishRead(bool discard);
+  bool beginSelectionRead(std::vector<std::string> mimeTypes);
+  void finishRead();
   void setSelectionText(std::optional<std::string> text);
-  void adoptOrphanedSelection();
-  void flushPendingOrphanAdopt();
   static bool payloadLooksComplete(std::string_view mimeType, std::span<const std::uint8_t> data);
   void addToHistory(ClipboardEntry entry);
   std::size_t pinnedCount() const noexcept;
@@ -232,7 +172,7 @@ private:
   static std::string legacyPayloadPathForId(std::string_view storageId);
   static bool isValidStorageId(std::string_view storageId);
   static std::string generateStorageId();
-  std::string chooseMimeType(const OfferState& offer) const;
+  static std::string chooseMimeType(const std::vector<std::string>& types);
   static bool isTextMimeType(std::string_view mimeType);
   static std::vector<std::string> mimeTypesForPayload(const std::string& dataMimeType);
   static std::size_t maxEntryBytesFor(std::string_view mimeType);
@@ -240,22 +180,9 @@ private:
   static std::string buildTextPreview(const std::vector<std::uint8_t>& data);
   bool copyData(std::vector<std::string> mimeTypes, std::vector<std::uint8_t> data);
   bool copyData(std::vector<std::string> mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data);
-  bool queueOutgoingWrite(void* source, int fd, std::shared_ptr<const std::vector<std::uint8_t>> data);
-  void dispatchWriteEvents(int fd, short revents);
-  void drainOutgoingWrite(std::size_t index);
-  void closeActiveWrite(std::size_t index);
   void notifyChanged() const;
 
-  void* m_manager = nullptr;
-  const DataControlOps* m_ops = nullptr;
-  void* m_device = nullptr;
-
-  std::vector<OfferState> m_offers;
-  void* m_selectionOffer = nullptr;
   ActiveRead m_activeRead;
-  std::vector<OutgoingSource> m_outgoingSources;
-  std::vector<ActiveWrite> m_activeWrites;
-
   std::deque<ClipboardEntry> m_history;
   std::size_t m_historyBytes = 0;
   std::uint64_t m_changeSerial = 0;

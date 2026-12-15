@@ -20,7 +20,6 @@ namespace {
 
   constexpr Logger kLog("dmenu");
   constexpr std::size_t kRecvChunk = 8192;
-  constexpr std::size_t kMaxSessionBytes = 16 * 1024 * 1024;
   constexpr auto kReceiveTimeout = std::chrono::seconds(30);
 
 } // namespace
@@ -181,17 +180,24 @@ void DmenuIpcService::drainSession(Session& session) {
     const auto n = ::read(session.connFd, buf, sizeof(buf));
     if (n > 0) {
       session.buffer.append(buf, static_cast<std::size_t>(n));
-      if (session.buffer.size() > kMaxSessionBytes) {
-        kLog.warn("closing session {}: input exceeds {} bytes", session.token, kMaxSessionBytes);
+      if (session.buffer.size() > noctalia::launcher::kMaxDmenuSessionBytes) {
+        kLog.warn(
+            "closing session {}: input exceeds {} bytes", session.token, noctalia::launcher::kMaxDmenuSessionBytes
+        );
         discardSession(session.connFd);
         return;
       }
       continue;
     }
-    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      if (errno != EAGAIN && errno != EWOULDBLOCK) {
+        discardSession(session.connFd);
+      }
       return;
     }
-    // EOF (n == 0) or error: end of input.
     session.receiving = false;
     if (session.buffer.empty()) {
       discardSession(session.connFd);

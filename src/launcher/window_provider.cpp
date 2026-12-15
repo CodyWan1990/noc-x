@@ -80,9 +80,9 @@ namespace {
     };
     for (const auto& appId : platform->runningAppIds()) {
       const auto lower = StringUtils::toLower(appId);
-      addToplevels(platform->enrichedWindowsForApp(lower, lower));
+      addToplevels(platform->windowsForApp(lower, lower));
     }
-    addToplevels(platform->enrichedWindowsWithoutAppId());
+    addToplevels(platform->windowsWithoutAppId());
     candidates.reserve(assignments.size());
     for (auto& assignment : assignments) {
       if (assignment.windowId.empty()) {

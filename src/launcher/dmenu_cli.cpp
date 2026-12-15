@@ -45,19 +45,26 @@ namespace noctalia::launcher {
     if (parsed->helpRequested) {
       return 0;
     }
-    const std::string prompt{parsed->value("--prompt")};
-
-    // Read all of stdin.
-    std::string candidates;
-    {
-      char buf[8192];
-      for (;;) {
-        const auto n = ::read(STDIN_FILENO, buf, sizeof(buf));
-        if (n <= 0) {
-          break;
+    std::string request{parsed->value("--prompt")};
+    request.push_back('\n');
+    char buf[8192];
+    for (;;) {
+      const auto n = ::read(STDIN_FILENO, buf, sizeof(buf));
+      if (n < 0) {
+        if (errno == EINTR) {
+          continue;
         }
-        candidates.append(buf, static_cast<std::size_t>(n));
+        std::perror("error: reading dmenu input");
+        return 1;
       }
+      if (request.size() + static_cast<std::size_t>(n) > kMaxDmenuSessionBytes) {
+        std::println(stderr, "error: dmenu input exceeds {} bytes", kMaxDmenuSessionBytes);
+        return 1;
+      }
+      if (n == 0) {
+        break;
+      }
+      request.append(buf, static_cast<std::size_t>(n));
     }
 
     const auto socketPath = resolveDmenuSocketPath();
@@ -93,10 +100,7 @@ namespace noctalia::launcher {
       return 1;
     }
 
-    // Header line is the prompt, then candidate bytes follow on the same connection.
-    if (!writeAll(fd, prompt.data(), prompt.size())
-        || ::write(fd, "\n", 1) != 1
-        || !writeAll(fd, candidates.data(), candidates.size())) {
+    if (!writeAll(fd, request.data(), request.size())) {
       std::println(stderr, "error: write() failed: {}", std::strerror(errno));
       ::close(fd);
       return 1;
@@ -105,15 +109,20 @@ namespace noctalia::launcher {
 
     // Read the selection until the daemon closes the connection.
     std::string response;
-    {
-      char buf[4096];
-      for (;;) {
-        const auto n = ::read(fd, buf, sizeof(buf));
-        if (n <= 0) {
-          break;
+    for (;;) {
+      const auto n = ::read(fd, buf, sizeof(buf));
+      if (n < 0) {
+        if (errno == EINTR) {
+          continue;
         }
-        response.append(buf, static_cast<std::size_t>(n));
+        std::perror("error: reading dmenu selection");
+        ::close(fd);
+        return 1;
       }
+      if (n == 0) {
+        break;
+      }
+      response.append(buf, static_cast<std::size_t>(n));
     }
     ::close(fd);
 

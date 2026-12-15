@@ -190,13 +190,11 @@ void PluginLayer::applyConfig(const scripting::PluginLayerConfig& config) {
 }
 
 void PluginLayer::syncKeyboard() {
-  if (m_services.platform.isX11()) {
-    const auto mode = m_surface->keyboardInteractivity();
-    if (mode == SurfaceKeyboard::Exclusive || (mode == SurfaceKeyboard::OnDemand && m_pointerInside)) {
-      m_surface->grabX11Input(false, [this](const KeyboardEvent& event) { onKeyboardEvent(event); });
-    } else {
-      m_surface->releaseX11Input();
-    }
+  const auto mode = m_surface->keyboardInteractivity();
+  if (mode == SurfaceKeyboard::Exclusive || (mode == SurfaceKeyboard::OnDemand && m_pointerInside)) {
+    m_surface->grabX11Input(false, [this](const KeyboardEvent& event) { onKeyboardEvent(event); });
+  } else {
+    m_surface->releaseX11Input();
   }
 }
 

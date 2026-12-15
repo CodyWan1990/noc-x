@@ -3769,12 +3769,8 @@ bool LuauHost::callCompositorEventCallback(
   lua_pushlstring(m_thread, event.data(), event.size());
   if (data == nullptr) {
     lua_pushnil(m_thread);
-  } else if (const auto* json = std::get_if<nlohmann::json>(&data->value); json != nullptr) {
-    jsonToLua(m_thread, *json);
-  } else if (const auto* text = std::get_if<std::string>(&data->value); text != nullptr) {
-    lua_pushlstring(m_thread, text->data(), text->size());
   } else {
-    lua_pushnil(m_thread);
+    lua_pushlstring(m_thread, data->value.data(), data->value.size());
   }
   return callWithBudget("compositor event callback", 2, 0, budget);
 }

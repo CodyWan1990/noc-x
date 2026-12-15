@@ -597,13 +597,6 @@ bool BspwmWorkspaceBackend::focusOutput(const std::string& outputName) {
   return monitor != nullptr && bspc({"bspc", "monitor", "-f", selector(monitor->id)});
 }
 
-bool BspwmWorkspaceBackend::moveWindowToOutput(const std::string& windowId, const std::string& outputName) {
-  const auto* monitor = monitorForName(outputName);
-  return monitor != nullptr
-      && findWindow(windowId) != nullptr
-      && bspc({"bspc", "node", windowId, "-m", selector(monitor->id)});
-}
-
 bool BspwmWorkspaceBackend::requestSessionExit() { return isAvailable() && bspc({"bspc", "quit"}); }
 
 int BspwmWorkspaceBackend::pollTimeoutMs() const noexcept {

@@ -38,10 +38,14 @@ int main(int argc, char* argv[]) {
   for (const auto& language : settings::kSupportedLanguages) {
     i18n::Service::instance().init(language.code);
     TEST_CHECK(i18n::Service::instance().language() == language.code);
-    const auto registry = settings::buildSettingsRegistry(config, nullptr);
+    const auto registry = settings::buildSettingsRegistry(config);
     TEST_CHECK(!registry.empty());
     int failures = 0;
     for (const auto& entry : registry) {
+      if (entry.path.size() == 2 && entry.path.front() == "lockscreen") {
+        const auto& key = entry.path.back();
+        TEST_CHECK(key != "fingerprint" && key != "allow_empty_password" && key != "grace_period_seconds");
+      }
       if (entry.title.empty()) {
         continue;
       }

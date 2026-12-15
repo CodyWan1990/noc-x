@@ -2468,76 +2468,42 @@ int main() {
   // reset away. The dispatcher never delivers leave for a node it no longer
   // sees, so without this the plugin's hover state would stick on.
   {
-    const auto enteredGraphTree = [] {
+    enum class Change { Replace, Unwrap, Rename, Reset };
+    for (const auto change : {Change::Replace, Change::Unwrap, Change::Rename, Change::Reset}) {
+      std::vector<ui::UiTreeReconciler::ControlCallback> fired;
+      Flex host;
+      ui::UiTreeReconciler reconciler;
+      reconciler.setCallbackSink([&fired](const auto& cb) { fired.push_back(cb); });
       ui::UiTreeNode tree = makeNode("graph");
       tree.props.emplace("width", 100.0);
       tree.props.emplace("height", 50.0);
       tree.props.emplace("onPointerMove", std::string("track"));
       tree.props.emplace("onPointerLeave", std::string("gone"));
-      return tree;
-    };
-
-    {
-      ui::UiTreeReconciler reconciler;
-      std::vector<ui::UiTreeReconciler::ControlCallback> fired;
-      reconciler.setCallbackSink([&fired](const ui::UiTreeReconciler::ControlCallback& cb) { fired.push_back(cb); });
-      Flex host;
-      ui::UiTreeNode tree = enteredGraphTree();
       reconciler.reconcile(host, tree, renderer);
-      if (auto* area = dynamic_cast<InputArea*>(host.children().front().get())) {
-        area->dispatchEnter(10.0F, 10.0F);
-      }
+      TEST_CHECK(!host.children().empty());
+      auto* area = dynamic_cast<InputArea*>(host.children().front().get());
+      TEST_CHECK(area != nullptr);
+      area->dispatchEnter(10.0F, 10.0F);
       fired.clear();
-      ui::UiTreeNode replacement = makeNode("label");
-      reconciler.reconcile(host, replacement, renderer);
-      TEST_CHECK(fired.size() == 1 && fired[0].fn == "gone");
-    }
 
-    {
-      ui::UiTreeReconciler reconciler;
-      std::vector<ui::UiTreeReconciler::ControlCallback> fired;
-      reconciler.setCallbackSink([&fired](const ui::UiTreeReconciler::ControlCallback& cb) { fired.push_back(cb); });
-      Flex host;
-      ui::UiTreeNode tree = enteredGraphTree();
-      reconciler.reconcile(host, tree, renderer);
-      if (auto* area = dynamic_cast<InputArea*>(host.children().front().get())) {
-        area->dispatchEnter(10.0F, 10.0F);
+      switch (change) {
+      case Change::Replace:
+        tree = makeNode("label");
+        break;
+      case Change::Unwrap:
+        tree.props.erase("onPointerMove");
+        tree.props.erase("onPointerLeave");
+        break;
+      case Change::Rename:
+        tree.props["onPointerLeave"] = std::string("goneRenamed");
+        break;
+      case Change::Reset:
+        reconciler.reset();
+        break;
       }
-      fired.clear();
-      tree.props.erase("onPointerMove");
-      tree.props.erase("onPointerLeave");
-      reconciler.reconcile(host, tree, renderer);
-      TEST_CHECK(fired.size() == 1 && fired[0].fn == "gone");
-    }
-
-    {
-      ui::UiTreeReconciler reconciler;
-      std::vector<ui::UiTreeReconciler::ControlCallback> fired;
-      reconciler.setCallbackSink([&fired](const ui::UiTreeReconciler::ControlCallback& cb) { fired.push_back(cb); });
-      Flex host;
-      ui::UiTreeNode tree = enteredGraphTree();
-      reconciler.reconcile(host, tree, renderer);
-      if (auto* area = dynamic_cast<InputArea*>(host.children().front().get())) {
-        area->dispatchEnter(10.0F, 10.0F);
+      if (change != Change::Reset) {
+        reconciler.reconcile(host, tree, renderer);
       }
-      fired.clear();
-      tree.props["onPointerLeave"] = std::string("goneRenamed");
-      reconciler.reconcile(host, tree, renderer);
-      TEST_CHECK(fired.size() == 1 && fired[0].fn == "gone");
-    }
-
-    {
-      ui::UiTreeReconciler reconciler;
-      std::vector<ui::UiTreeReconciler::ControlCallback> fired;
-      reconciler.setCallbackSink([&fired](const ui::UiTreeReconciler::ControlCallback& cb) { fired.push_back(cb); });
-      Flex host;
-      ui::UiTreeNode tree = enteredGraphTree();
-      reconciler.reconcile(host, tree, renderer);
-      if (auto* area = dynamic_cast<InputArea*>(host.children().front().get())) {
-        area->dispatchEnter(10.0F, 10.0F);
-      }
-      fired.clear();
-      reconciler.reset();
       TEST_CHECK(fired.size() == 1 && fired[0].fn == "gone");
     }
   }

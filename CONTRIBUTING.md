@@ -32,7 +32,7 @@ Direct project dependencies are listed below; transitive dependencies are owned 
 | Images                     | `Wuffs` (vendored), `stb_image_resize2`, `stb_image_write`, `libwebp`, `libjxl`, `libjxl_threads`, `librsvg`, `libheif` (optional, loaded at runtime with `dlopen`) |
 | IPC and service runtime    | `sdbus-c++`, `glib-2.0`, `gobject-2.0`, `gio-2.0`                                                                                                                   |
 | Audio                      | `libpipewire-0.3`, `wireplumber-0.5`, `libsndfile`                                                                                                                  |
-| Authentication             | `PAM`, `polkit-agent-1`, `polkit-gobject-1`                                                                                                                         |
+| Authentication             | `polkit-agent-1`, `polkit-gobject-1`                                                                                                                                |
 | Credentials and encryption | `libsecret-1`, `libsodium`                                                                                                                                          |
 | HTTP                       | `libcurl`                                                                                                                                                           |
 | XML                        | `libxml2`                                                                                                                                                           |
@@ -196,7 +196,7 @@ Compare parsed floating-point values with an appropriate tolerance, not exact eq
 
 Use [VERSION](VERSION) for the release number. Check the [source archive contents](PACKAGING.md#source-releases), build from a clean tree and test a staged install before publishing. See [MAINTAINERS.md](MAINTAINERS.md) for the release destination.
 
-[CI](.github/workflows/ci.yml) builds debug versions of `noc-x`, `noctalia-pam-helper` and `nx-picom` on Arch Linux and runs the test suite. Pushes to `main` or `master` also build on Fedora 44. CI does not publish packages, tags or releases.
+[CI](.github/workflows/ci.yml) builds debug versions of `noc-x` and `nx-picom` on Arch Linux and runs the test suite. Pushes to `main` or `master` also build on Fedora 44. CI does not publish packages, tags or releases.
 
 ## Commit Messages
 
@@ -247,7 +247,6 @@ lib/                Shared UI library (noc-x-ui); self-contained, built without 
 src/
   main.cpp          Entry point
   app/              Application bootstrap, build info, main loop, poll sources
-  auth/             PAM and fingerprint authentication
   calendar/         CalDAV, Google Calendar, iCalendar parsing, polling
   capture/          Screenshots, screencopy capture, region overlay
   compositors/      Compositor detection, runtime adapters, workspace/output/keyboard backends

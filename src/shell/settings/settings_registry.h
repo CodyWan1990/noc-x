@@ -313,7 +313,6 @@ namespace settings {
 
   // Runtime conditions that gate optional sections (e.g. compositor-specific features).
   struct RegistryEnvironment {
-    bool screencopySupported = false;           // lockscreen blurred desktop + screenshot features
     bool backgroundEffectBlurSupported = false; // hide compositor blur toggles when the compositor lacks blur support
     bool ddcutilAvailable = false;              // disable ddcutil toggle when ddcutil is not on PATH
     bool systemdUserManaged = false;            // disable systemd app launching when the shell is not a user unit
@@ -336,10 +335,7 @@ namespace settings {
   const BarMonitorOverride* findMonitorOverride(const BarConfig& bar, std::string_view match);
   const DockMonitorOverride* findDockMonitorOverride(const DockConfig& dock, std::string_view tableName);
   std::vector<std::string> barNames(const Config& cfg);
-  std::vector<SettingEntry> buildSettingsRegistry(
-      const Config& cfg, const BarConfig* selectedBar, const BarMonitorOverride* selectedMonitorOverride = nullptr,
-      const RegistryEnvironment& env = {}
-  );
+  std::vector<SettingEntry> buildSettingsRegistry(const Config& cfg, const RegistryEnvironment& env = {});
   std::string normalizedSettingQuery(std::string_view query);
   bool matchesNormalizedSettingQuery(const SettingEntry& entry, std::string_view normalizedQuery);
   bool matchesSettingQuery(const SettingEntry& entry, std::string_view query);

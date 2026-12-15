@@ -19,7 +19,6 @@ namespace x11 {
   namespace {
     constexpr Logger kLog("x11-clipboard");
     constexpr std::size_t kChunk = 128 * 1024;
-    constexpr std::size_t kLimit = 200 * 1024 * 1024;
 
     template <typename T> auto owned(T* reply) { return std::unique_ptr<T, decltype(&std::free)>(reply, &std::free); }
   } // namespace
@@ -91,11 +90,9 @@ namespace x11 {
       xcb_destroy_window(m_xcb, m_requestor);
       m_requestor = 0;
     }
-    m_service.handleSelection(nullptr);
+    m_service.selectionOwnerChanged(window != 0);
     m_incremental = false;
     if (window) {
-      m_service.m_pendingOrphanAdopt = false;
-      m_service.m_selectionBackup.reset();
       m_requestor = createWindow();
       m_target = m_targets;
       xcb_convert_selection(m_xcb, m_requestor, m_clipboard, m_target, m_clipboard, XCB_CURRENT_TIME);
@@ -104,7 +101,8 @@ namespace x11 {
 
   void Clipboard::receive() {
     auto& read = m_service.m_activeRead;
-    const auto limit = m_service.m_keepFromClosedApps ? kLimit : ClipboardService::maxEntryBytesFor(read.mimeType);
+    const auto limit = m_service.m_keepFromClosedApps ? ClipboardService::kMaxSelectionBackupBytes
+                                                      : ClipboardService::maxEntryBytesFor(read.mimeType);
     const auto words = m_target == m_targets ? 1024U : static_cast<std::uint32_t>(limit / 4);
     const auto cookie = xcb_get_property(m_xcb, true, m_requestor, m_clipboard, XCB_ATOM_ANY, 0, words);
     auto reply = owned(xcb_get_property_reply(m_xcb, cookie, nullptr));
@@ -117,7 +115,7 @@ namespace x11 {
       if (reply->format != 32 || reply->type != XCB_ATOM_ATOM) {
         return;
       }
-      ClipboardService::OfferState offer;
+      std::vector<std::string> types;
       const auto* atoms = static_cast<xcb_atom_t*>(xcb_get_property_value(reply.get()));
       std::vector<xcb_get_atom_name_cookie_t> names;
       names.reserve(reply->value_len);
@@ -127,10 +125,10 @@ namespace x11 {
       for (const auto name : names) {
         auto value = owned(xcb_get_atom_name_reply(m_xcb, name, nullptr));
         if (value && value->name_len <= 256) {
-          offer.mimeTypes.emplace_back(xcb_get_atom_name_name(value.get()), value->name_len);
+          types.emplace_back(xcb_get_atom_name_name(value.get()), value->name_len);
         }
       }
-      if (m_service.beginSelectionRead(offer)) {
+      if (m_service.beginSelectionRead(std::move(types))) {
         m_target = atom(m_service.m_activeRead.mimeType);
         xcb_convert_selection(m_xcb, m_requestor, m_clipboard, m_target, m_clipboard, XCB_CURRENT_TIME);
       }
@@ -156,12 +154,12 @@ namespace x11 {
     if (!m_incremental || !reply->value_len) {
       m_target = 0;
       m_incremental = false;
-      m_service.finishRead(false);
+      m_service.finishRead();
     }
   }
 
   bool Clipboard::copy(const std::vector<std::string>& types, Payload data) {
-    if (data->size() > kLimit) {
+    if (data->size() > ClipboardService::kMaxSelectionBackupBytes) {
       return false;
     }
     xcb_set_selection_owner(m_xcb, m_window, m_clipboard, XCB_CURRENT_TIME);
@@ -185,9 +183,9 @@ namespace x11 {
     if (ClipboardService::isTextMimeType(types.front())) {
       m_formats.push_back(atom("UTF8_STRING"));
     }
-    if (m_service.beginSelectionRead({.mimeTypes = types})) {
+    if (m_service.beginSelectionRead(types)) {
       m_service.m_activeRead.buffer = *m_data;
-      m_service.finishRead(false);
+      m_service.finishRead();
     }
     return true;
   }

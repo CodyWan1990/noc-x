@@ -321,8 +321,16 @@ def check_shell(binary):
     msg("clipboard-copy", "héllo")
     assert run("xclip", "-selection", "clipboard", "-o") == "héllo".encode()
     large = b"x" * 600000
-    sp.run(["xclip", "-selection", "clipboard", "-i"], input=large, check=True, timeout=5)
-    wait_for(lambda: msg("clipboard-text") == large, "incremental clipboard read")
+    with sp.Popen(["xclip", "-selection", "clipboard", "-i", "-quiet"], stdin=sp.PIPE, stderr=sp.DEVNULL) as owner:
+        try:
+            owner.stdin.write(large)
+            owner.stdin.close()
+            wait_for(lambda: msg("clipboard-text") == large, "incremental clipboard read")
+            assert owner.poll() is None
+        finally:
+            owner.terminate()
+    wait_for(lambda: sp.run(["xclip", "-selection", "clipboard", "-o"], capture_output=True, timeout=5).stdout == large,
+             "incremental clipboard paste after owner exit")
 
     msg("screenshot-fullscreen", *options)
     wait_for(png_available, "full screenshot")

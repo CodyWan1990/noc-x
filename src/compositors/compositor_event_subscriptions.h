@@ -7,16 +7,14 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 namespace compositors {
 
   struct CompositorEventPayload {
-    std::variant<std::monostate, nlohmann::json, std::string> value;
+    std::string value;
   };
 
   [[nodiscard]] bool supportsEventSubscriptions(CompositorKind kind) noexcept;

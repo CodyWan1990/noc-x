@@ -8,6 +8,7 @@
 #include "shell/bar/widget_action_dispatcher.h"
 #include "shell/bar/widget_gesture_defaults.h"
 #include "ui/builders.h"
+#include "ui/controls/box.h"
 #include "ui/controls/glyph.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -29,6 +30,31 @@ Widget::~Widget() {
     m_animations->cancelForOwner(this);
     m_animations->cancelForOwner(peekAnimationOwner());
   }
+}
+
+void Widget::attachHoverAnimation(InputArea& area, Box* hoverBox, float initialProgress) {
+  const auto animate = [this, hoverBox, progress = std::make_shared<float>(initialProgress)](float target) {
+    if (m_animations == nullptr) {
+      return;
+    }
+    m_animations->cancelForOwner(hoverBox);
+    const ColorSpec fill = widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
+    m_animations->animate(
+        *progress, target, Style::animFast, Easing::EaseOutCubic,
+        [this, hoverBox, fill, progress](float p) {
+          *progress = p;
+          hoverBox->setVisible(p > 0.001F);
+          ColorSpec c = fill;
+          c.alpha = 0.1F * p;
+          hoverBox->setFill(c);
+          requestRedraw();
+        },
+        {}, hoverBox
+    );
+    requestFrameTick();
+  };
+  area.setOnEnter([animate](const InputArea::PointerData&) { animate(1.0F); });
+  area.setOnLeave([animate] { animate(0.0F); });
 }
 
 ColorRole Widget::onRoleForFill(ColorRole fill) {

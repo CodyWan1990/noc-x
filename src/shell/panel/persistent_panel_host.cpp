@@ -534,7 +534,7 @@ bool PersistentPanelHost::onPointerEvent(const PointerEvent& event) {
 }
 
 bool PersistentPanelHost::dispatchPointerEvent(Instance* instance, const PointerEvent& event) {
-  if (m_platform->isX11() && instance->panel->keyboardMode() == SurfaceKeyboard::OnDemand) {
+  if (instance->panel->keyboardMode() == SurfaceKeyboard::OnDemand) {
     if (event.type == PointerEvent::Type::Button && event.pressed) {
       instance->surface->grabX11Input(false, [this, instance](const KeyboardEvent& key) {
         dispatchKeyboardEvent(instance, key);

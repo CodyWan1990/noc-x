@@ -169,28 +169,10 @@ namespace {
     return config != nullptr ? config->config().accessibility.uiScale : 1.0F;
   }
 
-  std::optional<std::string> windowIdForToplevelInfo(const CompositorPlatform& platform, const ToplevelInfo& info) {
-    if (info.exactIdentity && !info.identifier.empty()) {
-      return info.identifier;
-    }
-    return platform.compositorWindowIdForToplevelInfo(info);
+  const DisplayOutput* switcherOutput(const CompositorPlatform& platform) {
+    const auto* focused = platform.focusedX11Output();
+    return focused || platform.outputs().empty() ? focused : &platform.outputs().front();
   }
-
-  std::string canonicalWindowId(std::string_view windowId) {
-    if (windowId.empty()) {
-      return {};
-    }
-    return std::string(windowId);
-  }
-
-  std::string identityKeyForToplevelInfo(const CompositorPlatform& platform, const ToplevelInfo& info) {
-    if (const auto windowId = windowIdForToplevelInfo(platform, info); windowId.has_value()) {
-      return canonicalWindowId(*windowId);
-    }
-    return {};
-  }
-
-  bool identityKeysEqual(const std::string_view lhs, const std::string_view rhs) { return lhs == rhs; }
 
   void activateWindowSwitcherEntry(CompositorPlatform& platform, const WindowSwitcherEntry& entry) {
     if (!entry.windowId.empty()) {
@@ -198,26 +180,8 @@ namespace {
     }
   }
 
-  std::string identityKeyForEntry(const WindowSwitcherEntry& entry) { return entry.identityKey; }
-
   std::string currentFocusedWindowKey(const CompositorPlatform& platform) {
     return platform.focusedCompositorWindowId().value_or("");
-  }
-
-  WindowSwitcherEntry makeEntryFromToplevel(
-      const CompositorPlatform& platform, IconResolver& iconResolver, int iconSize, const std::string& appId,
-      const ToplevelInfo& info, AppIconSource iconSource
-  ) {
-    WindowSwitcherEntry entry;
-    if (const auto windowId = windowIdForToplevelInfo(platform, info); windowId.has_value()) {
-      entry.windowId = *windowId;
-    }
-    entry.minimizeState = info.minimizeState;
-    entry.appId = info.appId.empty() ? appId : info.appId;
-    entry.appLabel = resolveWindowAppLabel(entry.appId);
-    entry.title = info.title.empty() ? entry.appLabel : info.title;
-    resolveWindowIcon(entry, info.iconName, info.iconPixels, iconResolver, iconSize, iconSource);
-    return entry;
   }
 
   struct WindowSwitcherCandidate {
@@ -225,7 +189,6 @@ namespace {
     std::string workspaceKey;
     std::int32_t sortX = 0;
     std::int32_t sortY = 0;
-    std::uint64_t toplevelOrder = 0;
     // Windows with no MRU rank sort after every ranked window.
     std::size_t mruIndex = std::numeric_limits<std::size_t>::max();
   };
@@ -243,57 +206,30 @@ namespace {
     return entry;
   }
 
-  void indexLiveToplevelsByIdentity(
-      const CompositorPlatform& platform, OutputHandle* outputFilter, std::unordered_map<std::string, ToplevelInfo>& out
-  ) {
-    const auto indexToplevel = [&](const ToplevelInfo& info) {
-      const std::string key = identityKeyForToplevelInfo(platform, info);
-      if (key.empty()) {
-        return;
-      }
-
-      out[key] = info;
-    };
-
-    for (const auto& appId : platform.runningAppIds(outputFilter)) {
-      const std::string lower = StringUtils::toLower(appId);
-      for (const auto& info : platform.enrichedWindowsForApp(lower, lower, outputFilter)) {
-        indexToplevel(info);
-      }
-    }
-    for (const auto& info : platform.enrichedWindowsWithoutAppId(outputFilter)) {
-      indexToplevel(info);
-    }
-  }
-
   std::unordered_set<std::string> liveWindowKeys(const CompositorPlatform& platform) {
     std::unordered_set<std::string> keys;
     keys.reserve(32);
     for (const auto& assignment : platform.workspaceWindowAssignments()) {
-      if (std::string key = canonicalWindowId(assignment.windowId); !key.empty()) {
-        keys.insert(std::move(key));
+      if (!assignment.windowId.empty()) {
+        keys.insert(assignment.windowId);
       }
     }
 
-    std::unordered_map<std::string, ToplevelInfo> liveToplevelByIdentity;
-    indexLiveToplevelsByIdentity(platform, nullptr, liveToplevelByIdentity);
-    for (const auto& live : liveToplevelByIdentity) {
-      keys.insert(live.first);
-    }
     return keys;
   }
 
-  std::optional<std::string> focusedWindowAssignmentKey(const CompositorPlatform& platform, OutputHandle* output) {
+  std::optional<std::string> focusedWindowAssignmentKey(
+      const CompositorPlatform& platform, const std::vector<WorkspaceWindowAssignment>& assignments
+  ) {
     const std::string focusedKey = currentFocusedWindowKey(platform);
     if (focusedKey.empty()) {
       return std::nullopt;
     }
-    for (const auto& assignment : platform.workspaceWindowAssignments(output)) {
+    for (const auto& assignment : assignments) {
       if (assignment.workspaceKey.empty() || assignment.windowId.empty()) {
         continue;
       }
-      const std::string key = canonicalWindowId(assignment.windowId);
-      if (identityKeysEqual(key, focusedKey)) {
+      if (assignment.windowId == focusedKey) {
         return assignment.workspaceKey;
       }
     }
@@ -304,13 +240,12 @@ namespace {
   buildOutputMembership(const CompositorPlatform& platform, OutputHandle* output) {
     switcher_membership::OutputMembership membership;
     membership.workspaces = platform.workspaces(output);
-    membership.overlayKeys = platform.openOverlayWorkspaceKeys(output);
     membership.assignments = platform.workspaceWindowAssignments(output);
     const bool hasActive =
         std::ranges::any_of(membership.workspaces, [](const Workspace& workspace) { return workspace.active; });
     // Without an active workspace the focus is the only hint of what the user sees.
     if (!hasActive) {
-      membership.focusedKey = focusedWindowAssignmentKey(platform, output).value_or(std::string{});
+      membership.focusedKey = focusedWindowAssignmentKey(platform, membership.assignments).value_or(std::string{});
     }
     return membership;
   }
@@ -338,22 +273,19 @@ namespace {
 
   std::vector<WorkspaceWindowAssignment> collectSwitcherAssignments(
       const CompositorPlatform& platform, const DisplayConnection& displayConnection, OutputHandle* outputFilter,
-      bool currentWorkspaceOnly, bool& membershipFilterApplied
+      bool currentWorkspaceOnly
   ) {
-    membershipFilterApplied = false;
     if (!currentWorkspaceOnly) {
       return platform.workspaceWindowAssignments(outputFilter);
     }
 
     const std::vector<switcher_membership::OutputMembership> memberships =
         collectOutputMemberships(platform, displayConnection, outputFilter);
-    // No output reports assignments: turning the filter on would then hide every window,
-    // since the switcher drops the toplevels it has no assignment for. Better unfiltered.
+    // Fall back to the global list while monitor assignments are unavailable.
     if (!switcher_membership::hasWorkspaceMembershipData(memberships)) {
       return platform.workspaceWindowAssignments(outputFilter);
     }
 
-    membershipFilterApplied = true;
     return switcher_membership::assignmentsOnVisibleWorkspaces(memberships);
   }
 
@@ -362,27 +294,11 @@ namespace {
       int iconSize, OutputHandle* outputFilter, std::vector<WindowSwitcherEntry>& out, const std::string& focusedKey,
       const std::deque<std::string>* mruKeys, bool currentWorkspaceOnly, AppIconSource iconSource
   ) {
-    bool membershipFilterApplied = false;
-    const std::vector<WorkspaceWindowAssignment> assignments = collectSwitcherAssignments(
-        platform, displayConnection, outputFilter, currentWorkspaceOnly, membershipFilterApplied
-    );
-
-    std::unordered_map<std::string, WorkspaceWindowAssignment> assignmentByIdentity;
-    assignmentByIdentity.reserve(assignments.size());
-    for (const auto& assignment : assignments) {
-      const std::string key = canonicalWindowId(assignment.windowId);
-      if (key.empty()) {
-        continue;
-      }
-      assignmentByIdentity.try_emplace(key, assignment);
-    }
-
-    std::unordered_map<std::string, ToplevelInfo> liveToplevelByIdentity;
-    indexLiveToplevelsByIdentity(platform, outputFilter, liveToplevelByIdentity);
-
-    std::unordered_set<std::string> seenKeys;
+    const auto assignments =
+        collectSwitcherAssignments(platform, displayConnection, outputFilter, currentWorkspaceOnly);
+    std::unordered_set<std::string_view> seenKeys;
     std::vector<WindowSwitcherCandidate> candidates;
-    candidates.reserve(assignmentByIdentity.size() + liveToplevelByIdentity.size());
+    candidates.reserve(assignments.size());
 
     // Empty while MRU ordering is off, which leaves every candidate at rank max.
     std::unordered_map<std::string_view, std::size_t> mruRanks;
@@ -393,43 +309,19 @@ namespace {
       }
     }
 
-    auto addCandidate = [&](WindowSwitcherCandidate candidate, const std::string& key) {
-      if (key.empty() || seenKeys.contains(key)) {
-        return;
+    for (const auto& assignment : assignments) {
+      if (assignment.windowId.empty() || !seenKeys.insert(assignment.windowId).second) {
+        continue;
       }
-      seenKeys.insert(key);
-      candidate.entry.identityKey = key;
-      if (const auto rank = mruRanks.find(key); rank != mruRanks.end()) {
-        candidate.mruIndex = rank->second;
-      }
-      candidates.push_back(std::move(candidate));
-    };
-
-    for (const auto& [key, assignment] : assignmentByIdentity) {
       WindowSwitcherCandidate candidate;
       candidate.entry = makeEntryFromAssignment(iconResolver, iconSize, assignment, iconSource);
       candidate.workspaceKey = assignment.workspaceKey;
       candidate.sortX = assignment.x;
       candidate.sortY = assignment.y;
-      if (const auto live = liveToplevelByIdentity.find(key); live != liveToplevelByIdentity.end()) {
-        candidate.entry.minimizeState = live->second.minimizeState;
-        if (!live->second.title.empty()) {
-          candidate.entry.title = live->second.title;
-        }
-        candidate.toplevelOrder = live->second.order;
+      if (const auto rank = mruRanks.find(assignment.windowId); rank != mruRanks.end()) {
+        candidate.mruIndex = rank->second;
       }
-      addCandidate(std::move(candidate), key);
-    }
-
-    const bool assignmentsAuthoritative = membershipFilterApplied || !assignmentByIdentity.empty();
-    for (const auto& [key, info] : liveToplevelByIdentity) {
-      if (assignmentsAuthoritative || seenKeys.contains(key)) {
-        continue;
-      }
-      WindowSwitcherCandidate candidate;
-      candidate.entry = makeEntryFromToplevel(platform, iconResolver, iconSize, info.appId, info, iconSource);
-      candidate.toplevelOrder = info.order;
-      addCandidate(std::move(candidate), key);
+      candidates.push_back(std::move(candidate));
     }
 
     std::ranges::stable_sort(candidates, [](const WindowSwitcherCandidate& a, const WindowSwitcherCandidate& b) {
@@ -445,9 +337,6 @@ namespace {
       if (a.sortX != b.sortX) {
         return a.sortX < b.sortX;
       }
-      if (a.toplevelOrder != b.toplevelOrder) {
-        return a.toplevelOrder < b.toplevelOrder;
-      }
       const std::string titleA = !a.entry.title.empty() ? a.entry.title : a.entry.appId;
       const std::string titleB = !b.entry.title.empty() ? b.entry.title : b.entry.appId;
       return StringUtils::toLower(titleA) < StringUtils::toLower(titleB);
@@ -458,8 +347,7 @@ namespace {
 
     if (!focusedKey.empty()) {
       for (auto it = candidates.begin(); it != candidates.end(); ++it) {
-        const std::string key = identityKeyForEntry(it->entry);
-        if (identityKeysEqual(key, focusedKey)) {
+        if (it->entry.windowId == focusedKey) {
           out.push_back(std::move(it->entry));
           candidates.erase(it);
           break;
@@ -573,9 +461,6 @@ void WindowSwitcher::registerIpc(IpcService& ipc) {
     if (output == nullptr && m_displayConnection != nullptr && !m_displayConnection->outputs().empty()) {
       output = m_displayConnection->outputs().front().output;
     }
-    if (output == nullptr && !m_platform->isX11()) {
-      return "error: no output available\n";
-    }
     m_scopeOverride = scope.value_or(WindowSwitcherScope::None);
     const bool wasActive = m_active;
     std::uint32_t modifiers = m_active && m_displayConnection != nullptr ? m_displayConnection->keyboardModifiers() : 0;
@@ -603,29 +488,13 @@ void WindowSwitcher::onConfigReload() {
 }
 
 void WindowSwitcher::onOutputChange() {
-  if (m_active && m_platform != nullptr && m_platform->isX11()) {
+  if (m_active) {
     hide();
     return;
   }
-  if (!m_active) {
-    m_windows.clear();
-    m_selectedIndex = 0;
-    destroySurface();
-    return;
-  }
-  if (m_instance != nullptr && m_output != nullptr) {
-    const auto* out = m_displayConnection->findOutputByHandle(m_output);
-    if (out == nullptr) {
-      hide();
-      return;
-    }
-  }
-
-  const auto target = currentThumbnailTarget();
-  if (!target.has_value() || *target != m_thumbnailTarget) {
-    startThumbnailCaptures();
-  }
-  requestSceneUpdate();
+  m_windows.clear();
+  m_selectedIndex = 0;
+  destroySurface();
 }
 
 bool WindowSwitcher::mruEnabled() const { return m_config != nullptr && m_config->config().shell.windowSwitcher.mru; }
@@ -683,10 +552,7 @@ void WindowSwitcher::showFromShortcut(OutputHandle* output, std::uint32_t modifi
 }
 
 void WindowSwitcher::showWithDirection(OutputHandle* output, int direction) {
-  if (m_displayConnection == nullptr
-      || m_renderContext == nullptr
-      || m_platform == nullptr
-      || (output == nullptr && !m_platform->isX11())) {
+  if (m_displayConnection == nullptr || m_renderContext == nullptr || m_platform == nullptr) {
     return;
   }
 
@@ -708,8 +574,7 @@ void WindowSwitcher::showWithDirection(OutputHandle* output, int direction) {
   } else {
     bool focusedListedFirst = false;
     if (!focusedKey.empty() && !m_windows.empty()) {
-      const std::string frontKey = identityKeyForEntry(m_windows.front());
-      focusedListedFirst = identityKeysEqual(frontKey, focusedKey);
+      focusedListedFirst = m_windows.front().windowId == focusedKey;
     }
     m_selectedIndex = 0;
     if (m_windows.size() > 1 && focusedListedFirst) {
@@ -766,13 +631,13 @@ void WindowSwitcher::refreshWindows() {
   thumbnails.reserve(m_windows.size());
   for (const auto& entry : m_windows) {
     if (entry.thumbnail != nullptr) {
-      if (std::string key = identityKeyForEntry(entry); !key.empty()) {
+      if (std::string key = entry.windowId; !key.empty()) {
         thumbnails.emplace(std::move(key), RetainedThumbnail{entry.thumbnail, entry.thumbnailTargetWidth});
       }
     }
   }
   if (m_active && m_selectedIndex < m_windows.size()) {
-    selectedKey = identityKeyForEntry(m_windows[m_selectedIndex]);
+    selectedKey = m_windows[m_selectedIndex].windowId;
     if (selectedKey->empty()) {
       selectedKey.reset();
     }
@@ -808,7 +673,7 @@ void WindowSwitcher::refreshWindows() {
   );
 
   for (auto& entry : m_windows) {
-    const auto thumbnail = thumbnails.find(identityKeyForEntry(entry));
+    const auto thumbnail = thumbnails.find(entry.windowId);
     if (thumbnail != thumbnails.end()) {
       entry.thumbnail = thumbnail->second.image;
       entry.thumbnailTargetWidth = thumbnail->second.targetWidth;
@@ -817,8 +682,7 @@ void WindowSwitcher::refreshWindows() {
 
   if (selectedKey.has_value()) {
     for (std::size_t i = 0; i < m_windows.size(); ++i) {
-      const std::string key = identityKeyForEntry(m_windows[i]);
-      if (identityKeysEqual(key, *selectedKey)) {
+      if (m_windows[i].windowId == *selectedKey) {
         m_selectedIndex = i;
         return;
       }
@@ -831,16 +695,10 @@ void WindowSwitcher::refreshWindows() {
 }
 
 std::optional<ThumbnailTarget> WindowSwitcher::currentThumbnailTarget() const {
-  if (m_displayConnection == nullptr) {
+  if (m_platform == nullptr) {
     return std::nullopt;
   }
-  const auto* output = m_displayConnection->findOutputByHandle(m_output);
-  if (m_platform->isX11()) {
-    output = m_platform->focusedX11Output();
-    if (output == nullptr && !m_platform->outputs().empty()) {
-      output = &m_platform->outputs().front();
-    }
-  }
+  const auto* output = switcherOutput(*m_platform);
   if (output == nullptr || !output->hasUsableGeometry()) {
     return std::nullopt;
   }
@@ -879,7 +737,7 @@ void WindowSwitcher::enqueueMissingThumbnailCaptures() {
     }
     queued[index] = true;
     const WindowSwitcherEntry& entry = m_windows[index];
-    const std::string key = identityKeyForEntry(entry);
+    const std::string key = entry.windowId;
     const bool needsCapture = entry.thumbnailTargetWidth < target.width;
     if (key.empty()
         || entry.windowId.empty()
@@ -919,7 +777,7 @@ void WindowSwitcher::captureNextThumbnail() {
     ThumbnailRequest request = std::move(m_thumbnailQueue.front());
     m_thumbnailQueue.pop_front();
     const auto foundWindow = std::ranges::find_if(m_windows, [&](const WindowSwitcherEntry& candidate) {
-      return identityKeyForEntry(candidate) == request.windowKey;
+      return candidate.windowId == request.windowKey;
     });
     if (foundWindow == m_windows.end()
         || (foundWindow->minimizeState.has_value() && foundWindow->minimizeState->minimized)) {
@@ -999,7 +857,7 @@ void WindowSwitcher::prioritizeSelectedThumbnail() {
       || m_windows[m_selectedIndex].thumbnailTargetWidth >= m_thumbnailTarget.width) {
     return;
   }
-  const std::string selectedKey = identityKeyForEntry(m_windows[m_selectedIndex]);
+  const std::string selectedKey = m_windows[m_selectedIndex].windowId;
   const auto request = std::ranges::find_if(m_thumbnailQueue, [&](const ThumbnailRequest& queued) {
     return queued.windowKey == selectedKey;
   });
@@ -1014,7 +872,7 @@ void WindowSwitcher::activateSelected() {
   }
   const WindowSwitcherEntry entry = m_windows[m_selectedIndex];
   if (mruEnabled()) {
-    promoteMruKey(identityKeyForEntry(entry));
+    promoteMruKey(entry.windowId);
   }
   CompositorPlatform* platform = m_platform;
   hide();
@@ -1141,7 +999,7 @@ void WindowSwitcher::syncSelection(bool animate) {
 
     if (target.visible) {
       tile->bind(
-          renderer, m_windows[windowIndex], pendingThumbnailKeys.contains(identityKeyForEntry(m_windows[windowIndex])),
+          renderer, m_windows[windowIndex], pendingThumbnailKeys.contains(m_windows[windowIndex].windowId),
           target.depth, target.showCaption, target.wideCaption, target.iconPlacement, target.closePlacement
       );
       tile->setCardSize(target.width, target.height);
@@ -1447,8 +1305,7 @@ bool WindowSwitcher::onPointerEvent(const PointerEvent& event) {
   }
 
   Instance* target = m_instance;
-  const bool onTarget =
-      (event.surface != nullptr || m_platform->isX11()) && event.surface == target->surface->surfaceHandle();
+  const bool onTarget = event.surface == target->surface->surfaceHandle();
 
   switch (event.type) {
   case PointerEvent::Type::Enter:
@@ -1513,13 +1370,7 @@ void WindowSwitcher::ensureSurface() {
   if (m_displayConnection == nullptr || m_renderContext == nullptr || m_platform == nullptr) {
     return;
   }
-  const auto* output = m_displayConnection->findOutputByHandle(m_output);
-  if (m_platform->isX11()) {
-    output = m_platform->focusedX11Output();
-    if (output == nullptr && !m_platform->outputs().empty()) {
-      output = &m_platform->outputs().front();
-    }
-  }
+  const auto* output = switcherOutput(*m_platform);
   if (output == nullptr || !output->hasUsableGeometry()) {
     return;
   }
@@ -1579,9 +1430,7 @@ void WindowSwitcher::ensureSurface() {
   }
 
   m_instance = inst.release();
-  if (m_platform->isX11()) {
-    m_instance->surface->grabX11Input(true, [this](const KeyboardEvent& event) { onKeyboardEvent(event); }, false);
-  }
+  m_instance->surface->grabX11Input(true, [this](const KeyboardEvent& event) { onKeyboardEvent(event); }, false);
 }
 
 void WindowSwitcher::destroySurface() {

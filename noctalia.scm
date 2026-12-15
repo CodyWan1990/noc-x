@@ -23,6 +23,7 @@
   ;; Guix build systems
   #:use-module (guix build-system meson)
   ;; Guix packages
+  #:use-module (gnu packages)
   #:use-module (gnu packages calendar)
   #:use-module (gnu packages cpp)
   #:use-module (gnu packages crypto)
@@ -95,7 +96,6 @@
            libwebp
            libxkbcommon
            libxml2
-           linux-pam
            md4c
            mesa
            nlohmann-json
@@ -108,6 +108,15 @@
            tomlplusplus
            libx11
            libxcb
+           (specification->package "xcb-util")
+           (specification->package "xcb-util-image")
+           (specification->package "xcb-util-renderutil")
+           (specification->package "pixman")
+           (specification->package "libepoxy")
+           (specification->package "libev")
+           (specification->package "libconfig")
+           (specification->package "pcre2")
+           (specification->package "uthash")
            libxext
            libxrandr
            wireplumber))

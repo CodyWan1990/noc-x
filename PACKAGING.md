@@ -68,16 +68,14 @@ meson install -C build --no-rebuild --destdir "$PWD/package-root"
 - `jemalloc`: recommended on glibc; Meson feature option `-Djemalloc=auto|enabled|disabled`. Only used on glibc builds.
 - `system_libraries`: `-Dsystem_libraries=true` links system copies of the vendored libraries instead of building `third_party/`. See [Vendored](#vendored-no-system-package) for the expected layout.
 - `-Dnx_picom=false` omits the bundled compositor. Its profile defaults to `~/.config/nx-picom/nx-picom.conf`.
-- The pam_service option only affects the bundled PAM helper. X11 locking uses i3lock.
 
-Prefix/datadir are baked into the binary via `NOCTALIA_INSTALL_PREFIX` / `NOCTALIA_INSTALL_DATADIR`, and the PAM helper path (from libexecdir) via `NOCTALIA_PAM_HELPER`. Install with the same prefix you configured.
+Prefix/datadir are baked into the binary via `NOCTALIA_INSTALL_PREFIX` / `NOCTALIA_INSTALL_DATADIR`. Install with the same prefix you configured.
 
 ### Installed layout
 
 ```text
 <prefix>/bin/noc-x
 <prefix>/bin/nx-picom
-<prefix>/libexec/noctalia/noctalia-pam-helper
 <prefix>/share/noc-x/assets/...
 <prefix>/share/applications/dev.noctalia.Noctalia.desktop
 <prefix>/share/applications/dev.noctalia.Noctalia.Annotator.desktop
@@ -94,7 +92,6 @@ Besides the prefix layout above, portable bundle layouts are supported:
 bundle/
   noc-x
   nx-picom
-  noctalia-pam-helper
   assets/
 ```
 
@@ -102,7 +99,6 @@ bundle/
 bundle/
   bin/noc-x
   bin/nx-picom
-  bin/noctalia-pam-helper
   share/noc-x/assets/
 ```
 
@@ -126,8 +122,6 @@ The shared UI library's own assets (the glyph font and its metadata, `lib/assets
 A candidate is only accepted if it contains `fonts/noctalia-tabler.ttf` and `fonts/tabler.json`. If none qualifies, Noc-X exits with an error.
 
 To run tests from an out-of-tree build directory, set both `NOCTALIA_APP_ASSETS_DIR=<src>/assets` and `NOCTALIA_LIBRARY_ASSETS_DIR=<src>/lib/assets`.
-
-`noctalia-pam-helper` is looked up next to the executable first, then at the compiled install path (`<prefix>/<libexecdir>/noctalia/noctalia-pam-helper`). `NOCTALIA_PAM_HELPER_PATH`, when set, must be the absolute path of the helper and replaces both lookups; a value that is not executable is an error, not a fallback.
 
 Meson leaves systemd activation to the packager. The sample user service is included with the shell assets.
 
@@ -191,7 +185,7 @@ Vendored versions: Wuffs 0.4.0-alpha.9, Luau 0.742 (0.724 also builds), fzy 1.1,
 | `sound-theme-freedesktop`                    | Shell sounds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `libheif` (`libheif.so.1`)                   | Optional but recommended: HEIC, HEIF, and AVIF decoding for wallpapers, thumbnails, clipboard previews, and notification images. Loaded with `dlopen` on first use, so it is neither a build dependency nor a link dependency; declare it as a weak dependency (Arch `optdepends`, Debian/Fedora `Recommends`). AVIF needs libheif's dav1d or aom decoder plugin; HEIC needs an HEVC decoder plugin such as libde265. Fedora's main `libheif` lacks the HEVC decoder; RPM Fusion's `libheif-freeworld` provides it. |
 
-X11 session locking uses i3lock and its system authentication configuration. The bundled PAM helper does not control i3lock.
+X11 session locking uses i3lock and its system authentication configuration.
 
 ## Startup and IPC
 

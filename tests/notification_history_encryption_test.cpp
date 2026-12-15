@@ -4,12 +4,16 @@
 #include "notification_history_test_utils.h"
 #include "util/file_utils.h"
 
+#include <cerrno>
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <set>
 #include <string>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace {
@@ -145,15 +149,27 @@ namespace {
     std::uint64_t serial = 0;
 
     // An atomic-write failure preserves the source manifest and every old sidecar.
-    fs::create_directory(path.string() + ".tmp");
     const auto originalJson = contents(legacy);
     const auto originalPixels = contents(assets / "n_1.rgba");
-    TEST_CHECK(!loadNotificationHistoryFromFile(path, loaded, nextId, serial, key));
+    const auto child = ::fork();
+    TEST_CHECK(child >= 0);
+    if (child == 0) {
+      std::signal(SIGXFSZ, SIG_IGN);
+      const rlimit limit{.rlim_cur = 256, .rlim_max = 256};
+      TEST_CHECK(::setrlimit(RLIMIT_FSIZE, &limit) == 0);
+      TEST_CHECK(!loadNotificationHistoryFromFile(path, loaded, nextId, serial, key));
+      ::_exit(EXIT_SUCCESS);
+    }
+    int status = 0;
+    pid_t waited;
+    do {
+      waited = ::waitpid(child, &status, 0);
+    } while (waited == -1 && errno == EINTR);
+    TEST_CHECK(waited == child && WIFEXITED(status) && WEXITSTATUS(status) == EXIT_SUCCESS);
     TEST_CHECK(!fs::exists(path));
     TEST_CHECK(contents(legacy) == originalJson);
     TEST_CHECK(contents(assets / "n_1.rgba") == originalPixels);
     TEST_CHECK(contents(legacy.string() + ".tmp") == "abandoned plaintext write");
-    fs::remove(path.string() + ".tmp");
     TEST_CHECK(loadNotificationHistoryFromFile(path, loaded, nextId, serial, key));
     TEST_CHECK(loaded.size() == 1);
     TEST_CHECK(loaded.front().notification.body == "legacy secret");

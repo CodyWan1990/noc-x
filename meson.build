@@ -93,7 +93,6 @@ md4c_dep            = dependency('md4c')
 nlohmann_dep        = dependency('nlohmann_json')
 tomlplusplus_dep    = dependency('tomlplusplus')
 libical_dep         = dependency('libical')
-pam_dep             = cc.find_library('pam')
 dl_dep              = cpp.find_library('dl', required: false)
 
 jemalloc_option = get_option('jemalloc')
@@ -300,15 +299,9 @@ endif
 
 
 # ── Compile arguments ─────────────────────────────────────────────────────────
-pam_service = get_option('pam_service')
-if pam_service == '' or pam_service.contains('/') or pam_service.contains('"') or pam_service.contains('\\')
-  error('pam_service must be a plain PAM service name, got "@0@"'.format(pam_service))
-endif
-
 _noc_x_compile_definitions = [
   '-DNOCTALIA_INSTALL_PREFIX="' + get_option('prefix') + '"',
   '-DNOCTALIA_INSTALL_DATADIR="' + get_option('datadir') + '"',
-  '-DNOCTALIA_PAM_HELPER="' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper') + '"',
   '-DNOCTALIA_VERSION="' + meson.project_version() + '"',
 ] + jemalloc_cpp_args
 if not get_option('nx_picom')
@@ -344,8 +337,6 @@ _noc_x_sources = files(
   'src/app/shell_library.cpp',
   'src/app/main_loop.cpp',
   'src/app/single_instance_lock.cpp',
-  'src/auth/fingerprint_authenticator.cpp',
-  'src/auth/pam_authenticator.cpp',
   'src/calendar/caldav_client.cpp',
   'src/calendar/caldav_discovery.cpp',
   'src/calendar/calendar_cache.cpp',
@@ -681,6 +672,7 @@ _noc_x_sources = files(
   'src/shell/dialogs/glyph_picker_dialog_popup.cpp',
   'src/shell/dialogs/layer_popup_host.cpp',
   'src/shell/dialogs/search_picker_popup.cpp',
+  'src/shell/bar/desktop_icon_index.cpp',
   'src/shell/bar/widget.cpp',
   'src/shell/bar/widget_action.cpp',
   'src/shell/bar/widget_action_dispatcher.cpp',
@@ -901,7 +893,6 @@ _noc_x_system_dependencies = [
   wireplumber_dep,
   curl_dep,
   libqalculate_dep,
-  pam_dep,
   nlohmann_dep,
   libxml2_dep,
   libical_dep,
@@ -972,22 +963,7 @@ install_subdir('lib/assets',
   install_dir: get_option('datadir') / 'noc-x',
 )
 
-# PAM runs in its own small executable so distributions can grant it the
-# privileges their PAM stack needs (e.g. setgid for a password-check helper)
-# without extending them to the shell. Keep its dependencies to libpam.
-noc_x_pam_helper = executable('noctalia-pam-helper',
-  sources: files('src/auth/pam_helper_main.cpp'),
-  dependencies: [pam_dep],
-  include_directories: include_directories('src'),
-  cpp_args: [
-    '-Wall', '-Wextra', '-Wno-missing-field-initializers', '-Wpedantic', '-Wconversion', '-Wshadow',
-    '-DNOCTALIA_PAM_SERVICE="' + pam_service + '"',
-  ],
-  install: true,
-  install_dir: get_option('libexecdir') / 'noctalia',
-)
-
-shell_targets = [noc_x_exe, noc_x_pam_helper]
+shell_targets = [noc_x_exe]
 if get_option('nx_picom')
   nx_picom = subproject('nx-picom', default_options: ['unittest=' + build_tests.to_string()]).get_variable('picom')
   shell_targets += [nx_picom]
@@ -1296,11 +1272,6 @@ if build_tests
     dependencies: noc_x_core_dep,
     override_options: ['b_ndebug=false'],
   )
-  fingerprint_integration_exe = executable('fingerprint_authenticator_integration_test',
-    sources: files('tests/fingerprint_authenticator_integration_test.cpp'),
-    dependencies: noc_x_core_dep,
-    override_options: ['b_ndebug=false'],
-  )
   dbus_run_session = find_program('dbus-run-session', required: false)
   polkit_agent_test_exe = executable('polkit_agent_test',
     sources: files('tests/polkit_agent_test.cpp'),
@@ -1368,15 +1339,6 @@ if build_tests
       args: ['--', tray_signal_sender_integration_exe.full_path()],
       depends: tray_signal_sender_integration_exe,
     )
-    test('fingerprint_authenticator_integration',
-      dbus_run_session,
-      args: [
-        '--', 'sh', '-c',
-        'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; exec "$1"',
-        'sh', fingerprint_integration_exe.full_path(),
-      ],
-      depends: fingerprint_integration_exe,
-    )
   endif
 
   bluetooth_property_integration_exe = executable('bluetooth_property_integration_test',
@@ -1443,6 +1405,9 @@ if build_tests
 
   x11_test_python = find_program('python3', required: false)
   if x11_test_python.found()
+    test('dmenu_cli', x11_test_python,
+      args: ['-B', meson.current_source_dir() / 'tests/dmenu_cli_test.py', noc_x_exe.full_path()],
+      depends: noc_x_exe)
     foreach component : ['bspwm', 'bspwm_colors', 'sxhkd', 'displays', 'toolkits']
       test('x11_' + component, x11_test_python,
         args: ['-B', meson.current_source_dir() / ('tests/x11_' + component + '_test.py')])

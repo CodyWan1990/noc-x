@@ -48,7 +48,6 @@ public:
   std::optional<WindowMinimizeState> windowMinimizeState(std::string_view windowId) const override;
   bool minimizeWindowById(const std::string& windowId) override;
   bool focusOutput(const std::string& outputName);
-  bool moveWindowToOutput(const std::string& windowId, const std::string& outputName);
   bool requestSessionExit();
 
   int pollFd() const noexcept override { return m_eventFd; }

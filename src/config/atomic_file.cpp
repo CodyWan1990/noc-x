@@ -2,6 +2,8 @@
 
 #include <cerrno>
 #include <fcntl.h>
+#include <glib.h>
+#include <string>
 #include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
@@ -120,8 +122,8 @@ bool writeTextFileAtomic(
     }
   }
 
-  const std::filesystem::path tmpPath = target->path.string() + ".tmp";
-  int fd = ::open(tmpPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode.has_value() ? toMode(*mode) : 0666);
+  auto tmpPath = (parent / ".noc-x-XXXXXX").string();
+  int fd = g_mkstemp_full(tmpPath.data(), O_WRONLY | O_CLOEXEC, mode ? static_cast<int>(toMode(*mode)) : 0666);
   if (fd < 0) {
     const int error = errno;
     if (fallback == AtomicWriteFallback::ExistingFile

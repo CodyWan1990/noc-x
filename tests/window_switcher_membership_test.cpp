@@ -70,28 +70,14 @@ namespace {
     TEST_CHECK(listsWindows({membership}, {"w2"}));
   }
 
-  void testOverlayWorkspaceReplacesTheActiveWorkspace() {
-    OutputMembership membership;
-    membership.workspaces = {workspace("8", "8", 0, true)};
-    membership.overlayKeys = {"special:magic"};
-    membership.assignments = {assignment("behind", "8"), assignment("scratch", "special:magic")};
-
-    TEST_CHECK(listsWindows({membership}, {"scratch"}));
-    // Overlay keys live in the assignment namespace: a regular key must not slip through.
-    TEST_CHECK(!switcher_membership::assignmentOnVisibleWorkspace(membership, "8"));
-  }
-
-  void testOverlayIsScopedToItsOutput() {
+  void testHiddenWorkspaceDoesNotLeakIntoAnotherOutput() {
     OutputMembership left;
-    left.workspaces = {workspace("1", "1", 0, true)};
-    left.overlayKeys = {"special:magic"};
-    left.assignments = {assignment("left-regular", "1"), assignment("left-scratch", "special:magic")};
-
+    left.workspaces = {workspace("0x01", "code", 1, true), workspace("0x02", "chat", 2, false)};
+    left.assignments = {assignment("chat", "0x02")};
     OutputMembership right;
-    right.workspaces = {workspace("1", "1", 0, true)};
-    right.assignments = {assignment("right-regular", "1")};
-
-    TEST_CHECK(listsWindows({left, right}, {"left-scratch", "right-regular"}));
+    right.workspaces = {workspace("0x03", "chat", 1, true)};
+    right.assignments = {assignment("other", "0x03")};
+    TEST_CHECK(listsWindows({left, right}, {"other"}));
   }
 
   // A window tagged onto several workspaces stays listed as long as one of them shows.
@@ -175,8 +161,7 @@ int main() {
   testNumberedWorkspaceNames();
   testNamedWorkspaceKeys();
   testKeepsOnlyTheActiveWorkspace();
-  testOverlayWorkspaceReplacesTheActiveWorkspace();
-  testOverlayIsScopedToItsOutput();
+  testHiddenWorkspaceDoesNotLeakIntoAnotherOutput();
   testWindowOnSeveralWorkspaces();
   testIdenticalTagIdsAreJudgedPerOutput();
   testFocusIsOnlyAFallback();

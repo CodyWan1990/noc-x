@@ -16,7 +16,6 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 
 namespace {
@@ -122,12 +121,8 @@ void CompositorPlatform::setCursorShape(std::uint32_t serial, std::uint32_t shap
   m_displayConnection.setCursorShape(serial, shape);
 }
 
-OutputHandle* CompositorPlatform::focusedInteractiveOutput(std::chrono::milliseconds) const {
-  return activeToplevelOutput();
-}
-
-OutputHandle* CompositorPlatform::preferredInteractiveOutput(std::chrono::milliseconds pointerMaxAge) const {
-  if (OutputHandle* focused = focusedInteractiveOutput(pointerMaxAge); focused != nullptr) {
+OutputHandle* CompositorPlatform::preferredInteractiveOutput() const {
+  if (OutputHandle* focused = activeToplevelOutput(); focused != nullptr) {
     return focused;
   }
 
@@ -150,9 +145,6 @@ std::optional<ActiveToplevel> CompositorPlatform::activeToplevel() const {
 bool CompositorPlatform::hasFullscreenToplevel() const { return m_bspwm->hasFullscreenToplevel(); }
 
 const DisplayOutput* CompositorPlatform::focusedX11Output() const {
-  if (m_bspwm == nullptr) {
-    return nullptr;
-  }
   const auto& current = outputs();
   const auto focused = std::ranges::find_if(current, [this](const auto& output) {
     return m_bspwm->isFocusedOutput(output.connectorName);
@@ -207,29 +199,7 @@ std::vector<ToplevelInfo> CompositorPlatform::windowsWithoutAppId(OutputHandle* 
   return result;
 }
 
-std::vector<ToplevelInfo> CompositorPlatform::enrichedWindowsForApp(
-    const std::string& idLower, const std::string& wmClassLower, OutputHandle* outputFilter
-) const {
-  return windowsForApp(idLower, wmClassLower, outputFilter);
-}
-
-std::vector<ToplevelInfo> CompositorPlatform::enrichedWindowsWithoutAppId(OutputHandle* outputFilter) const {
-  return windowsWithoutAppId(outputFilter);
-}
-
 bool CompositorPlatform::hasExactWindowIdentity() const noexcept { return m_bspwm->hasExactWindowIdentity(); }
-
-void CompositorPlatform::activateToplevelForAppId(std::string_view appId) {
-  if (appId.empty()) {
-    return;
-  }
-  const std::string idLower = StringUtils::toLower(appId);
-  const auto windows = windowsForApp(idLower, idLower);
-  if (windows.empty()) {
-    return;
-  }
-  activateToplevelInfo(windows.back());
-}
 
 void CompositorPlatform::activateToplevelInfo(const ToplevelInfo& window) {
   if (!window.identifier.empty()) {
@@ -257,32 +227,6 @@ void CompositorPlatform::activateOrMinimizeToplevelInfo(const ToplevelInfo& wind
     return;
   }
   activateToplevelInfo(window);
-}
-
-std::optional<bool> CompositorPlatform::hasUnminimizedToplevels(OutputHandle* outputFilter) const {
-  bool sawWindow = false;
-  bool unknown = false;
-  const auto inspect = [&](const std::vector<ToplevelInfo>& windows) {
-    for (const auto& window : windows) {
-      sawWindow = true;
-      if (!window.minimizeState.has_value()) {
-        unknown = true;
-      } else if (!window.minimizeState->minimized) {
-        return true;
-      }
-    }
-    return false;
-  };
-  for (const auto& appId : runningAppIds(outputFilter)) {
-    const auto lower = StringUtils::toLower(appId);
-    if (inspect(enrichedWindowsForApp(lower, lower, outputFilter))) {
-      return true;
-    }
-  }
-  if (inspect(enrichedWindowsWithoutAppId(outputFilter))) {
-    return true;
-  }
-  return sawWindow && !unknown ? std::optional(false) : std::nullopt;
 }
 
 void CompositorPlatform::closeToplevelInfo(const ToplevelInfo& window) {
@@ -315,17 +259,6 @@ void CompositorPlatform::dispatchToplevelsChanged() {
   }
 }
 
-std::optional<std::string> CompositorPlatform::compositorWindowIdForToplevelInfo(const ToplevelInfo& info) const {
-  if (m_bspwm->findWindow(info.identifier) != nullptr) {
-    return info.identifier;
-  }
-  return std::nullopt;
-}
-
-bool CompositorPlatform::isCompositorWindowIdKnown(const std::string_view windowId) const {
-  return m_bspwm->findWindow(windowId) != nullptr;
-}
-
 std::optional<std::string> CompositorPlatform::focusedCompositorWindowId() const { return m_bspwm->focusedWindowId(); }
 
 void CompositorPlatform::setWorkspaceChangeCallback(ChangeCallback callback) {
@@ -347,13 +280,6 @@ void CompositorPlatform::setWorkspaceChangeCallback(ChangeCallback callback) {
   };
 
   m_bspwm->setChangeCallback(std::move(wrapper));
-}
-
-void CompositorPlatform::setOverviewChangeCallback(ChangeCallback callback) {
-  m_overviewChangeCallback = std::move(callback);
-  if (m_bspwm != nullptr) {
-    m_bspwm->setOverviewChangeCallback(m_overviewChangeCallback);
-  }
 }
 
 void CompositorPlatform::activateWorkspace(const std::string& id) { m_bspwm->activate(id); }
@@ -381,14 +307,11 @@ std::size_t CompositorPlatform::addWorkspacePollFds(std::vector<pollfd>& fds) co
 int CompositorPlatform::workspacePollTimeoutMs() const noexcept { return m_bspwm->pollTimeoutMs(); }
 
 void CompositorPlatform::dispatchWorkspacePoll(const std::vector<pollfd>& fds, std::size_t startIdx) {
-  std::size_t index = startIdx;
-  if (m_bspwm != nullptr) {
-    short revents = 0;
-    if (m_bspwm->pollFd() >= 0 && index < fds.size() && fds[index].fd == m_bspwm->pollFd()) {
-      revents = fds[index].revents;
-    }
-    m_bspwm->dispatchPoll(revents);
+  short revents = 0;
+  if (m_bspwm->pollFd() >= 0 && startIdx < fds.size() && fds[startIdx].fd == m_bspwm->pollFd()) {
+    revents = fds[startIdx].revents;
   }
+  m_bspwm->dispatchPoll(revents);
 }
 
 std::vector<Workspace> CompositorPlatform::workspaces() const { return workspaces(nullptr); }
@@ -483,10 +406,7 @@ CompositorPlatform::appIdsByWorkspace(OutputHandle* outputFilter) const {
 }
 
 std::vector<std::string> CompositorPlatform::workspaceDisplayKeys(OutputHandle* outputFilter) const {
-  if (m_bspwm != nullptr) {
-    return m_bspwm->workspaceKeys(connectorNameForOutput(outputFilter));
-  }
-  return {};
+  return m_bspwm->workspaceKeys(connectorNameForOutput(outputFilter));
 }
 
 std::vector<WorkspaceWindowAssignment>
@@ -523,14 +443,6 @@ CompositorPlatform::workspaceWindowAssignments(const std::string& connector) con
   return result;
 }
 
-std::vector<std::string> CompositorPlatform::openOverlayWorkspaceKeys(OutputHandle* outputFilter) const {
-  return m_bspwm->openOverlayWorkspaceKeys(outputFilter);
-}
-
-bool CompositorPlatform::hasOnScreenOverlay(OutputHandle* outputFilter) const {
-  return m_bspwm != nullptr && m_bspwm->hasOnScreenOverlay(connectorNameForOutput(outputFilter));
-}
-
 bool CompositorPlatform::supportsTaskbarWorkspaceGrouping() const noexcept {
   return !m_bspwm->workspaceKeys({}).empty();
 }
@@ -548,12 +460,6 @@ void CompositorPlatform::prepareAppLaunchOnOutput(OutputHandle* output) {
 void CompositorPlatform::prepareAppLaunchOnOutput(const std::string& connector) {
   if (!connector.empty()) {
     (void)m_bspwm->focusOutput(connector);
-  }
-}
-
-void CompositorPlatform::moveToplevelToOutput(const ToplevelInfo& window, OutputHandle* output) {
-  if (output != nullptr) {
-    (void)m_bspwm->moveWindowToOutput(window.identifier, connectorNameForOutput(output));
   }
 }
 
@@ -594,41 +500,10 @@ void CompositorPlatform::setKeyboardLayoutChangeCallback(ChangeCallback callback
   }
 }
 
-void CompositorPlatform::addKeyboardLayoutPollFds(std::vector<pollfd>& fds) const {
-  if (m_keyboardLayoutBackend != nullptr && m_keyboardLayoutBackend->pollFd() >= 0) {
-    fds.push_back(
-        {.fd = m_keyboardLayoutBackend->pollFd(), .events = m_keyboardLayoutBackend->pollEvents(), .revents = 0}
-    );
-  }
-}
-
-void CompositorPlatform::dispatchKeyboardLayoutPoll(const std::vector<pollfd>& fds, std::size_t startIdx) {
-  if (m_keyboardLayoutBackend != nullptr && m_keyboardLayoutBackend->pollFd() >= 0 && startIdx < fds.size()) {
-    m_keyboardLayoutBackend->dispatchPoll(fds[startIdx].revents);
-  }
-}
-
 bool CompositorPlatform::requestSessionExit() const { return m_bspwm->requestSessionExit(); }
 
 bool CompositorPlatform::setOutputPower(bool on) const {
-  if (!m_displayConnection.x11Connection || !m_displayConnection.x11Connection->setPower(on)) {
-    return false;
-  }
-  m_lastRequestedOutputPowerState = on;
-  return true;
-}
-
-bool CompositorPlatform::shouldSuppressLockTransition() const { return m_lastRequestedOutputPowerState == false; }
-
-bool CompositorPlatform::tracksOverviewState() const noexcept { return m_bspwm->canTrackOverviewState(); }
-
-bool CompositorPlatform::hasOverviewState() const noexcept { return m_bspwm->hasOverviewState(); }
-
-bool CompositorPlatform::isOverviewOpen() const noexcept {
-  if (m_bspwm == nullptr || !m_bspwm->hasOverviewState()) {
-    return true;
-  }
-  return m_bspwm->isOverviewOpen();
+  return m_displayConnection.x11Connection && m_displayConnection.x11Connection->setPower(on);
 }
 
 std::string CompositorPlatform::connectorNameForOutput(OutputHandle* output) const {

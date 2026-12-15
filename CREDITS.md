@@ -42,7 +42,6 @@ Provided by system packages at build time and linked dynamically where applicabl
 - **[stb](https://github.com/nothings/stb)** — Header-only image resizing and writing utilities (MIT / public domain)
 - **[toml++](https://github.com/marzer/tomlplusplus)** — TOML parser (MIT)
 - **[polkit](https://gitlab.freedesktop.org/polkit/polkit)** (`polkit-agent`, `polkit-gobject`) — Authentication agent
-- **[Linux-PAM](https://github.com/linux-pam/linux-pam)** — Lockscreen authentication
 - **[jemalloc](https://jemalloc.net/)** — Optional memory allocator used on glibc builds when detected
 
 ## Bundled compositor

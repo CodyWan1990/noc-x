@@ -141,15 +141,12 @@ int main() {
   TEST_CHECK(renderer.textures.uploads == 1);
   TEST_CHECK(renderer.textures.releases == 0);
 
-  tile.markLayoutDirty();
-  tile.layout(renderer);
-  TEST_CHECK(renderer.textures.uploads == 1);
-  TEST_CHECK(renderer.textures.releases == 0);
-
-  tile.markLayoutDirty();
-  tile.layout(renderer);
-  TEST_CHECK(renderer.textures.uploads == 1);
-  TEST_CHECK(renderer.textures.releases == 0);
+  for (int i = 0; i < 2; ++i) {
+    tile.markLayoutDirty();
+    tile.layout(renderer);
+    TEST_CHECK(renderer.textures.uploads == 1);
+    TEST_CHECK(renderer.textures.releases == 0);
+  }
 
   // Replacing the raw icon with a new serial must release the old texture and upload the new one.
   entry.iconPixels = makePixels(2, 0x80);

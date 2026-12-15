@@ -2,8 +2,8 @@
 
 #include "compositors/compositor_platform.h"
 #include "render/animation/animation_manager.h"
+#include "shell/bar/desktop_icon_index.h"
 #include "shell/bar/widget.h"
-#include "system/icon_resolver.h"
 #include "ui/palette.h"
 #include "ui/signal.h"
 
@@ -11,7 +11,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 class Box;
@@ -90,13 +89,11 @@ private:
   // The workspace name, unless the pill already shows it in full. Empty means no tooltip.
   static std::string workspaceTooltipText(const Workspace& workspace, const std::string& label, bool showLabel);
   std::string activeWindowAppId() const;
-  std::string resolveIconPath(const std::string& appId);
   float focusedPillIconSize() const noexcept;
   float focusedPillDotSize() const noexcept;
   float focusedPillActiveMainAxisSize(
       float textWidth, float textHeight, bool showLabel, bool hasIcon, float baseSize, float padding
   ) const noexcept;
-  void buildDesktopIconIndex();
   void syncActiveWindowIcon(Renderer& renderer, Item& item);
   bool shouldShowWorkspaceLabel(const Workspace& workspace, std::string_view label) const noexcept;
   bool isMinimal() const noexcept { return m_style == WorkspacesStyle::Minimal; }
@@ -186,9 +183,7 @@ private:
   bool m_changeColorOnHover = true;
   std::uint32_t m_lastFocusedOutput = 0;
   std::string m_cachedActiveWindowAppId;
-  IconResolver m_iconResolver;
-  std::unordered_map<std::string, std::string> m_appIcons;
-  std::uint64_t m_desktopEntriesVersion = 0;
+  DesktopIconIndex m_icons;
   Node* m_container = nullptr;
   std::vector<WorkspaceState> m_cachedState;
   std::vector<Item> m_items;

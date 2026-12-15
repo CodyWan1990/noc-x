@@ -32,8 +32,6 @@ struct ThumbnailTarget {
 };
 
 struct WindowSwitcherEntry {
-  // Switcher bookkeeping only; never pass this process-local key to compositor APIs.
-  std::string identityKey;
   std::string windowId;
   std::string title;
   std::string appId;

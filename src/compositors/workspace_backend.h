@@ -57,12 +57,6 @@ public:
   virtual void setOutputNameResolver(Resolver resolver) = 0;
 };
 
-class WorkspaceSocketConnector {
-public:
-  virtual ~WorkspaceSocketConnector() = default;
-  [[nodiscard]] virtual bool connectSocket() = 0;
-};
-
 namespace compositors {
 
   class WorkspaceMetadataBackend {
@@ -74,16 +68,12 @@ namespace compositors {
     // Overrides take ownership of the callback.
     // NOLINTNEXTLINE(performance-unnecessary-value-param)
     virtual void setWindowChangeCallback(ChangeCallback callback) { (void)callback; }
-    // Overrides take ownership of the callback.
-    // NOLINTNEXTLINE(performance-unnecessary-value-param)
-    virtual void setOverviewChangeCallback(ChangeCallback callback) { (void)callback; }
     virtual int pollFd() const noexcept { return -1; }
     virtual short pollEvents() const noexcept { return POLLIN | POLLHUP | POLLERR; }
     virtual int pollTimeoutMs() const noexcept { return -1; }
     virtual void dispatchPoll(short /*revents*/) {}
     virtual void apply(std::vector<Workspace>& /*workspaces*/, const std::string& /*outputName*/ = {}) const {}
     virtual std::vector<std::string> workspaceKeys(const std::string& /*outputName*/ = {}) const { return {}; }
-    virtual bool hasOnScreenOverlay(const std::string& /*outputName*/ = {}) const { return false; }
     virtual std::unordered_map<std::string, std::vector<std::string>>
     appIdsByWorkspace(const std::string& /*outputName*/ = {}) const {
       return {};
@@ -98,9 +88,6 @@ namespace compositors {
       return std::nullopt;
     }
     virtual bool minimizeWindowById(const std::string& /*windowId*/) { return false; }
-    virtual bool canTrackOverviewState() const noexcept { return false; }
-    virtual bool hasOverviewState() const noexcept { return false; }
-    virtual bool isOverviewOpen() const noexcept { return true; }
     virtual void cleanup() = 0;
   };
 
@@ -122,9 +109,5 @@ public:
     return {};
   }
   virtual std::vector<WorkspaceWindow> workspaceWindows(OutputHandle* /*output*/) const { return {}; }
-  virtual std::vector<std::string> openOverlayWorkspaceKeys(OutputHandle* /*output*/) const { return {}; }
   virtual void focusWindow(const std::string& /*windowId*/) {}
-  virtual std::optional<std::string> focusedExtToplevelIdentifier() const { return std::nullopt; }
-  // True only when this compositor is connected and observed publishing the identifier.
-  virtual bool publishesExtToplevelIdentity() const noexcept { return false; }
 };

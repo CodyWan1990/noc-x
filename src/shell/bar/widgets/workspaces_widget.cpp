@@ -10,10 +10,6 @@
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
 #include "shell/app_icon_colorization_settings.h"
-#include "system/app_identity.h"
-#include "system/desktop_entry.h"
-#include "system/icon_resolver.h"
-#include "system/internal_app_metadata.h"
 #include "ui/builders.h"
 #include "ui/controls/image.h"
 #include "ui/style.h"
@@ -78,9 +74,7 @@ WorkspacesWidget::WorkspacesWidget(
       m_inactivePillSize(std::clamp(options.inactivePillSize, 0.25F, 8.0F)), m_style(options.style),
       m_focusedOutputOnly(options.focusedOutputOnly), m_changeColorOnHover(options.changeColorOnHover),
       m_focusedColor(options.focusedColor), m_occupiedColor(options.occupiedColor), m_emptyColor(options.emptyColor),
-      m_urgentColor(options.urgentColor), m_separatorColor(options.separatorColor) {
-  buildDesktopIconIndex();
-}
+      m_urgentColor(options.urgentColor), m_separatorColor(options.separatorColor) {}
 
 // Precedence: the master switch wins everywhere, then the style's own annotation
 // rule, then label content, then the occupied filter. FocusHint annotates only the
@@ -275,11 +269,7 @@ void WorkspacesWidget::doUpdate(Renderer& renderer) {
   bool activeChange = false;
   bool hideWhenEmptyTransition = false;
   if (showsActiveIcon()) {
-    const auto desktopVersion = desktopEntriesVersion();
-    if (desktopVersion != m_desktopEntriesVersion) {
-      buildDesktopIconIndex();
-      activeChange = true;
-    }
+    activeChange = m_icons.refresh();
     const std::string nextActiveWindowAppId = activeWindowAppId();
     if (nextActiveWindowAppId != m_cachedActiveWindowAppId) {
       m_cachedActiveWindowAppId = nextActiveWindowAppId;
@@ -1317,9 +1307,6 @@ std::string WorkspacesWidget::activeWindowAppId() const {
     return {};
   }
   const auto* toplevelOutput = m_platform.focusedX11Output();
-  if (toplevelOutput == nullptr) {
-    toplevelOutput = m_platform.findOutputByHandle(m_platform.activeToplevelOutput());
-  }
   if (toplevelOutput != nullptr && toplevelOutput->name != m_output) {
     return {};
   }
@@ -1348,93 +1335,6 @@ float WorkspacesWidget::focusedPillActiveMainAxisSize(
   return std::max(minActive, textExtent + iconReserve + padding);
 }
 
-void WorkspacesWidget::buildDesktopIconIndex() {
-  m_appIcons.clear();
-  auto addIndexKey = [this](std::string_view key, const std::string& icon) {
-    if (key.empty() || icon.empty()) {
-      return;
-    }
-    m_appIcons.try_emplace(std::string{key}, icon);
-    m_appIcons.try_emplace(StringUtils::toLower(key), icon);
-  };
-
-  const auto& entries = desktopEntries();
-  for (const auto& entry : entries) {
-    if (entry.id.empty() || entry.icon.empty()) {
-      continue;
-    }
-
-    addIndexKey(entry.id, entry.icon);
-    if (const auto dot = entry.id.rfind('.'); dot != std::string::npos && dot + 1 < entry.id.size()) {
-      addIndexKey(entry.id.substr(dot + 1), entry.icon);
-    }
-    if (const auto dash = entry.id.rfind('-'); dash != std::string::npos && dash + 1 < entry.id.size()) {
-      const std::string suffix = entry.id.substr(dash + 1);
-      if (suffix == "bin" || suffix == "desktop") {
-        addIndexKey(entry.id.substr(0, dash), entry.icon);
-      }
-    }
-    if (!entry.startupWmClass.empty()) {
-      addIndexKey(entry.startupWmClass, entry.icon);
-    }
-  }
-  m_desktopEntriesVersion = desktopEntriesVersion();
-}
-
-std::string WorkspacesWidget::resolveIconPath(const std::string& appId) {
-  if (appId.empty()) {
-    return {};
-  }
-
-  if (const auto internal = internal_apps::metadataForAppId(appId); internal.has_value()) {
-    return internal->iconPath;
-  }
-
-  if (const auto entry = app_identity::findDesktopEntry(appId, desktopEntries());
-      entry.has_value() && !entry->icon.empty()) {
-    const int iconTargetSize = static_cast<int>(std::round(focusedPillIconSize() * 2.0F));
-    const std::string& resolved = m_iconResolver.resolve(entry->icon, iconTargetSize);
-    if (!resolved.empty()) {
-      return resolved;
-    }
-  }
-
-  const int iconTargetSize = static_cast<int>(std::round(focusedPillIconSize() * 2.0F));
-  auto resolveByName = [this, iconTargetSize](const std::string& name) -> std::string {
-    if (name.empty()) {
-      return {};
-    }
-    return m_iconResolver.resolve(name, iconTargetSize);
-  };
-
-  if (auto it = m_appIcons.find(appId); it != m_appIcons.end()) {
-    const auto path = resolveByName(it->second);
-    if (!path.empty()) {
-      return path;
-    }
-  }
-
-  const std::string appIdLower = StringUtils::toLower(appId);
-  if (auto it = m_appIcons.find(appIdLower); it != m_appIcons.end()) {
-    const auto path = resolveByName(it->second);
-    if (!path.empty()) {
-      return path;
-    }
-  }
-
-  if (const auto slash = appId.find_last_of('/'); slash != std::string::npos && slash + 1 < appId.size()) {
-    const std::string tail = appId.substr(slash + 1);
-    if (auto it = m_appIcons.find(tail); it != m_appIcons.end()) {
-      const auto path = resolveByName(it->second);
-      if (!path.empty()) {
-        return path;
-      }
-    }
-  }
-
-  return resolveByName(appId);
-}
-
 void WorkspacesWidget::syncActiveWindowIcon(Renderer& renderer, Item& item) {
   if (!showsActiveIcon() || item.icon == nullptr) {
     return;
@@ -1456,7 +1356,7 @@ void WorkspacesWidget::syncActiveWindowIcon(Renderer& renderer, Item& item) {
   );
 
   const std::string appId = activeWindowAppId();
-  const std::string iconPath = appId.empty() ? std::string{} : resolveIconPath(appId);
+  const std::string iconPath = m_icons.resolve(appId, static_cast<int>(std::round(focusedPillIconSize() * 2.0F)));
   const bool forceReload = m_iconColorizeRefreshPending;
   if (!forceReload && iconPath == item.iconPath) {
     return;

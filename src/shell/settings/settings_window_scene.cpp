@@ -1596,7 +1596,7 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
   const auto env = buildRegistryEnvironment();
   logSettingsProfile("refreshRegistry registryEnvironment", phaseProfileWatch);
   phaseProfileWatch.reset();
-  m_settingsRegistry = settings::buildSettingsRegistry(cfg, nullptr, nullptr, env);
+  m_settingsRegistry = settings::buildSettingsRegistry(cfg, env);
   logSettingsProfile("refreshRegistry registry", phaseProfileWatch);
   phaseProfileWatch.reset();
 

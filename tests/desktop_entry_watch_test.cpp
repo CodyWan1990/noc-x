@@ -1,3 +1,4 @@
+#include "shell/bar/desktop_icon_index.h"
 #include "system/desktop_entry.h"
 #include "tests/test_check.h"
 
@@ -42,12 +43,21 @@ int main() {
 
   TEST_CHECK(hasId(desktopEntries(), "watch-probe"));
 
+  DesktopIconIndex icons;
+  TEST_CHECK(!icons.refresh());
+
   // A refresh must queue nothing for directories it keeps watching: past the queue limit, that overflows into a rescan.
   writeEntry(applications / "nested/watch-probe-added.desktop", "Added Probe");
+  const auto icon = root / "probe.svg";
+  std::ofstream(icon) << "<svg/>";
+  std::ofstream(applications / "nested/watch-probe-added.desktop", std::ios::app) << "Icon=" << icon.string() << '\n';
   TEST_CHECK(watchEventPending());
   checkDesktopEntryReload();
   TEST_CHECK(hasId(desktopEntries(), "watch-probe-added"));
   TEST_CHECK(!watchEventPending());
+  TEST_CHECK(icons.refresh());
+  TEST_CHECK(icons.resolve("WATCH-PROBE-ADDED", 24) == icon.string());
+  TEST_CHECK(icons.resolve("/opt/watch-probe-added", 24) == icon.string());
 
   writeEntry(applications / "nested/watch-probe-later.desktop", "Later Probe");
   TEST_CHECK(watchEventPending());

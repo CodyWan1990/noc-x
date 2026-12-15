@@ -15,6 +15,7 @@
 #include "theme/cli.h"
 #include "theme/firefox_theme/firefox_theme.h"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <clocale>
@@ -273,25 +274,18 @@ int main(int argc, char* argv[]) {
   const bool isDaemonChild = takeDaemonPipeFromEnv();
   bool shouldDaemonize = false;
 
-  for (int i = 1; i < argc; ++i) {
-    if (std::strcmp(argv[i], "--daemon") == 0
-        || std::strcmp(argv[i], "--daemonize") == 0
-        || std::strcmp(argv[i], "-d") == 0) {
+  int first = 1;
+  for (; first < argc; ++first) {
+    const std::string_view flag = argv[first];
+    if (flag == "--daemon" || flag == "--daemonize" || flag == "-d") {
       shouldDaemonize = true;
-      for (int j = i; j < argc - 1; ++j) {
-        argv[j] = argv[j + 1];
-      }
-      --argc;
-      argv[argc] = nullptr;
+    } else if (flag != "--x11") {
       break;
     }
   }
-
-  while (argc >= 2 && std::string_view(argv[1]) == "--x11") {
-    for (int i = 1; i < argc; ++i) {
-      argv[i] = argv[i + 1];
-    }
-    --argc;
+  if (first > 1) {
+    std::move(argv + first, argv + argc + 1, argv + 1);
+    argc -= first - 1;
   }
 
   if (argc >= 2) {

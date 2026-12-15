@@ -467,7 +467,7 @@ void Application::syncPolkitAgent() {
       return;
     }
     if (!m_panelManager.isOpenPanel("polkit")) {
-      OutputHandle* output = m_compositorPlatform.preferredInteractiveOutput(std::chrono::milliseconds(1200));
+      OutputHandle* output = m_compositorPlatform.preferredInteractiveOutput();
       m_panelManager.openPanel("polkit", PanelOpenRequest{.output = output});
       if (!m_panelManager.isOpenPanel("polkit")) {
         m_polkitAgent->cancelRequest();

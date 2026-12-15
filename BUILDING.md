@@ -25,7 +25,7 @@ sudo pacman -S git meson ninja pkgconf gcc just \
   libxkbcommon glib2 \
   libsecret libsodium \
   sdbus-cpp libpipewire wireplumber polkit \
-  pam curl libwebp libjxl libsndfile librsvg \
+  curl libwebp libjxl libsndfile librsvg \
   libqalculate libxml2 \
   md4c tomlplusplus libical \
   nlohmann-json stb \
@@ -44,7 +44,7 @@ sudo dnf install git meson ninja-build pkgconf-pkg-config gcc-c++ just \
   libxkbcommon-devel glib2-devel \
   libsecret-devel libsodium-devel \
   sdbus-cpp-devel pipewire-devel wireplumber-devel \
-  pam-devel polkit-devel libcurl-devel libwebp-devel libjxl-devel libsndfile-devel librsvg2-devel \
+  polkit-devel libcurl-devel libwebp-devel libjxl-devel libsndfile-devel librsvg2-devel \
   libqalculate-devel libxml2-devel \
   md4c-devel tomlplusplus-devel libical-devel \
   json-devel stb_image_resize2-devel stb_image_write-devel \
@@ -64,7 +64,7 @@ sudo zypper install git meson ninja pkg-config gcc-c++ just \
   libxkbcommon-devel glib2-devel \
   libsecret-devel libsodium-devel \
   sdbus-cpp-devel pipewire-devel wireplumber-devel \
-  pam-devel polkit-devel libcurl-devel libwebp-devel libjxl-devel libsndfile-devel librsvg-devel \
+  polkit-devel libcurl-devel libwebp-devel libjxl-devel libsndfile-devel librsvg-devel \
   libqalculate-devel libxml2-devel \
   md4c-devel tomlplusplus-devel libical-devel \
   nlohmann_json-devel stb-devel \
@@ -85,7 +85,7 @@ sudo apt install git meson ninja-build pkg-config g++ just \
   libxkbcommon-dev libglib2.0-dev \
   libsecret-1-dev libsodium-dev \
   libsdbus-c++-dev libpipewire-0.3-dev libwireplumber-0.5-dev \
-  libpam0g-dev libpolkit-agent-1-dev libpolkit-gobject-1-dev \
+  libpolkit-agent-1-dev libpolkit-gobject-1-dev \
   libcurl4-openssl-dev libwebp-dev libjxl-dev libsndfile1-dev librsvg2-dev \
   libqalculate-dev libxml2-dev \
   libmd4c-dev libtomlplusplus-dev libical-dev \
@@ -105,7 +105,7 @@ sudo xbps-install base-devel meson ninja pkg-config git \
   pango-devel fontconfig-devel freetype-devel \
   harfbuzz-devel libxkbcommon-devel pipewire-devel wireplumber-devel \
   libsecret-devel libsodium-devel \
-  libcurl-devel pam-devel libwebp-devel libjxl-devel libsndfile-devel \
+  libcurl-devel libwebp-devel libjxl-devel libsndfile-devel \
   basu-devel sdbus-c++-devel \
   libmd4c-devel tomlplusplus-devel libical-devel \
   json-c++ stb \
@@ -130,7 +130,7 @@ sudo moss pkg add meson gcc clang just \
   libxkbcommon-devel glib2-devel \
   libsecret-devel libsodium-devel \
   sdbus-cpp-devel pipewire-devel wireplumber-devel polkit-devel \
-  linux-pam-devel curl libwebp-devel libjxl-devel libsndfile-devel librsvg-devel \
+  curl libwebp-devel libjxl-devel libsndfile-devel librsvg-devel \
   libqalculate-devel libxml2-devel \
   md4c-devel tomlplusplus-devel libical-devel \
   nlohmann-json stb \
@@ -198,7 +198,7 @@ meson compile -C build-release shell
 sudo meson install -C build-release --no-rebuild
 ```
 
-The `shell` target includes Noc-X, the PAM helper and nx-picom. To limit memory usage, add `-j 4` to the compile command. To enable CPU-specific optimizations for this computer, pass `-Dnative_optimizations=true` at setup.
+The `shell` target includes Noc-X and nx-picom. To limit memory usage, add `-j 4` to the compile command. To enable CPU-specific optimizations for this computer, pass `-Dnative_optimizations=true` at setup.
 
 ### Per-user install
 
@@ -248,16 +248,15 @@ just build
 just run
 ```
 
-Unit tests are not compiled by `just build`, which targets the shell, its PAM helper and the enabled compositor. Build and run them explicitly with `just test` (use `just test release` to force them on for a release build). Direct Meson users can control test target generation with the `-Dtests=enabled|disabled|auto` option. Production sources compile once into an internal static library shared by the shell and test executables.
+Unit tests are not compiled by `just build`, which targets the shell and the enabled compositor. Build and run them explicitly with `just test` (use `just test release` to force them on for a release build). Direct Meson users can control test target generation with the `-Dtests=enabled|disabled|auto` option. Production sources compile once into an internal static library shared by the shell and test executables.
 
 ### Installed files
 
-By default, Meson installs the shell, compositor, PAM helper, desktop entries, icons, and runtime assets under the configured prefix.
+By default, Meson installs the shell, compositor, desktop entries, icons, and runtime assets under the configured prefix.
 
 ```text
 /usr/local/bin/noc-x
 /usr/local/bin/nx-picom
-/usr/local/libexec/noctalia/noctalia-pam-helper
 /usr/local/share/noc-x/assets/...
 /usr/local/share/icons/hicolor/<size>x<size>/apps/noc-x.png
 ```
@@ -272,7 +271,6 @@ Portable bundle layouts are also supported:
 bundle/
   noc-x
   nx-picom
-  noctalia-pam-helper
   assets/
 ```
 
@@ -280,7 +278,6 @@ bundle/
 bundle/
   bin/noc-x
   bin/nx-picom
-  bin/noctalia-pam-helper
   share/noc-x/assets/
 ```
 

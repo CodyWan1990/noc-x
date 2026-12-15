@@ -91,8 +91,7 @@ namespace noctalia::config {
       setLogLevel(LogLevel::Warn);
       ConfigService configService;
       const Config& cfg = configService.config();
-      settings::RegistryEnvironment env;
-      std::vector<settings::SettingEntry> registry = settings::buildSettingsRegistry(cfg, nullptr, nullptr, env);
+      const auto registry = settings::buildSettingsRegistry(cfg);
       const SettingsCountSet registryCounts = countSettingsEntries(registry, cfg);
 
       std::println("Settings controls");

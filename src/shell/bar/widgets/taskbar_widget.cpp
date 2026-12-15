@@ -611,9 +611,9 @@ void TaskbarWidget::launchDesktopEntry(const TaskModel& task) {
 }
 
 void TaskbarWidget::activateOrLaunchPinned(const TaskModel& task, bool primaryClick) {
-  auto windows = m_platform.enrichedWindowsForApp(task.idLower, task.startupWmClassLower, toplevelOutputFilter());
+  auto windows = m_platform.windowsForApp(task.idLower, task.startupWmClassLower, toplevelOutputFilter());
   if (windows.empty() && !task.appIdLower.empty() && task.appIdLower != task.idLower) {
-    windows = m_platform.enrichedWindowsForApp(task.appIdLower, task.startupWmClassLower, toplevelOutputFilter());
+    windows = m_platform.windowsForApp(task.appIdLower, task.startupWmClassLower, toplevelOutputFilter());
   }
   if (windows.empty()) {
     launchDesktopEntry(task);
@@ -904,47 +904,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
     hoverBox->setVisible(false);
     auto* hoverBoxPtr = static_cast<Box*>(area.addChild(std::move(hoverBox)));
 
-    auto progress = std::make_shared<float>(0.0F);
-    area.setOnEnter([this, hoverBoxPtr, progress](const InputArea::PointerData&) {
-      if (m_animations == nullptr) {
-        return;
-      }
-      m_animations->cancelForOwner(hoverBoxPtr);
-      const ColorSpec fill = widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
-      m_animations->animate(
-          *progress, 1.0F, Style::animFast, Easing::EaseOutCubic,
-          [this, hoverBoxPtr, fill, progress](float p) {
-            *progress = p;
-            hoverBoxPtr->setVisible(p > 0.001F);
-            ColorSpec c = fill;
-            c.alpha = 0.1F * p;
-            hoverBoxPtr->setFill(c);
-            requestRedraw();
-          },
-          {}, hoverBoxPtr
-      );
-      requestFrameTick();
-    });
-    area.setOnLeave([this, hoverBoxPtr, progress] {
-      if (m_animations == nullptr) {
-        return;
-      }
-      m_animations->cancelForOwner(hoverBoxPtr);
-      const ColorSpec fill = widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
-      m_animations->animate(
-          *progress, 0.0F, Style::animFast, Easing::EaseOutCubic,
-          [this, hoverBoxPtr, fill, progress](float p) {
-            *progress = p;
-            hoverBoxPtr->setVisible(p > 0.001F);
-            ColorSpec c = fill;
-            c.alpha = 0.1F * p;
-            hoverBoxPtr->setFill(c);
-            requestRedraw();
-          },
-          {}, hoverBoxPtr
-      );
-      requestFrameTick();
-    });
+    attachHoverAnimation(area, hoverBoxPtr, 0.0F);
   };
 
   // Only elements of m_tasks have a meaningful position; any other TaskModel would yield a
@@ -1933,7 +1893,7 @@ void TaskbarWidget::updateModels() {
         !run.entry.startupWmClass.empty() ? toLower(run.entry.startupWmClass) : run.runningLower;
     const std::string nameLower = !run.entry.nameLower.empty() ? run.entry.nameLower : run.runningLower;
 
-    const auto windows = m_platform.enrichedWindowsForApp(idLower, startupLower, topFilter);
+    const auto windows = m_platform.windowsForApp(idLower, startupLower, topFilter);
     for (const auto& window : windows) {
       const auto handleKey = taskHandleKey(window);
       if (handleKey == 0 || !processedHandles.insert(handleKey).second) {
@@ -1964,7 +1924,7 @@ void TaskbarWidget::updateModels() {
   }
 
   // Windows with no app id still get a task keyed by toplevel handle / window id.
-  for (const auto& window : m_platform.enrichedWindowsWithoutAppId(topFilter)) {
+  for (const auto& window : m_platform.windowsWithoutAppId(topFilter)) {
     // Skip anonymous Xdisplay menu popups (no app id and no title to show).
     if (window.title.empty()) {
       continue;
@@ -2475,7 +2435,7 @@ void TaskbarWidget::updateModels() {
       for (const auto& appId : *list) {
         const std::string appLower = toLower(appId);
         const std::string startupWmClassLower = toLower(appId);
-        const auto windows = m_platform.enrichedWindowsForApp(appLower, startupWmClassLower, topFilter);
+        const auto windows = m_platform.windowsForApp(appLower, startupWmClassLower, topFilter);
         if (windows.empty()) {
           continue;
         }
@@ -2703,8 +2663,7 @@ void TaskbarWidget::openTaskContextMenu(const TaskModel& task, InputArea& area, 
     return;
   }
 
-  m_contextMenuInfoWindows =
-      m_platform.enrichedWindowsForApp(task.idLower, task.startupWmClassLower, toplevelOutputFilter());
+  m_contextMenuInfoWindows = m_platform.windowsForApp(task.idLower, task.startupWmClassLower, toplevelOutputFilter());
   m_contextMenuInfoPrimary = ToplevelInfo{
       .title = task.title,
       .appId = task.appId,

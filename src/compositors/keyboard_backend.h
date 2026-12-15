@@ -2,7 +2,6 @@
 
 #include <functional>
 #include <optional>
-#include <poll.h>
 #include <string>
 #include <vector>
 
@@ -21,13 +20,5 @@ public:
   virtual bool cycleLayout() const = 0;
   virtual std::optional<KeyboardLayoutState> layoutState() const = 0;
   virtual std::optional<std::string> currentLayoutName() const = 0;
-
-  virtual bool connectSocket() { return false; }
-  // Overrides take ownership of the callback.
-  // NOLINTNEXTLINE(performance-unnecessary-value-param)
-  virtual void setChangeCallback(ChangeCallback /*callback*/) {}
-  virtual int pollFd() const noexcept { return -1; }
-  virtual short pollEvents() const noexcept { return POLLIN | POLLHUP | POLLERR; }
-  virtual void dispatchPoll(short /*revents*/) {}
-  virtual void cleanup() {}
+  virtual void setChangeCallback(ChangeCallback callback) = 0;
 };

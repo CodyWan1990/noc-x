@@ -17,7 +17,6 @@ namespace switcher_membership {
 
   struct OutputMembership {
     std::vector<Workspace> workspaces;
-    std::vector<std::string> overlayKeys;
     std::string focusedKey;
     std::vector<WorkspaceWindowAssignment> assignments;
   };
@@ -70,11 +69,6 @@ namespace switcher_membership {
   inline bool assignmentOnVisibleWorkspace(const OutputMembership& membership, std::string_view assignmentKey) {
     if (assignmentKey.empty()) {
       return false;
-    }
-    if (!membership.overlayKeys.empty()) {
-      return std::ranges::any_of(membership.overlayKeys, [assignmentKey](const std::string& key) {
-        return std::string_view(key) == assignmentKey;
-      });
     }
     if (membership.workspaces.empty()) {
       // No workspace model for this output: filtering would hide every window.

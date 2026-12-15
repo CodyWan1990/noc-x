@@ -1,13 +1,12 @@
 #pragma once
 
+#include "shell/bar/desktop_icon_index.h"
 #include "shell/bar/widget.h"
-#include "system/icon_resolver.h"
 #include "ui/signal.h"
 #include "ui/style.h"
 
 #include <cstdint>
 #include <string>
-#include <unordered_map>
 
 class Image;
 class Label;
@@ -53,8 +52,6 @@ private:
   void syncWidgetVisibility(bool showWidget);
   void syncState(Renderer& renderer);
   int iconTargetSize() const noexcept;
-  std::string resolveIconPath(const std::string& appId, float renderScale);
-  void buildDesktopIconIndex();
 
   ConfigService& m_config;
   CompositorPlatform& m_platform;
@@ -70,9 +67,7 @@ private:
   Image* m_icon = nullptr;
   Label* m_title = nullptr;
 
-  IconResolver m_iconResolver;
-  std::unordered_map<std::string, std::string> m_appIcons;
-  std::uint64_t m_desktopEntriesVersion = 0;
+  DesktopIconIndex m_icons;
 
   std::string m_lastIdentifier;
   std::string m_lastTitle;

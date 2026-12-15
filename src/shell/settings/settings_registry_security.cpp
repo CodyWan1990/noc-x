@@ -1,5 +1,4 @@
 #include "config/config_types.h"
-#include "config/schema/ranges.h"
 #include "i18n/i18n.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/control_center/shortcut_registry.h"
@@ -8,8 +7,6 @@
 #include "shell/wallpaper/wallpaper_paths.h"
 #include "system/directory_scanner.h"
 
-#include <algorithm>
-#include <array>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -98,62 +95,6 @@ namespace settings::registry {
     }
     {
       auto e = makeEntry(
-          SettingsSection::LockScreen, "general", tr("settings.schema.lockscreen.grace-period.label"),
-          tr("settings.schema.lockscreen.grace-period.description"), {"lockscreen", "grace_period_seconds"},
-          StepperSetting{
-              .value = std::clamp(cfg.lockscreen.gracePeriodSeconds, 0, 60),
-              .minValue = 0,
-              .maxValue = 60,
-              .step = 1,
-              .valueSuffix = "s"
-          },
-          "lock screen grace period passwordless unlock keypress mouse movement"
-      );
-      e.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(e));
-    }
-    {
-      auto e = makeEntry(
-          SettingsSection::LockScreen, "general", tr("settings.schema.lockscreen.monitors.label"),
-          tr("settings.schema.lockscreen.monitors.description"), {"lockscreen", "monitors"},
-          ListSetting{.items = cfg.lockscreen.monitors, .suggestedOptions = env.availableOutputs},
-          "lock screen monitor output connector"
-      );
-      e.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(e));
-    }
-    {
-      auto e = makeEntry(
-          SettingsSection::LockScreen, "authentication", tr("settings.schema.lockscreen.fingerprint.label"),
-          tr("settings.schema.lockscreen.fingerprint.description"), {"lockscreen", "fingerprint"},
-          ToggleSetting{cfg.lockscreen.fingerprint}, "lock screen fingerprint fprintd biometric"
-      );
-      e.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(e));
-    }
-    {
-      auto e = makeEntry(
-          SettingsSection::LockScreen, "authentication", tr("settings.schema.lockscreen.allow-empty-password.label"),
-          tr("settings.schema.lockscreen.allow-empty-password.description"), {"lockscreen", "allow_empty_password"},
-          ToggleSetting{cfg.lockscreen.allowEmptyPassword}, "lock screen empty password security key pam"
-      );
-      e.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(e));
-    }
-    if (env.screencopySupported) {
-      auto e = makeEntry(
-          SettingsSection::LockScreen, "background", tr("settings.schema.lockscreen.blurred-desktop.label"),
-          tr("settings.schema.lockscreen.blurred-desktop.description"), {"lockscreen", "blurred_desktop"},
-          ToggleSetting{cfg.lockscreen.blurredDesktop}, "lock screen desktop capture screencopy background"
-      );
-      e.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(e));
-    }
-    {
-      const SettingVisibility lockscreenWallpaperOn = [](const Config& c) {
-        return c.lockscreen.enabled && !c.lockscreen.blurredDesktop;
-      };
-      auto e = makeEntry(
           SettingsSection::LockScreen, "background", tr("settings.schema.lockscreen.wallpaper.label"),
           tr("settings.schema.lockscreen.wallpaper.description"), {"lockscreen", "wallpaper"},
           TextSetting{
@@ -170,73 +111,8 @@ namespace settings::registry {
           },
           "lock screen background image custom"
       );
-      e.visibleWhen = lockscreenWallpaperOn;
-      entries.push_back(std::move(e));
-    }
-    {
-      auto e = makeEntry(
-          SettingsSection::LockScreen, "background", tr("settings.schema.lockscreen.blur-intensity.label"),
-          tr("settings.schema.lockscreen.blur-intensity.description"), {"lockscreen", "blur_intensity"},
-          sliderFor(cfg.lockscreen.blurIntensity, noctalia::config::schema::kUnitRange, false), "lock screen blur"
-      );
       e.visibleWhen = lockscreenOn;
       entries.push_back(std::move(e));
-    }
-    {
-      auto e = makeEntry(
-          SettingsSection::LockScreen, "background", tr("settings.schema.lockscreen.tint-intensity.label"),
-          tr("settings.schema.lockscreen.tint-intensity.description"), {"lockscreen", "tint_intensity"},
-          sliderFor(cfg.lockscreen.tintIntensity, noctalia::config::schema::kUnitRange, false), "lock screen tint"
-      );
-      e.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(e));
-    }
-    {
-      auto e = makeEntry(
-          SettingsSection::LockScreen, "background", tr("settings.schema.lockscreen.tint-color.label"),
-          tr("settings.schema.lockscreen.tint-color.description"), {"lockscreen", "tint_color"},
-          colorSpecPicker(cfg.lockscreen.tintColor), "lock screen tint color theme accent"
-      );
-      e.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(e));
-    }
-    if (env.screencopySupported) {
-      MultiSelectSetting transitions;
-      transitions.options.reserve(std::size(kLockscreenTransitions));
-      for (const auto& opt : kLockscreenTransitions) {
-        transitions.options.push_back(SelectOption{std::string(opt.key), tr(opt.labelKey)});
-      }
-      transitions.selectedValues.reserve(cfg.lockscreen.transitions.size());
-      for (const auto& transition : cfg.lockscreen.transitions) {
-        transitions.selectedValues.emplace_back(enumToKey(kLockscreenTransitions, transition));
-      }
-      auto transitionEffects = makeEntry(
-          SettingsSection::LockScreen, "transition", tr("settings.schema.lockscreen.transitions.label"),
-          tr("settings.schema.lockscreen.transitions.description"), {"lockscreen", "transition"},
-          std::move(transitions), "lock screen effects animation pool"
-      );
-      transitionEffects.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(transitionEffects));
-
-      auto transitionDuration = makeEntry(
-          SettingsSection::LockScreen, "transition", tr("settings.schema.lockscreen.transition-duration.label"),
-          tr("settings.schema.lockscreen.transition-duration.description"), {"lockscreen", "transition_duration"},
-          sliderFor(
-              cfg.lockscreen.transitionDurationMs, noctalia::config::schema::kLockscreenTransitionDurationRange, true
-          ),
-          "lock screen transition animation duration"
-      );
-      transitionDuration.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(transitionDuration));
-
-      auto edgeSmoothness = makeEntry(
-          SettingsSection::LockScreen, "transition", tr("settings.schema.lockscreen.edge-smoothness.label"),
-          tr("settings.schema.lockscreen.edge-smoothness.description"), {"lockscreen", "edge_smoothness"},
-          sliderFor(cfg.lockscreen.edgeSmoothness, noctalia::config::schema::kUnitRange, false),
-          "lock screen transition feathering", true
-      );
-      edgeSmoothness.visibleWhen = lockscreenOn;
-      entries.push_back(std::move(edgeSmoothness));
     }
     {
       auto e = makeEntry(

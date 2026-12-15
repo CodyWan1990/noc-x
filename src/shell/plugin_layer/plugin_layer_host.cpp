@@ -155,9 +155,8 @@ PluginLayerHost::Entry* PluginLayerHost::findEntry(const std::string& entryId) {
 
 std::uint32_t PluginLayerHost::focusedOutputId() const {
   const auto& platform = m_services.platform;
-  const auto* output = platform.isX11() ? platform.focusedX11Output()
-                                        : platform.findOutputByHandle(platform.preferredInteractiveOutput());
-  if (!output && platform.isX11() && !platform.outputs().empty()) {
+  const auto* output = platform.focusedX11Output();
+  if (!output && !platform.outputs().empty()) {
     output = &platform.outputs().front();
   }
   return output ? output->name : 0;

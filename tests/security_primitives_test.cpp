@@ -267,7 +267,9 @@ namespace {
     }
     TEST_CHECK(mode(directory) == FileUtils::privateDirectoryMode());
     TEST_CHECK(mode(path) == FileUtils::privateFileMode());
-    TEST_CHECK(!std::filesystem::exists(path.string() + ".tmp"));
+    for (const auto& file : std::filesystem::directory_iterator(directory)) {
+      TEST_CHECK(file.path() == path);
+    }
     const auto result = security::readEncryptedFile(path, *key, context, 64);
     TEST_CHECK(
         result.succeeded() && result.plaintext == std::vector<std::uint8_t>(replacement.begin(), replacement.end())
