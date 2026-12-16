@@ -4,5 +4,5 @@ if directory and noctalia.fileExists(directory .. "/settings.json") then
         local data = noctalia.json.decode(result.stdout)
         local warning = data and (data.error or data.warning) or result.stderr
         if warning and warning ~= "" then noctalia.log(warning) end
-    end)
+    end, 30000)
 end

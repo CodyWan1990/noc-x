@@ -10,14 +10,23 @@ struct Config;
 struct ScrollViewState;
 class Flex;
 class Node;
+class Panel;
 class RovingListNavHost;
 
 namespace settings {
   enum class SettingsSection : std::uint8_t;
 
+  struct PluginPage {
+    std::string id;
+    std::string title;
+    std::string glyph;
+    std::function<std::unique_ptr<Panel>(std::function<void(bool close)>)> create;
+  };
+
   struct SettingsSidebarContext {
     const Config& config;
     const std::vector<SettingsSection>& sections;
+    const std::vector<PluginPage>& pluginPages;
     const std::vector<std::string>& availableBars;
     float scale = 1.0F;
     bool globalSearchActive = false;

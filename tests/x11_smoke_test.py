@@ -157,11 +157,18 @@ def check_shell(binary):
         return run(binary, "--x11", "msg", *args)
 
     def window(title, visible=True):
+        # search reads legacy WM_NAME, while getwindowname reads the UTF-8 title.
+        pattern = re.sub(r"[^\x00-\x7f]+", ".*", title)
+        ids = []
+
         def matches():
-            result = sp.run(["xdotool", "search", "--onlyvisible", "--name", f"^{title}$"],
-                            stdout=sp.DEVNULL, timeout=3)
-            return result.returncode == (0 if visible else 1)
+            result = sp.run(["xdotool", "search", "--onlyvisible", "--name", f"^{pattern}$"],
+                            stdout=sp.PIPE, timeout=3)
+            ids[:] = [int(wid) for wid in result.stdout.split() if title.isascii() or
+                      run("xdotool", "getwindowname", wid).decode().strip() == title]
+            return result.returncode in (0, 1) and bool(ids) == visible
         wait_for(matches, f"{title} visible={visible}")
+        return ids
 
     def image_size():
         data = run("xclip", "-selection", "clipboard", "-target", "image/png", "-o", stderr=sp.DEVNULL)
@@ -375,6 +382,7 @@ def check_shell(binary):
 
 def check_plugins(msg, window, wait_for):
     plugins = Path(os.environ["NOCTALIA_APP_ASSETS_DIR"]) / "plugins"
+    bspwm_data = Path.home() / ".local/state/noc-x/plugins/data/x11/bspwm"
     sxhkd = Path.home() / ".config/sxhkd/sxhkdrc"
     sxhkd.parent.mkdir(parents=True, exist_ok=True)
     sxhkd.write_text("super + Return\n    kitty\n")
@@ -383,15 +391,48 @@ def check_plugins(msg, window, wait_for):
         rows = [row.split() for row in msg("plugins", "list").decode().splitlines()]
         return next((row[3] for row in rows if row[:2] == [plugin, "[bundled]"]), None)
 
-    for name in ("bspwm", "sxhkd", "displays"):
+    windows = {}
+    for name, title in (("bspwm", "bspwm"), ("sxhkd", "sxhkd"), ("displays", "Displays · XRandR")):
         plugin = "x11/" + name
         assert plugin_status(plugin) == "disabled"
         msg("plugins", "enable", plugin)
         wait_for(lambda: plugin_status(plugin) == "enabled", plugin)
+        title = "Noc-X - " + title
+        msg("settings-open-plugin", plugin)
+        window("Noctalia Settings")
+        if name == "bspwm":
+            wait_for((bspwm_data / "settings.lock").exists, "embedded bspwm settings loaded")
+        window(title, False)
         msg("panel-open", plugin + ":settings")
-        window("noctalia-panel")
+        wid, = window(title)
+        msg("settings-close")
+        window("Noctalia Settings", False)
+        assert window(title) == [wid]
+        wait_for(lambda: wid in [int(node, 16) for node in run("bspc", "query", "-N", "-n", ".window").split()],
+                 f"{title} managed by bspwm")
+        windows[name] = (title, wid)
+    window("noctalia-panel", False)
+    title, wid = windows["bspwm"]
+    msg("panel-open", "x11/bspwm:settings")
+    wait_for(lambda: int(run("xdotool", "getactivewindow")) == wid, "refocus original bspwm window")
+    run("bspc", "node", hex(wid), "-t", "floating")
+    run("xdotool", "windowsize", "--sync", str(wid), "520", "480")
+    assert b"WIDTH=520" in run("xdotool", "getwindowgeometry", "--shell", str(wid))
+    run("xdotool", "key", "Escape")
+    window(title, False)
+    window(windows["sxhkd"][0])
+    window(windows["displays"][0])
+    run("bspc", "node", hex(windows["sxhkd"][1]), "-c")
+    window(windows["sxhkd"][0], False)
+    msg("panel-close", "x11/displays:settings")
+    window(windows["displays"][0], False)
+    for name in ("sxhkd", "displays"):
+        msg("panel-open", f"x11/{name}:settings")
+        window(windows[name][0])
+        wait_for(lambda: run("xdotool", "getactivewindow", "getwindowname").decode().strip() == windows[name][0],
+                 f"focused {name} window")
         run("xdotool", "key", "Escape")
-        window("noctalia-panel", False)
+        window(windows[name][0], False)
 
     if importlib.util.find_spec("Xlib"):
         for key, expected in (("Escape", {"cancelled": True}), ("super+shift+t", {"chord": "shift + super + t"})):
@@ -407,7 +448,7 @@ def check_plugins(msg, window, wait_for):
 
     def bspwm(action, payload):
         result = json.loads(run(sys.executable, plugins / "bspwm/bspwm_config.py", action,
-                                Path.home(), json.dumps(payload)))
+                                bspwm_data, json.dumps(payload)))
         assert "error" not in result and not result.get("warning"), result
         return result
 
@@ -415,6 +456,38 @@ def check_plugins(msg, window, wait_for):
     run("bspc", "config", "window_gap", "4")
     bspwm("restore", {})
     assert run("bspc", "config", "window_gap").strip() == b"12"
+    values = bspwm("apply", {"pointer_action2": "focus", "left_monocle_padding": 8})["values"]
+    assert values["pointer_action2"] == "focus" and values["left_monocle_padding"] == 8
+    run("bspc", "rule", "-a", "NocTest", "border=off")
+    external = run("bspc", "rule", "-l")
+    rule = {"class": "NocTest", "desktop": "two", "state": "floating"}
+    assert bspwm("rule", {"new": rule})["rules"] == [rule]
+    saved = run("bspc", "rule", "-l")
+    assert saved.startswith(external) and b"desktop=two state=floating" in saved
+    bspwm("restore", {})
+    assert run("bspc", "rule", "-l") == saved
+    msg("settings-open-plugin", "x11/bspwm")
+    settings_id, = window("Noctalia Settings")
+    msg("plugins", "disable", "x11/bspwm")
+    wait_for(lambda: plugin_status("x11/bspwm") == "disabled", "disabled bspwm plugin")
+    try:
+        msg("settings-open-plugin", "x11/bspwm")
+    except sp.CalledProcessError as error:
+        assert b"not enabled or has no settings" in error.output
+    else:
+        raise AssertionError("disabled bspwm settings page is still available")
+    assert window("Noctalia Settings") == [settings_id]
+    msg("settings-close")
+    window("Noctalia Settings", False)
+    run("bspc", "rule", "-r", "tail")
+    msg("plugins", "enable", "x11/bspwm")
+    wait_for(lambda: run("bspc", "rule", "-l") == saved, "bspwm service restoring rules")
+    changed = dict(rule, state="tiled")
+    assert bspwm("rule", {"old": rule, "new": changed})["rules"] == [changed]
+    assert b"desktop=two state=tiled" in run("bspc", "rule", "-l")
+    assert bspwm("rule", {"old": changed})["rules"] == []
+    assert run("bspc", "rule", "-l") == external
+    run("bspc", "rule", "-r", "tail")
     if shutil.which("xset"):
         run("xset", "s", "123", "42")
         assert bspwm("apply", {"prevent_blanking": True})["values"]["prevent_blanking"]

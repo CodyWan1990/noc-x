@@ -791,7 +791,58 @@ namespace scripting {
               return false;
             }
           }
-          injectStandardPanelShellSettings(entry);
+          if (const auto window = entryTable["managed_window"]) {
+            if (manifest.pluginApiVersion < kManagedWindowPluginApiVersion) {
+              error = "panel entry '"
+                  + entry.id
+                  + "': managed_window requires plugin_api >= "
+                  + std::to_string(kManagedWindowPluginApiVersion);
+              return false;
+            }
+            const auto* value = window.as_boolean();
+            if (value == nullptr) {
+              error = "panel entry '" + entry.id + "': managed_window must be a bool";
+              return false;
+            }
+            entry.panelManagedWindow = value->get();
+          }
+          if (const auto page = entryTable["settings_page"]) {
+            if (manifest.pluginApiVersion < kSettingsPagePluginApiVersion) {
+              error = "panel entry '" + entry.id + "': settings_page requires plugin_api >= "
+                  + std::to_string(kSettingsPagePluginApiVersion);
+              return false;
+            }
+            const auto* value = page.as_boolean();
+            if (value == nullptr) {
+              error = "panel entry '" + entry.id + "': settings_page must be a bool";
+              return false;
+            }
+            entry.panelSettingsPage = value->get();
+            if (entry.panelSettingsPage && (!entry.panelManagedWindow || entry.id != "settings")) {
+              error = "panel entry '" + entry.id + "': settings_page requires a managed settings window";
+              return false;
+            }
+          }
+          if (entry.panelManagedWindow) {
+            if (entry.panelWidthFill
+                || entry.panelHeightFill
+                || entry.panelHeightContent
+                || entry.panelPlacementDefault != "floating"
+                || entry.panelKeyboardFocus != "on_demand"
+                || (entryTable["dismiss_on_outside_click"] && entry.panelDismissOnOutsideClick)
+                || entryTable["position"]
+                || entryTable["layer"]
+                || entryTable["open_near_click"]
+                || entryTable["persistent"]) {
+              error =
+                  "panel entry '" + entry.id + "': managed_window requires numeric sizes and default window behavior";
+              return false;
+            }
+            entry.panelPersistent = true;
+            entry.panelDismissOnOutsideClick = false;
+          } else {
+            injectStandardPanelShellSettings(entry);
+          }
         }
         if (kind == PluginEntryKind::Widget) {
           if (entryTable["actions"]) {

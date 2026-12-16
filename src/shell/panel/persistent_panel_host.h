@@ -16,9 +16,14 @@
 class Box;
 class CompositorPlatform;
 class ConfigService;
+class Flex;
 class Node;
 class Panel;
 class RenderContext;
+class SelectDropdownPopup;
+namespace x11 {
+  class Toplevel;
+} // namespace x11
 struct KeyboardEvent;
 struct PointerEvent;
 struct DisplayOutput;
@@ -27,7 +32,7 @@ struct SurfaceHandle;
 
 // Hosts panels that live outside PanelManager's single active-panel slot: opening
 // another panel does not close them, and they are dismissed only by an explicit
-// toggle or close. Each one owns an independent layer surface with its own scene,
+// toggle or close. Each one owns an independent surface with its own scene,
 // animations and input dispatch, so several can be open at once.
 //
 // The feature set is deliberately narrower than PanelManager's: floating placement
@@ -78,7 +83,11 @@ private:
     // the scene (and the panel nodes parented into it) must die first.
     AnimationManager animations;
     InputDispatcher inputDispatcher;
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<Surface> surface;
+    LayerSurface* layer = nullptr;
+    x11::Toplevel* window = nullptr;
+    std::unique_ptr<SelectDropdownPopup> selectPopup;
+    Flex* header = nullptr;
     std::unique_ptr<Node> sceneRoot;
     Node* contentNode = nullptr;
     Box* bgNode = nullptr;
@@ -94,6 +103,7 @@ private:
     bool pointerInside = false;
   };
 
+  void configureSurface(Instance* raw);
   bool dispatchPointerEvent(Instance* instance, const PointerEvent& event);
   bool dispatchKeyboardEvent(Instance* instance, const KeyboardEvent& event);
   void buildScene(Instance& instance, std::uint32_t width, std::uint32_t height);

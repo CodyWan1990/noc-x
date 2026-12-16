@@ -1,4 +1,5 @@
 #include "application.h"
+#include "core/files/resource_paths.h"
 #include "core/log.h"
 #include "launcher/dmenu_provider.h"
 #include "launcher/launcher_provider.h"
@@ -84,60 +85,80 @@ void Application::reloadDmenuProviders() {
 }
 
 void Application::reloadPluginPanels() {
-  // Retire the previously registered plugin panels (closing any that are open),
-  // then register the current enabled set under their canonical full ids.
-  for (const auto& id : m_pluginPanelIds) {
-    m_panelManager.unregisterPanel(id);
-  }
-  m_pluginPanelIds.clear();
-
   auto& registry = scripting::PluginRegistry::instance();
+  // Keep drafts and live display previews when another bundled app is enabled.
+  std::erase_if(m_pluginPanelSources, [&](const auto& item) {
+    const auto& [id, source] = item;
+    const auto resolved = registry.resolve(id);
+    if (resolved
+        && resolved->entry->panelManagedWindow
+        && resolved->sourcePath == source
+        && resolved->pluginDir.parent_path() == paths::assetPath("plugins")
+        && resolved->entry->settings.empty()
+        && resolved->manifest->settings.empty()) {
+      return false;
+    }
+    m_panelManager.unregisterPanel(id);
+    return true;
+  });
+
   const auto& pluginSettings = m_configService.config().plugins.pluginSettings;
   static const std::unordered_map<std::string, WidgetSettingValue> kNoOverrides;
 
+  std::vector<settings::PluginPage> pages;
   for (const auto& resolved : registry.entriesOfKind(scripting::PluginEntryKind::Panel)) {
     if (resolved.entry == nullptr || resolved.manifest == nullptr) {
       continue;
     }
-    // Panels are singletons: plugin_settings holds both plugin-level and entry-level keys.
+    std::string fullId = resolved.fullId();
+    // Both views use the same plugin and entry settings.
     const auto psIt = pluginSettings.find(resolved.manifest->id);
     const auto& overrides = psIt != pluginSettings.end() ? psIt->second : kNoOverrides;
     auto seeded = scripting::seedEntrySettings(*resolved.entry, overrides);
     scripting::mergePluginSettings(*resolved.manifest, overrides, seeded);
     const auto shellConfig = scripting::resolvePluginPanelShellConfig(*resolved.entry, seeded);
 
-    std::string fullId = resolved.fullId();
-    m_panelManager.registerPanel(
-        fullId,
-        std::make_unique<PluginPanel>(
-            scripting::PluginRuntimeContext{
-                .entryId = fullId,
-                .sourcePath = resolved.sourcePath,
-                .pluginDir = resolved.pluginDir,
-                .settings = std::move(seeded),
-                .scriptApi = m_scriptApi,
-                .fileWatcher = &m_fileWatcher,
-                .httpClient = &m_httpClient,
-                .clipboard = &m_clipboardService,
-            },
-            PluginPanelOptions{
-                .width = resolved.entry->panelWidth,
-                .height = resolved.entry->panelHeight,
-                .widthFill = resolved.entry->panelWidthFill,
-                .heightFill = resolved.entry->panelHeightFill,
-                .heightContent = resolved.entry->panelHeightContent,
-                .maxHeight = resolved.entry->panelMaxHeight,
-                .dismissOnOutsideClick = resolved.entry->panelDismissOnOutsideClick,
-                .keyboardFocus = resolved.entry->panelKeyboardFocus,
-                .persistent = resolved.entry->panelPersistent,
-                .captureKeys = resolved.entry->panelCaptureKeys,
-                .pluginApiVersion = resolved.manifest->pluginApiVersion,
-                .shellConfig = shellConfig,
-            }
-        )
-    );
-    m_pluginPanelIds.push_back(std::move(fullId));
+    scripting::PluginRuntimeContext context{
+        .entryId = fullId,
+        .sourcePath = resolved.sourcePath,
+        .pluginDir = resolved.pluginDir,
+        .settings = std::move(seeded),
+        .scriptApi = m_scriptApi,
+        .fileWatcher = &m_fileWatcher,
+        .httpClient = &m_httpClient,
+        .clipboard = &m_clipboardService,
+    };
+    const PluginPanelOptions options{
+        .width = resolved.entry->panelWidth,
+        .height = resolved.entry->panelHeight,
+        .widthFill = resolved.entry->panelWidthFill,
+        .heightFill = resolved.entry->panelHeightFill,
+        .heightContent = resolved.entry->panelHeightContent,
+        .maxHeight = resolved.entry->panelMaxHeight,
+        .dismissOnOutsideClick = resolved.entry->panelDismissOnOutsideClick,
+        .keyboardFocus = resolved.entry->panelKeyboardFocus,
+        .persistent = resolved.entry->panelPersistent,
+        .windowTitle = resolved.entry->panelManagedWindow ? resolved.manifest->name : "",
+        .captureKeys = resolved.entry->panelCaptureKeys,
+        .pluginApiVersion = resolved.manifest->pluginApiVersion,
+        .shellConfig = shellConfig,
+    };
+    if (resolved.entry->panelSettingsPage && resolved.pluginDir.parent_path() == paths::assetPath("plugins")) {
+      pages.push_back({
+          .id = resolved.manifest->id,
+          .title = resolved.manifest->name,
+          .glyph = resolved.manifest->icon,
+          .create = [context, options](std::function<void(bool)> update) {
+            return std::make_unique<PluginPanel>(context, options, std::move(update));
+          },
+      });
+    }
+    if (!m_pluginPanelSources.contains(fullId)) {
+      m_panelManager.registerPanel(fullId, std::make_unique<PluginPanel>(std::move(context), options));
+      m_pluginPanelSources.emplace(std::move(fullId), resolved.sourcePath);
+    }
   }
+  m_settingsWindow.setPluginPages(std::move(pages));
 }
 
 void Application::reloadPluginLayers() {

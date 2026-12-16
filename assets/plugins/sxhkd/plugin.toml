@@ -1,7 +1,7 @@
 id = "x11/sxhkd"
 name = "sxhkd"
 version = "1.0.0"
-plugin_api = 60
+plugin_api = 62
 author = "CodyWan1990"
 description = "Edit keyboard shortcuts and reload the active sxhkd configuration."
 icon = "keyboard"
@@ -10,6 +10,7 @@ dependencies = ["python3", "sxhkd"]
 [[panel]]
 id = "settings"
 entry = "settings.luau"
-width = 660
-height = 560
-keyboard_focus = "exclusive"
+managed_window = true
+settings_page = true
+width = 820
+height = 680

@@ -56,8 +56,12 @@ namespace {
 
 } // namespace
 
-PluginPanel::PluginPanel(scripting::PluginRuntimeContext context, const PluginPanelOptions& options)
-    : m_entryId(std::move(context.entryId)), m_sourcePath(std::move(context.sourcePath)),
+PluginPanel::PluginPanel(
+    scripting::PluginRuntimeContext context, const PluginPanelOptions& options,
+    std::function<void(bool close)> settingsUpdate
+)
+    : m_entryId(std::move(context.entryId)), m_settingsUpdate(std::move(settingsUpdate)),
+      m_sourcePath(std::move(context.sourcePath)),
       m_pluginDir(std::move(context.pluginDir)), m_scriptApi(context.scriptApi),
       m_settings(std::move(context.settings)), m_fileWatcher(context.fileWatcher), m_httpClient(context.httpClient),
       m_clipboard(context.clipboard),
@@ -67,7 +71,8 @@ PluginPanel::PluginPanel(scripting::PluginRuntimeContext context, const PluginPa
       m_maxContentHeight(static_cast<float>(options.maxHeight)), m_dismissOnOutsideClick(options.dismissOnOutsideClick),
       m_keyboardMode(keyboardModeFromManifest(options.keyboardFocus)),
       m_layer(pinnedLayerFromManifest(options.shellConfig.layer)), m_persistent(options.persistent),
-      m_shellConfig(options.shellConfig), m_pluginApiVersion(options.pluginApiVersion) {
+      m_windowTitle(options.windowTitle), m_shellConfig(options.shellConfig),
+      m_pluginApiVersion(options.pluginApiVersion) {
   // The manifest parser already validated every spec, so a parse failure here means the two
   // drifted apart. Skip the entry rather than capture a chord nobody can describe.
   m_captureKeys.reserve(options.captureKeys.size());
@@ -78,7 +83,9 @@ PluginPanel::PluginPanel(scripting::PluginRuntimeContext context, const PluginPa
       kLog.warn("{}: ignoring unparseable capture_keys entry \"{}\"", m_entryId, spec);
     }
   }
-  scripting::PluginIpcRouter::instance().registerEndpoint(this);
+  if (!m_settingsUpdate) {
+    scripting::PluginIpcRouter::instance().registerEndpoint(this);
+  }
 }
 
 bool PluginPanel::handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) {
@@ -135,7 +142,9 @@ void PluginPanel::releaseCapturedKeys(bool notifyScript) {
 
 PluginPanel::~PluginPanel() {
   closeContextMenu();
-  scripting::PluginIpcRouter::instance().unregisterEndpoint(this);
+  if (!m_settingsUpdate) {
+    scripting::PluginIpcRouter::instance().unregisterEndpoint(this);
+  }
   if (m_alive) {
     *m_alive = false;
   }
@@ -245,12 +254,13 @@ void PluginPanel::onOpen(std::string_view context) {
   closeContextMenu();
   ++m_openGeneration;
   m_open = true;
+  m_windowSize = {};
   m_openContext = std::string(context);
   if (m_runtime != nullptr) {
     (void)m_runtime->enqueueCallStrings("onOpen", std::string(context), {}, makeScriptSnapshot());
   }
   startTickTimer();
-  if (m_needsFrameTick) {
+  if (m_needsFrameTick && !m_settingsUpdate) {
     PanelManager::instance().requestAnimationFrameForPanel(m_entryId);
   }
 }
@@ -298,6 +308,15 @@ void PluginPanel::onFrameTick(float deltaMs, Renderer& /*renderer*/) {
 void PluginPanel::doLayout(Renderer& renderer, float width, float height) {
   if (m_flex == nullptr || m_contentFlex == nullptr) {
     return;
+  }
+  if (!m_windowTitle.empty() && m_runtime) {
+    const std::pair<double, double> size{std::round(width / contentScale()), std::round(height / contentScale())};
+    if (size != m_windowSize
+        && m_runtime->enqueueCallArgs(
+            "onResize", {size.first, size.second}, makeScriptSnapshot(), {.coalesce = true}
+        )) {
+      m_windowSize = size;
+    }
   }
   if (m_tree.has_value()) {
     m_reconciler.setScale(contentScale());
@@ -378,19 +397,27 @@ void PluginPanel::handleScriptResult(scripting::ScriptResult result) {
   if (patch.needsFrameTick.has_value()) {
     const bool was = m_needsFrameTick;
     m_needsFrameTick = *patch.needsFrameTick;
-    if (m_needsFrameTick && !was && m_open) {
+    if (m_needsFrameTick && !was && m_open && !m_settingsUpdate) {
       PanelManager::instance().requestAnimationFrameForPanel(m_entryId);
     }
   }
   if (patch.requestClose.value_or(false)) {
     closeContextMenu();
-    PanelManager::instance().closePanelById(m_entryId);
+    if (m_settingsUpdate) {
+      m_settingsUpdate(true);
+    } else {
+      PanelManager::instance().closePanelById(m_entryId);
+    }
     return;
   }
   if (patch.uiTree.has_value() && (!m_tree.has_value() || *patch.uiTree != *m_tree)) {
     m_tree = *patch.uiTree;
     m_treeDirty = true;
-    PanelManager::instance().refreshPanel(m_entryId);
+    if (m_settingsUpdate) {
+      m_settingsUpdate(false);
+    } else {
+      PanelManager::instance().refreshPanel(m_entryId);
+    }
   }
   if (result.ok && result.contextMenuRequest.has_value()) {
     openContextMenu(std::move(*result.contextMenuRequest));
@@ -531,6 +558,7 @@ void PluginPanel::reloadScript() {
   m_hasOnIpc = false;
   m_hasOnIpcKnown = false;
 
+  m_windowSize = {};
   m_runtime->reload(m_sourcePath.string(), std::move(source), makeScriptSnapshot());
   if (m_open) {
     (void)m_runtime->enqueueCallStrings("onOpen", std::string(pendingOpenContext()), {}, makeScriptSnapshot());

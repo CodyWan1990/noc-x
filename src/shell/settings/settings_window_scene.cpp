@@ -20,6 +20,7 @@
 #include "shell/display/clipboard_service.h"
 #include "shell/greeter/greeter_appearance_sync.h"
 #include "shell/palette_swatch_preview.h"
+#include "shell/panel/panel.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/profile/avatar_path.h"
 #include "shell/settings/font_family_catalog.h"
@@ -38,6 +39,7 @@
 #include "theme/community_templates.h"
 #include "theme/custom_palettes.h"
 #include "ui/builders.h"
+#include "ui/controls/roving_list_nav.h"
 #include "ui/controls/select_dropdown_popup.h"
 #include "ui/palette.h"
 #include "ui/scroll_into_view.h"
@@ -64,6 +66,34 @@ namespace {
   constexpr Logger kLog("settings");
 
   constexpr auto kSearchDebounceInterval = std::chrono::milliseconds(120);
+
+  // The panel owns its scroll views, so give it the remaining pane without an outer scroll view.
+  class PluginPageView final : public Node {
+  public:
+    explicit PluginPageView(std::unique_ptr<Panel> panel) : m_panel(std::move(panel)) {
+      setFlexGrow(1.0F);
+      setClipChildren(true);
+      m_panel->create();
+      addChild(m_panel->releaseRoot());
+      m_panel->onOpen({});
+    }
+
+    ~PluginPageView() override {
+      m_panel->onClose();
+      removeChild(m_panel->root());
+    }
+
+  private:
+    LayoutSize doMeasure(Renderer&, const LayoutConstraints& constraints) override {
+      return constraints.constrain({});
+    }
+
+    void doLayout(Renderer& renderer) override {
+      m_panel->layout(renderer, width(), height());
+    }
+
+    std::unique_ptr<Panel> m_panel;
+  };
 
   // The IPC command set is closed (IpcService::bind takes a static cli::Command), so a missing key
   // means en.json drifted from the schema; tr() surfaces that as !!key!! instead of hiding it.
@@ -718,6 +748,14 @@ void SettingsWindow::scrollFocusedAreaIntoView(InputArea* area) {
   if (area == nullptr) {
     return;
   }
+  if (m_pluginPage) {
+    for (const Node* node = area; node; node = node->parent()) {
+      if (node == m_pluginPage->root()) {
+        m_pluginPage->scrollFocusedInputIntoView(area);
+        return;
+      }
+    }
+  }
 
   if (m_contentScrollView != nullptr && m_contentScrollView->content() != nullptr) {
     for (const Node* node = area; node != nullptr; node = node->parent()) {
@@ -1013,6 +1051,14 @@ void SettingsWindow::syncSessionActionInlineSummary(std::size_t index, const Ses
   label->setText(settings::sessionActionDisplayTitle(row));
 }
 
+void SettingsWindow::openPluginSettingsPanel(const std::string& pluginId) {
+  if (std::ranges::contains(m_pluginPages, pluginId, &settings::PluginPage::id)) {
+    (void)openToPlugin(pluginId);
+  } else {
+    PanelManager::instance().openPanel(pluginId + ":settings");
+  }
+}
+
 void SettingsWindow::rebuildSettingsContent() {
   uiAssertNotRendering("SettingsWindow::rebuildSettingsContent");
   if (m_contentContainer == nullptr) {
@@ -1131,7 +1177,7 @@ void SettingsWindow::rebuildSettingsContent() {
             .variant = ButtonVariant::Secondary,
             .onClick = [this, id] {
               if (m_config && std::ranges::contains(m_config->config().plugins.enabled, id)) {
-                PanelManager::instance().openPanel(id + ":settings");
+                openPluginSettingsPanel(id);
               } else if (!m_pluginManager->isEnabling(id)) {
                 (void)m_pluginManager->enable(id);
                 markPluginListDirty();
@@ -1206,6 +1252,7 @@ void SettingsWindow::rebuildSettingsContent() {
                 },
             .updateAll = [this] { m_pluginManager->updateAutoUpdateScope(PluginAutoUpdateMode::All); },
             .config = &cfg,
+            .onConfigurePanel = [this](const std::string& id) { openPluginSettingsPanel(id); },
             .onConfigure = [this](std::string id) { openPluginSettingsEditor(std::move(id)); },
             .onRemove =
                 [this](const std::string& id) {
@@ -1490,7 +1537,7 @@ std::unique_ptr<Flex> SettingsWindow::buildStatusRow(float scale) {
 
 std::unique_ptr<Flex> SettingsWindow::buildBody(
     float scale, const Config& cfg, const std::vector<settings::SettingsSection>& sections,
-    const std::vector<std::string>& availableBars
+    const std::vector<std::string>& availableBars, std::unique_ptr<Node> pluginView
 ) {
   const auto requestRebuild = [this] { requestSceneRebuild(); };
   const auto createBar = [this](std::string name) { this->createBar(std::move(name)); };
@@ -1514,6 +1561,7 @@ std::unique_ptr<Flex> SettingsWindow::buildBody(
       settings::SettingsSidebarContext{
           .config = cfg,
           .sections = sections,
+          .pluginPages = m_pluginPages,
           .availableBars = availableBars,
           .scale = scale,
           .globalSearchActive = !m_searchQuery.empty(),
@@ -1539,6 +1587,22 @@ std::unique_ptr<Flex> SettingsWindow::buildBody(
   body->addChild(ui::separator());
 
   auto contentColumn = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .flexGrow = 1.0F});
+  if (pluginView) {
+    const auto& page = *std::ranges::find(m_pluginPages, m_pluginPageId, &settings::PluginPage::id);
+    contentColumn->setPadding(Style::spaceMd * scale);
+    contentColumn->addChild(ui::row(
+        {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+        ui::glyph({
+            .glyph = page.glyph,
+            .glyphSize = Style::fontSizeHeader * scale,
+            .color = colorSpecFromRole(ColorRole::Primary),
+        }),
+        makeLabel(page.title, Style::fontSizeHeader * scale, colorSpecFromRole(ColorRole::Primary), FontWeight::Bold)
+    ));
+    contentColumn->addChild(std::move(pluginView));
+    body->addChild(std::move(contentColumn));
+    return body;
+  }
   contentColumn->addChild(
       ui::row({
           .out = &m_pageTitleRow,
@@ -2246,12 +2310,13 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
   phaseProfileWatch.reset();
 
   const auto sections = sectionKeys(m_settingsRegistry);
+  const auto page = std::ranges::find(m_pluginPages, m_selectedSection, &settings::PluginPage::id);
   const auto containsSection = [&sections](settings::SettingsSection section) {
     return std::ranges::contains(sections, section);
   };
   if (m_selectedSection == "bar" && selectedBar == nullptr) {
     m_selectedSection.clear();
-  } else if (m_selectedSection != "bar" && !m_selectedSection.empty()) {
+  } else if (page == m_pluginPages.end() && m_selectedSection != "bar" && !m_selectedSection.empty()) {
     const auto selectedSection = settings::settingsSectionFromId(m_selectedSection);
     if (!selectedSection.has_value() || !containsSection(*selectedSection)) {
       m_selectedSection.clear();
@@ -2274,6 +2339,37 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
   dismissOpenSelectDropdown();
   m_modalHost.detach();
   m_inputDispatcher.setSceneRoot(nullptr);
+  std::unique_ptr<Node> pluginView;
+  if (page != m_pluginPages.end() && m_searchQuery.empty()) {
+    m_idleLiveStatusLabel = nullptr;
+    m_sessionActionSummaryLabels.clear();
+    m_sessionActionsEditState.reset();
+    m_pendingContentScrollTarget = nullptr;
+    if (m_pluginPage && m_pluginPageId == page->id) {
+      // Keep live drafts and previews while rebuilding the surrounding Settings chrome.
+      auto* view = m_pluginPage->root()->parent();
+      pluginView = view->parent()->removeChild(view);
+      pluginView->setPopupContext(nullptr);
+      m_pluginPage->setContentScale(scale);
+    } else {
+      auto panel = page->create([this](bool close) {
+        if (close) {
+          m_selectedSection = "plugins";
+          requestSceneRebuild();
+        } else if (m_surface) {
+          m_surface->requestLayout();
+        }
+      });
+      panel->setAnimationManager(&m_animations);
+      panel->setContentScale(scale);
+      m_pluginPageId = page->id;
+      m_pluginPage = panel.get();
+      pluginView = std::make_unique<PluginPageView>(std::move(panel));
+    }
+  } else {
+    m_pluginPage = nullptr;
+    m_pluginPageId.clear();
+  }
   m_mainContainer = nullptr;
   m_headerRow = nullptr;
   m_filterRow = nullptr;
@@ -2324,7 +2420,7 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
   logSettingsProfile("buildScene chrome", phaseProfileWatch);
   phaseProfileWatch.reset();
 
-  auto bodyRow = centeredRow(buildBody(scale, cfg, sections, availableBars));
+  auto bodyRow = centeredRow(buildBody(scale, cfg, sections, availableBars, std::move(pluginView)));
   bodyRow->setFlexGrow(1.0F);
   main->addChild(std::move(bodyRow));
   logSettingsProfile("buildScene body", phaseProfileWatch);
@@ -2332,6 +2428,14 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
 
   main->setSize(w, h);
   main->layout(renderer);
+  if (m_pluginPage && m_sidebarNav) {
+    for (const auto& child : m_sidebarNav->children()) {
+      if (const auto* button = dynamic_cast<const Button*>(child.get()); button && button->selected()) {
+        scrollSidebarNodeIntoView(button);
+        break;
+      }
+    }
+  }
   logSettingsProfile("buildScene layout", phaseProfileWatch);
   phaseProfileWatch.reset();
   applyPendingContentScrollTarget(Style::spaceMd * scale);

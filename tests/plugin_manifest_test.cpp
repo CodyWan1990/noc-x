@@ -845,6 +845,47 @@ int main() {
   TEST_CHECK(!persistentAttached.has_value());
   TEST_CHECK(error == R"(panel entry 'panel': persistent = true requires placement = "floating")");
 
+  const auto windowPath = root / "window/plugin.toml";
+  const std::string windowManifest =
+      "id = \"me/window\"\n"
+      "name = \"Window\"\n"
+      "plugin_api = 61\n"
+      "[[panel]]\n"
+      "id = \"settings\"\n"
+      "entry = \"settings.luau\"\n"
+      "managed_window = true\n";
+  TEST_CHECK(writeManifest(windowPath, windowManifest));
+  const auto window = scripting::parsePluginManifest(windowPath, &error);
+  TEST_CHECK(window.has_value());
+  const auto& settingsWindow = window->entries.front();
+  TEST_CHECK(settingsWindow.panelManagedWindow && settingsWindow.panelPersistent);
+  TEST_CHECK(!settingsWindow.panelSettingsPage);
+  TEST_CHECK(!settingsWindow.panelDismissOnOutsideClick && settingsWindow.settings.empty());
+  TEST_CHECK(writeManifest(windowPath, windowManifest + "keyboard_focus = \"exclusive\"\n"));
+  TEST_CHECK(!scripting::parsePluginManifest(windowPath, &error).has_value());
+
+  auto oldWindow = windowManifest;
+  oldWindow.replace(oldWindow.find("61"), 2, "60");
+  TEST_CHECK(writeManifest(windowPath, oldWindow));
+  TEST_CHECK(!scripting::parsePluginManifest(windowPath, &error).has_value());
+  TEST_CHECK(error == "panel entry 'settings': managed_window requires plugin_api >= 61");
+
+  TEST_CHECK(writeManifest(windowPath, windowManifest + "settings_page = true\n"));
+  TEST_CHECK(!scripting::parsePluginManifest(windowPath, &error).has_value());
+  TEST_CHECK(error == "panel entry 'settings': settings_page requires plugin_api >= 62");
+  auto pageManifest = windowManifest;
+  pageManifest.replace(pageManifest.find("61"), 2, "62");
+  TEST_CHECK(writeManifest(windowPath, pageManifest + "settings_page = true\n"));
+  const auto page = scripting::parsePluginManifest(windowPath, &error);
+  TEST_CHECK(page.has_value() && page->entries.front().panelSettingsPage);
+  TEST_CHECK(writeManifest(windowPath, pageManifest + "settings_page = \"true\"\n"));
+  TEST_CHECK(!scripting::parsePluginManifest(windowPath, &error).has_value());
+  TEST_CHECK(error == "panel entry 'settings': settings_page must be a bool");
+  pageManifest.replace(pageManifest.find("true"), 4, "false");
+  TEST_CHECK(writeManifest(windowPath, pageManifest + "settings_page = true\n"));
+  TEST_CHECK(!scripting::parsePluginManifest(windowPath, &error).has_value());
+  TEST_CHECK(error == "panel entry 'settings': settings_page requires a managed settings window");
+
   const auto oskPanelPath = root / "osk-panel/plugin.toml";
   TEST_CHECK(writeManifest(
       oskPanelPath,

@@ -11,22 +11,53 @@ import sys
 import tempfile
 
 
+COLOR_KEYS = ('normal_border_color', 'active_border_color', 'focused_border_color', 'presel_feedback_color')
+POINTER_ACTIONS = ('move', 'resize_side', 'resize_corner', 'focus', 'none')
+CHOICES = {
+    'automatic_scheme': ('longest_side', 'alternate', 'spiral'),
+    'initial_polarity': ('first_child', 'second_child'),
+    'directional_focus_tightness': ('high', 'low'),
+    'click_to_focus': ('button1', 'button2', 'button3', 'any', 'none'),
+    'pointer_modifier': ('shift', 'control', 'lock', 'mod1', 'mod2', 'mod3', 'mod4', 'mod5'),
+    'pointer_action1': POINTER_ACTIONS,
+    'pointer_action2': POINTER_ACTIONS,
+    'pointer_action3': POINTER_ACTIONS,
+    'ignore_ewmh_fullscreen': ('none', 'enter', 'exit', 'all'),
+    'honor_size_hints': ('false', 'true', 'floating', 'tiled'),
+}
 OPTIONS = {
     'window_gap': int,
     'border_width': int,
-    'automatic_scheme': str,
-    'initial_polarity': str,
     'split_ratio': float,
+    'pointer_motion_interval': int,
+    'mapping_events_count': int,
+    **dict.fromkeys(CHOICES, str),
+    **dict.fromkeys(COLOR_KEYS, str),
+    **{side + suffix: int for side in ('top', 'right', 'bottom', 'left')
+       for suffix in ('_padding', '_monocle_padding')},
+    'removal_adjustment': bool,
+    'presel_feedback': bool,
+    'center_pseudo_tiled': bool,
     'single_monocle': bool,
+    'borderless_singleton': bool,
     'gapless_monocle': bool,
     'borderless_monocle': bool,
     'focus_follows_pointer': bool,
+    'pointer_follows_focus': bool,
+    'pointer_follows_monitor': bool,
+    'swallow_first_click': bool,
+    'ignore_ewmh_focus': bool,
+    'ignore_ewmh_struts': bool,
+    'remove_disabled_monitors': bool,
+    'remove_unplugged_monitors': bool,
+    'merge_overlapping_monitors': bool,
 }
+
 
 def bspc(*args):
     result = subprocess.run(['bspc', *args], capture_output=True, text=True, timeout=3)
     if result.returncode:
-        raise ValueError(result.stderr.strip() or f'BSPWM did not accept the {args[0]} request.')
+        raise ValueError(result.stderr.strip() or result.stdout.strip() or f'BSPWM did not accept the {args[0]} request.')
     return result.stdout.strip()
 
 
@@ -39,7 +70,14 @@ def config(key, value=None):
 def read_options():
     values = {}
     for key, kind in OPTIONS.items():
-        value = config(key)
+        try:
+            value = config(key)
+        except ValueError as error:
+            if 'Unknown setting' in str(error):
+                continue
+            raise
+        if key == 'ignore_ewmh_fullscreen' and value in ('enter,exit', 'exit,enter'):
+            value = 'all'
         values[key] = value == 'true' if kind is bool else kind(value)
     return values
 
@@ -50,16 +88,18 @@ def validate_options(changes):
     for key, value in changes.items():
         kind = OPTIONS[key]
         valid = type(value) is kind
-        if key == 'window_gap':
+        if key == 'window_gap' or key.endswith('_padding'):
             valid = valid and -1000 <= value <= 1000
-        elif key == 'border_width':
+        elif key in ('border_width', 'pointer_motion_interval'):
             valid = valid and 0 <= value <= 1000
+        elif key == 'mapping_events_count':
+            valid = valid and -1 <= value <= 2147483647
         elif key == 'split_ratio':
             valid = type(value) in (int, float) and 0 < value < 1
-        elif key == 'automatic_scheme':
-            valid = value in ('longest_side', 'alternate', 'spiral')
-        elif key == 'initial_polarity':
-            valid = value in ('first_child', 'second_child')
+        elif key in CHOICES:
+            valid = value in CHOICES[key]
+        elif key in COLOR_KEYS:
+            valid = valid and re.fullmatch(r'#[0-9a-fA-F]{6}', value)
         if not valid:
             raise ValueError(f'Invalid value for {key}.')
 
@@ -70,6 +110,8 @@ def apply_options(changes):
     applied, errors = {}, []
     for key, value in changes.items():
         try:
+            if key not in values:
+                raise ValueError(f'This bspwm version does not support {key}.')
             if values[key] != value:
                 config(key, value)
             values[key] = applied[key] = value
@@ -299,7 +341,92 @@ def apply_placement(changes, *, restoring=False, removed=()):
     return {'applied': applied, 'warning': '\n'.join(warnings)}
 
 
-COLOR_KEYS = ('normal_border_color', 'active_border_color', 'focused_border_color', 'presel_feedback_color')
+RULE_CHOICES = {
+    'state': ('tiled', 'pseudo_tiled', 'floating', 'fullscreen'),
+    'layer': ('below', 'normal', 'above'),
+    **dict.fromkeys(('center', 'follow', 'focus', 'sticky', 'border', 'manage', 'private', 'locked', 'marked',
+                     'hidden'), ('on', 'off')),
+}
+
+
+def rule_args(rule):
+    if not isinstance(rule, dict) or rule.keys() - {'class', 'instance', 'desktop', 'monitor', *RULE_CHOICES}:
+        raise ValueError('Invalid window rule.')
+    app, instance = rule.get('class'), rule.get('instance', '*')
+    for name in (app, instance):
+        if (not isinstance(name, str) or not name or name.strip() != name or len(name.encode()) > 255
+                or re.search(r'[:\\\x00-\x1f\x7f]', name)):
+            raise ValueError('Enter a valid window class and instance. Use * to match any.')
+    if 'desktop' in rule and 'monitor' in rule:
+        raise ValueError('Choose a workspace or a monitor.')
+    args = [f'{app}:{instance}']
+    for key in ('desktop', 'monitor', *RULE_CHOICES):
+        if key not in rule:
+            continue
+        value = rule[key]
+        if key in RULE_CHOICES:
+            if value not in RULE_CHOICES[key]:
+                raise ValueError(f'Invalid rule value for {key}.')
+        elif not isinstance(value, str) or not re.fullmatch(r'[\w.+-]{1,255}', value):
+            raise ValueError('Rule targets must use a simple name without spaces or special characters.')
+        args.append(f'{key}={value}')
+    if len(args) == 1:
+        raise ValueError('Choose at least one action for this window rule.')
+    return args
+
+
+def rule_position(args, lines):
+    # bspwm versions with title matching append a third wildcard to the selector.
+    patterns = {f'{args[0]}{suffix} => {" ".join(args[1:])}' for suffix in ('', ':*')}
+    matches = [i for i, line in enumerate(lines, 1) if line in patterns]
+    if len(matches) > 1:
+        raise ValueError(f'Multiple identical rules for {args[0]}. No rules changed.')
+    return matches[0] if matches else None
+
+
+def restore_rules(rules):
+    lines = bspc('rule', '-l').splitlines()
+    warnings = []
+    for rule in rules:
+        try:
+            args = rule_args(rule)
+            if not rule_position(args, lines):
+                bspc('rule', '-a', *args)
+                lines = bspc('rule', '-l').splitlines()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            warnings.append(str(error))
+    return '\n'.join(warnings)
+
+
+def change_rule(rules, edit):
+    if not isinstance(edit, dict) or not edit or edit.keys() - {'old', 'new'}:
+        raise ValueError('Invalid rule change.')
+    old = rule_args(edit['old']) if 'old' in edit else None
+    new = rule_args(edit['new']) if 'new' in edit else None
+    if old and edit['old'] not in rules:
+        raise ValueError('This rule has changed. Refresh and try again.')
+    lines = bspc('rule', '-l').splitlines()
+    position = rule_position(old, lines) if old else None
+    if new and new != old and (rule_position(new, lines) or edit['new'] in rules):
+        raise ValueError('That rule already exists.')
+    if new == old and position:
+        return
+    if new:
+        bspc('rule', '-a', *new)
+    if position:
+        try:
+            # Removing by class would also delete rules created outside Noc-X.
+            if rule_position(old, bspc('rule', '-l').splitlines()) != position:
+                raise ValueError('The live rules changed. Refresh and try again.')
+            bspc('rule', '-r', f'^{position}')
+        except (OSError, ValueError, subprocess.SubprocessError):
+            if new and (added := rule_position(new, bspc('rule', '-l').splitlines())):
+                bspc('rule', '-r', f'^{added}')
+            raise
+    if old:
+        rules.remove(edit['old'])
+    if new:
+        rules.append(edit['new'])
 
 
 def checked_colors(values):
@@ -353,6 +480,26 @@ def update_colors(operation):
             raise
 
 
+def workspace_rows(monitors):
+    rows, apps = [], set()
+    for monitor in monitors:
+        for desk in monitor['desktops']:
+            pending = [desk['root']]
+            count = 0
+            while pending:
+                node = pending.pop()
+                if not node:
+                    continue
+                if client := node.get('client'):
+                    count += 1
+                    if client.get('className'):
+                        apps.add(client['className'])
+                pending.extend((node.get('firstChild'), node.get('secondChild')))
+            rows.append(dict(id=desk['id'], workspace=desk['name'], output=monitor['name'],
+                             empty=desk['root'] is None, windows=count, visible=desk['id'] == monitor.get('focusedDesktopId')))
+    return rows, sorted(apps, key=str.casefold)
+
+
 def main(args):
     operation, directory, *values = args
     path = Path(directory) / 'settings.json'
@@ -362,6 +509,9 @@ def main(args):
         options = state.setdefault('options', {})
         placement = state.setdefault('placement', [])
         removed = state.setdefault('removed', [])
+        rules = state.setdefault('rules', [])
+        if not isinstance(rules, list):
+            raise ValueError('Invalid saved window rules.')
         if operation == 'restore':
             warnings = []
             if 'blanking' in state:
@@ -375,11 +525,21 @@ def main(args):
                 except (ValueError, OSError, subprocess.SubprocessError) as error:
                     warnings.append(str(error))
             if placement or removed:
-                warnings.append(apply_placement(placement, restoring=True, removed=removed)['warning'])
+                try:
+                    warnings.append(apply_placement(placement, restoring=True, removed=removed)['warning'])
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
+                    warnings.append(str(error))
+            if rules:
+                warnings.append(restore_rules(rules))
             return {'warning': '\n'.join(filter(None, warnings))}
+        for rule in rules:
+            rule_args(rule)
         warning = ''
         previous_blanking = None
-        if operation == 'apply':
+        if operation == 'rule':
+            edit = json.loads(values[0])
+            change_rule(rules, edit)
+        elif operation == 'apply':
             changes = json.loads(values[0])
             if isinstance(changes, dict) and 'prevent_blanking' in changes:
                 prevent = changes.pop('prevent_blanking')
@@ -408,7 +568,10 @@ def main(args):
                 if row['workspace'] in removed:
                     removed.remove(row['workspace'])
         elif operation == 'edit':
-            result = edit_workspace(json.loads(values[0]))
+            edit = json.loads(values[0])
+            if isinstance(edit, dict) and any(r.get('desktop') == edit.get('workspace') for r in rules):
+                raise ValueError('Change the window rules targeting this workspace first.')
+            result = edit_workspace(edit)
             old, new = result['workspace'], result['name']
             if result['lastWithName']:
                 previous = next((p for p in placement if p['workspace'] == old), {})
@@ -431,14 +594,15 @@ def main(args):
                     json.dump(state, staged)
                 os.replace(staged.name, path)
             except OSError:
+                if operation == 'rule':
+                    change_rule(rules, {('new' if key == 'old' else 'old'): value for key, value in edit.items()})
                 if previous_blanking is not None:
                     set_blanking(previous_blanking)
                 raise
         monitors = read_monitors()
-        desks = [dict(id=d['id'], workspace=d['name'], output=m['name'], empty=d['root'] is None)
-                 for m in monitors for d in m['desktops']]
+        desks, apps = workspace_rows(monitors)
         return dict(values=dict(read_options(), prevent_blanking='blanking' in state),
-                    outputs=[m['name'] for m in monitors],
+                    outputs=[m['name'] for m in monitors], choices=CHOICES, rules=rules, apps=apps,
                     desktops=desks, warning=warning, saved=bool(placement or removed))
 
 

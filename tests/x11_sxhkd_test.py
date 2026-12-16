@@ -86,6 +86,44 @@ class SxhkdConfig(unittest.TestCase):
         self.assertNotIn(b'# Action:', self.target.read_bytes())
         self.assertIn(b'# Applications\r\n', self.target.read_bytes())
 
+    def test_display_titles_preserve_sections_labels_and_commands(self):
+        original = (b'#\n# window actions\n#\n\n# switch workspace\nsuper + {1,2}\n'
+                    b'    bspc desktop -f ^{1,2}\n\n## Applications\n# Browse files\n'
+                    b'super + e\n    files --home\n# Action: My terminal\nsuper + Return\n    kitty\n')
+        self.target.write_bytes(original)
+        config = main(['list'])
+        group, files, terminal = config['bindings']
+        self.assertEqual(group['category'], 'Window actions')
+        self.assertEqual([m['title'] for m in group['members']], ['Switch to workspace 1', 'Switch to workspace 2'])
+        self.assertNotIn('category', files)
+        self.assertEqual((files['comment'], files['label']), ('Browse files', ''))
+        self.assertEqual((terminal['title'], terminal['label']), ('Open terminal', 'My terminal'))
+        self.assertEqual(self.target.read_bytes(), original)
+        self.change('save', config, files['line'], files['section'], 'super + f', files['command'], files['label'])
+        self.assertEqual(self.target.read_bytes(), original.replace(b'super + e', b'super + f'))
+
+    def test_numbered_workspace_shortcuts_show_the_target_and_return_behavior(self):
+        original = (b'## Workspaces\nsuper + {1-9}\n'
+                    b'    set -- {1-9}; if [ "$(bspc query -D -d focused --names)" = "$1" ]; '
+                    b'then bspc desktop -f last; else bspc desktop -f "$1"; fi\n'
+                    b'super + shift + {1-9}\n    bspc node -d {1-9}\n')
+        self.target.write_bytes(original)
+        switch, move = main(['list'])['bindings']
+        for n in range(1, 10):
+            self.assertEqual(switch['members'][n - 1]['title'], f'Switch to workspace {n} (press again to go back)')
+            self.assertEqual(move['members'][n - 1]['title'], f'Move window to workspace {n}')
+        self.assertEqual(helper['action_title']('bspc desktop -f 10'), 'Switch to workspace 10')
+        self.assertEqual(helper['action_title'](switch['members'][0]['command'] + '; other'), '')
+        self.assertEqual(self.target.read_bytes(), original)
+
+    def test_action_titles_distinguish_media_controls_and_keep_unknown_commands_literal(self):
+        title = helper['action_title']
+        self.assertEqual(title('wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+'), 'Increase volume by 5%')
+        self.assertEqual(title('pactl set-sink-volume @DEFAULT_SINK@ -10%'), 'Decrease volume by 10%')
+        self.assertEqual(title('bspc node -d "^10" --follow'), 'Move window to workspace 10')
+        self.assertEqual(title('python3 /path/to/scripts/utility.py'), 'Run utility.py')
+        self.assertEqual(title('playerctl next && something-else'), '')
+
     def test_recorded_chord_conflicts_ignore_modifier_order_and_spacing(self):
         self.target.write_bytes(b'## Windows\ncontrol+super+q\n    close-window\n')
         config = main(['list'])
@@ -150,6 +188,7 @@ class SxhkdConfig(unittest.TestCase):
         config = main(['list'])
         group = config['bindings'][0]
         self.assertTrue(group['directional'])
+        self.assertEqual(group['title'], 'Swap windows by direction')
         self.assertEqual(group['layout'], 'Vim keys')
         self.assertNotIn('members', group)
         arrows = main(['direction', keys, cmd, 'Arrow keys'])['chord']

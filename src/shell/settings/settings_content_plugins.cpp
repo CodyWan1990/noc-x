@@ -8,7 +8,6 @@
 #include "scripting/plugin_panel_shell.h"
 #include "scripting/plugin_registry.h"
 #include "shell/dialogs/glyph_picker_dialog.h"
-#include "shell/panel/panel_manager.h"
 #include "shell/settings/settings_content_common.h"
 #include "shell/settings/settings_control_factory.h"
 #include "shell/settings/settings_registry.h"
@@ -311,10 +310,10 @@ namespace settings {
       const auto* manifest = scripting::PluginRegistry::instance().findManifest(plugin.id);
       if (enabled && manifest != nullptr) {
         const auto* panel = manifest->findEntry("settings");
-        if (panel && panel->kind == scripting::PluginEntryKind::Panel) {
+        if (panel && panel->kind == scripting::PluginEntryKind::Panel && ctx.onConfigurePanel) {
           r->addChild(makeConfirmButton(
               i18n::tr("settings.plugins.plugins.configure"), ButtonVariant::Secondary, scale,
-              [id = plugin.id] { PanelManager::instance().openPanel(id + ":settings"); }
+              [id = plugin.id, configure = ctx.onConfigurePanel] { configure(id); }
           ));
         }
       }

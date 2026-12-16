@@ -11,6 +11,7 @@
 #include "shell/panel/panel.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +45,7 @@ struct PluginPanelOptions {
   // One of scripting::kPanelKeyboardFocusModes.
   std::string keyboardFocus = "on_demand";
   bool persistent = false;
+  std::string windowTitle;
   // Key chord specs the panel takes over while focused, verbatim from the manifest.
   std::vector<std::string> captureKeys;
   // Manifest API level, used to keep the onKey contract stable for older plugins.
@@ -58,7 +60,10 @@ struct PluginPanelOptions {
 // but never-opened plugin panels cost nothing.
 class PluginPanel : public Panel, public scripting::PluginIpcEndpoint {
 public:
-  PluginPanel(scripting::PluginRuntimeContext context, const PluginPanelOptions& options);
+  PluginPanel(
+      scripting::PluginRuntimeContext context, const PluginPanelOptions& options,
+      std::function<void(bool close)> settingsUpdate = {}
+  );
   ~PluginPanel() override;
 
   void create() override;
@@ -81,6 +86,7 @@ public:
   SurfaceLayer layer() const override { return m_layer; }
   std::string_view panelLayerToken() const override { return m_shellConfig.layer; }
   bool isPersistent() const noexcept override { return m_persistent; }
+  std::string_view windowTitle() const noexcept override { return m_windowTitle; }
   PanelPlacement panelPlacement() const noexcept override { return m_shellConfig.placement; }
   std::string panelScreenPosition() const override { return m_shellConfig.position; }
   bool panelOpenNearClick() const override { return m_shellConfig.openNearClick; }
@@ -117,6 +123,7 @@ private:
   void reloadScript();
 
   std::string m_entryId; // "author/plugin:entry"
+  std::function<void(bool close)> m_settingsUpdate;
   std::filesystem::path m_sourcePath;
   std::filesystem::path m_pluginDir;
   scripting::ScriptApiContext& m_scriptApi;
@@ -162,6 +169,8 @@ private:
   SurfaceKeyboard m_keyboardMode = SurfaceKeyboard::OnDemand;
   SurfaceLayer m_layer = SurfaceLayer::Top;
   bool m_persistent = false;
+  std::string m_windowTitle;
+  std::pair<double, double> m_windowSize{};
   scripting::PluginPanelShellConfig m_shellConfig;
   std::uint32_t m_pluginApiVersion = 0;
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

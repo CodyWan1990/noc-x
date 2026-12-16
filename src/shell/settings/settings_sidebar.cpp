@@ -192,11 +192,9 @@ namespace settings {
     sidebarNav->setPadding(kSidebarPadding * scale);
     RovingListNavHost* nav = sidebarNav.get();
 
-    for (const auto& section : ctx.sections) {
-      const std::string sectionId(settingsSectionId(section));
-      const bool selected = showActiveTab
-          && sectionId == *selectedSection
-          && (section != SettingsSection::Dock || selectedMonitorOverride->empty());
+    const auto addSection = [&](std::string sectionId, std::string_view glyph, std::string title) {
+      const bool selected = showActiveTab && sectionId == *selectedSection
+          && (sectionId != "dock" || selectedMonitorOverride->empty());
       const auto onClick = [selectedSection, scroll, sectionId, searchActive, clearTransientState, clearSearchQuery,
                             requestRebuild, selectedMonitorOverride] {
         if (searchActive || *selectedSection != sectionId) {
@@ -208,13 +206,17 @@ namespace settings {
         clearTransientState();
         requestRebuild();
       };
-      addNavButton(
-          *nav,
-          makePrimaryNavButton(
-              sectionGlyph(section), i18n::tr(settingsSectionLabelKey(section)), scale, selected, onClick
-          ),
-          onClick
+      addNavButton(*nav, makePrimaryNavButton(glyph, std::move(title), scale, selected, onClick), onClick);
+    };
+    for (const auto& section : ctx.sections) {
+      addSection(
+          std::string(settingsSectionId(section)), sectionGlyph(section), i18n::tr(settingsSectionLabelKey(section))
       );
+      if (section == SettingsSection::Plugins) {
+        for (const auto& page : ctx.pluginPages) {
+          addSection(page.id, page.glyph, page.title);
+        }
+      }
 
       if (section != SettingsSection::Dock) {
         continue;

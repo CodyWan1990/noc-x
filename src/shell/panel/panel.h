@@ -119,6 +119,7 @@ public:
   // slot: opening another panel leaves it on screen, and only an explicit toggle
   // or close dismisses it.
   virtual bool isPersistent() const noexcept { return false; }
+  virtual std::string_view windowTitle() const noexcept { return {}; }
 
   Node* root() const noexcept { return m_root ? m_root.get() : m_rootPtr; }
   float contentScale() const noexcept { return m_contentScale; }

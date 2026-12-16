@@ -21,6 +21,7 @@
 #include "render/render_context.h"
 #include "render/text/font_weight_catalog.h"
 #include "scripting/plugin_registry.h"
+#include "shell/panel/panel.h"
 #include "shell/settings/settings_content_plugins.h"
 #include "shell/settings/settings_dialog_presenter.h"
 #include "shell/tooltip/tooltip_manager.h"
@@ -530,9 +531,26 @@ void SettingsWindow::openToBarWidget(std::string barName, std::string widgetName
   }
 }
 
+void SettingsWindow::setPluginPages(std::vector<settings::PluginPage> pages) {
+  std::ranges::sort(pages, {}, &settings::PluginPage::id);
+  const bool changed = !std::ranges::equal(pages, m_pluginPages, [](const auto& a, const auto& b) {
+    return a.id == b.id && a.title == b.title && a.glyph == b.glyph;
+  });
+  if (std::ranges::contains(m_pluginPages, m_selectedSection, &settings::PluginPage::id)
+      && !std::ranges::contains(pages, m_selectedSection, &settings::PluginPage::id)) {
+    m_selectedSection = "plugins";
+    m_contentScrollState.offset = 0.0F;
+  }
+  m_pluginPages = std::move(pages);
+  if (changed && isOpen()) {
+    requestSceneRebuild();
+  }
+}
+
 bool SettingsWindow::openToPlugin(std::string pluginId) {
   const auto* manifest = scripting::PluginRegistry::instance().findManifest(pluginId);
-  if (manifest == nullptr || !settings::pluginHasSettings(*manifest)) {
+  const bool page = std::ranges::contains(m_pluginPages, pluginId, &settings::PluginPage::id);
+  if (manifest == nullptr || (!page && !settings::pluginHasSettings(*manifest))) {
     return false;
   }
 
@@ -540,8 +558,10 @@ bool SettingsWindow::openToPlugin(std::string pluginId) {
   clearStatusMessage();
   m_searchQuery.clear();
   m_pluginSearchQuery.clear();
-  m_selectedSection = "plugins";
-  m_pendingOpenPluginSettingsId = std::move(pluginId);
+  m_selectedSection = page ? pluginId : "plugins";
+  if (!page) {
+    m_pendingOpenPluginSettingsId = std::move(pluginId);
+  }
   m_contentScrollState.offset = 0.0F;
   m_sidebarScrollState.offset = 0.0F;
 
@@ -598,6 +618,8 @@ void SettingsWindow::destroyWindow() {
   m_headerRow = nullptr;
   m_filterRow = nullptr;
   m_contentContainer = nullptr;
+  m_pluginPage = nullptr;
+  m_pluginPageId.clear();
   m_pageTitleRow = nullptr;
   m_groupJumpRow = nullptr;
   m_contentScrollView = nullptr;
@@ -779,6 +801,11 @@ void SettingsWindow::prepareFrame(bool needsUpdate, bool needsLayout) {
     m_lastSceneHeight = height;
   }
 
+  if (m_pluginPage && !m_modalHost.isOpen()) {
+    if (auto* area = m_pluginPage->takePendingFocusArea()) {
+      m_inputDispatcher.setFocus(area);
+    }
+  }
   maybeOpenPendingEditor();
   logSettingsProfile("prepareFrame total", totalProfileWatch);
 }
@@ -1162,14 +1189,12 @@ void SettingsWindow::onKeyboardEvent(const KeyboardEvent& event) {
     }
     return;
   }
-  if (m_sidebarNav != nullptr
-      && m_sidebarScrollView != nullptr
-      && m_contentScrollView != nullptr
-      && m_contentScrollView->content() != nullptr) {
+  Node* content = m_pluginPage ? m_pluginPage->root() : (m_contentScrollView ? m_contentScrollView->content() : nullptr);
+  if (m_sidebarNav != nullptr && m_sidebarScrollView != nullptr && content != nullptr) {
     const SplitPaneFocusConfig panes{
         .sidebarFocus = m_sidebarNav->focusArea(),
         .sidebarRoot = m_sidebarScrollView,
-        .contentRoot = m_contentScrollView->content(),
+        .contentRoot = content,
         .headerFocus = m_settingsSearchInput != nullptr ? m_settingsSearchInput->inputArea() : nullptr,
     };
     const SplitPaneFocusResult splitResult = handleSplitPaneFocusNavigation(

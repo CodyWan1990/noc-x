@@ -378,20 +378,99 @@ def write_config(path, info, original, updated):
             staged.unlink(missing_ok=True)
 
 
+ACTION_TITLES = {
+    'dmenu_run': 'Open app launcher', 'rofi -show drun': 'Open app launcher',
+    'rofi -show run': 'Run a command', 'rofi -show window': 'Switch windows',
+    'pkill -USR1 -x sxhkd': 'Reload keyboard shortcuts',
+    'playerctl play-pause': 'Play or pause media', 'playerctl next': 'Next track',
+    'playerctl previous': 'Previous track', 'playerctl stop': 'Stop playback',
+    'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle': 'Toggle sound',
+    'wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle': 'Toggle microphone',
+    'pactl set-sink-mute @DEFAULT_SINK@ toggle': 'Toggle sound',
+    'bspc node -k': 'Force close window', 'bspc node -s biggest': 'Swap with largest window',
+    'bspc node -f next.local': 'Focus next window', 'bspc node -f prev.local': 'Focus previous window',
+    'bspc node -f last': 'Focus last window',
+}
+
+
+def action_title(command):
+    if command in ACTION_TITLES:
+        return ACTION_TITLES[command]
+    if command in ('kitty', 'alacritty', 'urxvt', 'xterm', 'wezterm', 'ghostty', 'xfce4-terminal'):
+        return 'Open terminal'
+    if match := re.fullmatch(r'set -- (\d+);\s*if \[ "\$\(bspc query -D -d focused --names\)" = "\$1" \];\s*'
+                             r'then bspc desktop -f last;\s*else bspc desktop -f "\$1";\s*fi', command):
+        return f'Switch to workspace {match[1]} (press again to go back)'
+    if match := re.fullmatch(r'bspc (desktop -f|node -d) ([\'"]?)\^?(\d+)\2(?: --follow)?', command):
+        action = 'Switch to' if match[1] == 'desktop -f' else 'Move window to'
+        return f'{action} workspace {match[3]}'
+    if match := re.fullmatch(r'bspc node -t (tiled|pseudo_tiled|floating|fullscreen)', command):
+        return 'Set window to ' + match[1].replace('_', '-')
+    if match := re.fullmatch(r'bspc node -g (marked|locked|sticky|private|hidden)', command):
+        return f'Toggle {match[1]} window flag'
+    if match := re.fullmatch(r'bspc node -f @(parent|brother|first|second)', command):
+        return f'Focus {match[1]} node'
+    if match := re.fullmatch(r'bspc node -v (-?\d+) (-?\d+)', command):
+        x, y = map(int, match.groups())
+        if bool(x) != bool(y):
+            direction = ('left' if x < 0 else 'right') if x else ('up' if y < 0 else 'down')
+            return f'Move window {direction} by {abs(x or y)} px'
+    if match := re.fullmatch(r'bspc node -z (left|right|top|bottom) (-?\d+) (-?\d+)', command):
+        edge = match[1]
+        offset = int(match[2] if edge in ('left', 'right') else match[3])
+        action = 'Expand' if (offset < 0) == (edge in ('left', 'top')) else 'Shrink'
+        return f'{action} window from {edge} by {abs(offset)} px'
+    if match := re.fullmatch(r'bspc node -o (0\.\d+)', command):
+        return f'Preselect {float(match[1]):.0%} split'
+    if match := re.fullmatch(r'(?:wpctl set-volume @DEFAULT_AUDIO_SINK@ (\d+)%([+-])|'
+                             r'pactl set-sink-volume @DEFAULT_SINK@ ([+-])(\d+)%)', command):
+        action = 'Increase' if (match[2] or match[3]) == '+' else 'Decrease'
+        return f'{action} volume by {match[1] or match[4]}%'
+    if match := re.fullmatch(r'gtk-launch ([\w.+-]+)', command):
+        return 'Open ' + match[1].removesuffix('.desktop').split('.')[-1]
+    if match := re.fullmatch(r'(?:python3?|bash|sh) ([\w./+][\w./+-]*)', command):
+        return 'Run ' + Path(match[1]).name
+    if re.fullmatch(r'[\w./+-]+', command):
+        return 'Run ' + Path(command).name
+    return ''
+
+
 def result(path, source, running):
-    sections, bindings = parse(split_lines(source))
+    lines = split_lines(source)
+    sections, bindings = parse(lines)
     rows = []
+    banner = ''
+    start = 0
     for bind in bindings:
         row = {key: bind[key] for key in ('line', 'section', 'keys', 'command', 'label')}
+        # The stock bspwm config surrounds section names with single # lines.
+        for i in range(start, bind['line']):
+            if lines[i].startswith('##'):
+                banner = ''
+            elif i and lines[i].startswith('# ') and lines[i - 1].strip() == lines[i + 1].strip() == '#':
+                banner = lines[i][2:].strip()
+        start = bind['command_lines'][-1] + 1
+        if banner:
+            row['category'] = banner[0].upper() + banner[1:]
+        before = lines[bind['line'] - 1] if bind['line'] else ''
+        if before.startswith('# ') and bind['label_line'] is None:
+            comment = before[2:].strip()
+            if comment and (banner or comment != bind['section']):
+                row['comment'] = comment[0].upper() + comment[1:]
         pairs = split_pairs(bind['keys'], bind['command'])
         directions = window_directions(pairs)
         row.update(splitCount=len(pairs), directional=bool(directions))
         if directions:
+            action = WINDOW_DIRECTION.fullmatch(pairs[0][1])[1]
+            verb = 'Focus' if action in ('-f', '--focus') else 'Swap' if action in ('-s', '--swap') else 'Move'
+            row['title'] = f'{verb} windows by direction'
             keysyms = [re.search(r'\w+$', keys)[0] for keys, _ in pairs]
             row['layout'] = next((name for name, layout in DIRECTION_LAYOUTS.items()
                                   if keysyms == [layout[direction] for direction in directions]), '')
         elif pairs:
-            row['members'] = [dict(keys=keys, command=command) for keys, command in pairs]
+            row['members'] = [dict(keys=keys, command=command, title=action_title(command)) for keys, command in pairs]
+        else:
+            row['title'] = action_title(bind['command'])
         rows.append(row)
     return dict(path=str(path), revision=hashlib.sha256(source).hexdigest(), running=running,
                 sections=list(dict.fromkeys(name for name, _ in sections)), bindings=rows)

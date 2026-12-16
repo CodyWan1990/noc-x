@@ -3,23 +3,21 @@ local actions, labels = {"Custom command"}, {}
 for _, preset in ipairs(presets) do
     table.insert(actions, preset[2])
     labels[preset[3]] = preset[2]
+    local message = string.match(preset[3], " msg (.+)$")
+    if message then labels["noc-x msg " .. message] = preset[2] end
 end
 
 local state, draft, message, search = nil, nil, "", ""
-local busy, confirm, recording, generation = false, false, false, 0
+local busy, confirm, generation = false, false, 0
+local compact = false
 local apps, collapsed, unbound = nil, {}, false
 local render
 
 local function run(action, ...)
     if busy then return end
     local argv = {"python3", noctalia.pluginDir() .. "/key_editor.py", action, ...}
-    busy, message = true, "Working…"
-    if action == "capture" then
-        recording = true
-        panel.close()
-    else
-        render()
-    end
+    busy, message = true, action == "capture" and "Press a shortcut or Escape to cancel." or "Working…"
+    render()
     local function finished(result)
         busy = false
         local data = noctalia.json.decode(result.stdout or "")
@@ -36,12 +34,7 @@ local function run(action, ...)
             message = action == "list" and "" or (action == "reload" and "Reloaded sxhkd" or "Saved. Reload sxhkd to activate changes.")
         end
         generation += 1
-        if recording then
-            recording = false
-            noctalia.togglePanel("x11/sxhkd:settings")
-        else
-            render()
-        end
+        render()
     end
     if not noctalia.runAsync(argv, finished, 15000) then finished({}) end
 end
@@ -62,53 +55,153 @@ local function edit(binding)
     render()
 end
 
+local function titleFor(b)
+    local action = labels[b.command] or (b.title ~= "" and b.title)
+    if b.label ~= "" then
+        return b.label, b.member and (action or b.command) or nil
+    end
+    if b.comment and not b.category and not b.member and not b.directional then return b.comment end
+    if action then return action end
+    if b.comment then return b.comment, b.member and b.command or nil end
+    local program = string.match(b.command, "^([%w_%.%-]+)%s")
+    return program and "Run " .. program or "Custom command", b.command
+end
+
+local keyNames = {
+    super = "Super", shift = "Shift", control = "Ctrl", ctrl = "Ctrl", alt = "Alt",
+    Return = "Enter", Escape = "Esc", space = "Space", BackSpace = "Backspace",
+    Left = "←", Right = "→", Up = "↑", Down = "↓",
+    XF86AudioRaiseVolume = "Volume up", XF86AudioLowerVolume = "Volume down",
+    XF86AudioMute = "Mute", XF86AudioMicMute = "Mic mute", XF86AudioPlay = "Play / Pause",
+    XF86AudioNext = "Next track", XF86AudioPrev = "Previous track",
+    XF86MonBrightnessUp = "Brightness up", XF86MonBrightnessDown = "Brightness down",
+}
+
+local function keyName(key)
+    return keyNames[key] or (#key == 1 and string.upper(key) or key)
+end
+
+local function keyParts(keys)
+    local parts = string.split(keys, "+")
+    if #parts > 4 or string.find(keys, "[;:]") or string.find(keys, "{[^}]*%+") then
+        return nil
+    end
+    for i, part in ipairs(parts) do
+        local key = string.match(part, "^%s*(.-)%s*$")
+        local flags, name = string.match(key, "^([~@]*)(.*)$")
+        local choices = string.match(name, "^{(.-)}$")
+        if choices then
+            local alternatives = string.split(choices, ",")
+            for j, option in ipairs(alternatives) do alternatives[j] = keyName(option) end
+            name = table.concat(alternatives, "  ")
+        else
+            name = keyName(name)
+        end
+        if string.find(flags, "@") then name ..= " on release" end
+        if string.find(flags, "~") then name = "~" .. name end
+        parts[i] = name
+    end
+    return parts
+end
+
+local function keycaps(keys, parts)
+    if not parts then
+        return ui.label({text = keys, fontSize = 13, color = "on_surface_variant", maxLines = 2, maxWidth = 260})
+    end
+    local caps = {}
+    for i, name in ipairs(parts) do
+        if i > 1 then table.insert(caps, ui.label({text = "+", fontSize = 12, color = "on_surface_variant"})) end
+        table.insert(caps, ui.column({paddingH = 9, paddingV = 5, minWidth = 28, align = "center",
+            radius = 6, fill = "surface_container_highest", border = "outline_variant", borderWidth = 1}, {
+            ui.label({text = name, fontSize = 13, fontWeight = "semibold", color = "on_surface", maxWidth = 150, maxLines = 2}),
+        }))
+    end
+    return ui.row({align = "center", gap = 5}, caps)
+end
+
+local function shortcutRow(b, title, subtitle, parts, first)
+    local details = {ui.label({text = title, fontSize = 15, fontWeight = "semibold", maxLines = 2})}
+    if subtitle and subtitle ~= title then
+        table.insert(details, ui.label({text = subtitle, fontSize = 13, color = "on_surface_variant", maxLines = 2}))
+    end
+    local fields = {ui.column({flexGrow = 1, gap = 5}, details)}
+    if not unbound then
+        table.insert(compact and details or fields, keycaps(b.keys, parts))
+    end
+    table.insert(fields, ui.button({text = unbound and "Assign" or "Edit", glyph = unbound and "plus" or "pencil",
+        variant = "ghost", controlSize = "sm", enabled = not busy, tooltip = b.command, onClick = function() edit(b) end}))
+    local children = {}
+    if not first then table.insert(children, ui.separator({spacing = 0, color = "outline_variant/0.5"})) end
+    table.insert(children, ui.row({align = "center", paddingV = 10, gap = 14}, fields))
+    return ui.column({key = unbound and b.command or "line" .. b.line}, children)
+end
+
+local sectionIcons = {
+    applications = "apps", windows = "layout-board", workspaces = "layout-grid", monitors = "device-desktop",
+    session = "logout", ["noc-x"] = "command", audio = "volume", media = "player-play",
+}
+
 local function list(rows, buttons)
     local bindings, bound = {}, {}
     for _, group in ipairs(state.bindings) do
         if group.members then
             for i, member in ipairs(group.members) do
                 table.insert(bindings, {line = group.line .. ":" .. (i - 1), section = group.section,
-                    label = group.label, keys = member.keys, command = member.command})
+                    label = group.label, category = group.category, comment = group.comment, member = true,
+                    keys = member.keys, command = member.command, title = member.title})
             end
         else
             table.insert(bindings, group)
         end
     end
     if unbound then
-        for _, b in ipairs(bindings) do bound[b.command] = true end
+        for _, b in ipairs(bindings) do
+            if labels[b.command] then bound[labels[b.command]] = true end
+        end
         bindings = {}
         for _, p in ipairs(presets) do
-            if not bound[p[3]] then
+            if not bound[p[2]] then
                 table.insert(bindings, {line = -1, section = p[1], label = p[2], command = p[3], keys = p[4] or "",
                     directional = p[4] ~= nil})
             end
         end
     end
-    local last
+    local sections, order = {}, {}
     for _, b in ipairs(bindings) do
-        local title = b.label ~= "" and b.label or labels[b.command] or b.command
-        local text = string.lower(table.concat({b.section, title, b.keys, b.command}, " "))
+        local section = b.category or b.section
+        local title, subtitle = titleFor(b)
+        local parts = not unbound and keyParts(b.keys)
+        local text = string.lower(table.concat({section, b.section, title, subtitle or "", b.keys, b.command,
+            parts and table.concat(parts, " ") or ""}, " "))
         local matches = true
         for word in string.gmatch(string.lower(search), "%S+") do
             if not string.find(text, word, 1, true) then matches = false break end
         end
         if matches then
-            if last ~= b.section then
-                last = b.section
-                table.insert(rows, ui.button({text = last, glyph = collapsed[b.section] and "chevron-right" or "chevron-down",
-                    contentAlign = "start", variant = "ghost", onClick = function()
-                        collapsed[b.section] = not collapsed[b.section]
-                        render()
-                    end}))
+            if not sections[section] then
+                sections[section] = {}
+                table.insert(order, section)
             end
-            if search == "" and collapsed[b.section] then continue end
-            table.insert(rows, ui.row({key = unbound and b.command or "line" .. b.line, align = "center", gap = 8}, {
-                ui.column({width = 216, padding = 7, radius = 8, fill = "surface_container_highest"}, {
-                    ui.label({text = unbound and "Unassigned" or b.keys, maxLines = 2}),
-                }),
-                ui.label({text = title, flexGrow = 1, maxLines = 2}),
-                button(unbound and "Assign" or "Edit", function() edit(b) end),
-            }))
+            local entries = sections[section]
+            table.insert(entries, shortcutRow(b, title, subtitle, parts, #entries == 0))
+        end
+    end
+    for _, section in ipairs(order) do
+        local entries = sections[section]
+        local closed = search == "" and collapsed[section]
+        table.insert(rows, ui.row({gap = 9, paddingH = 6, paddingV = 7, align = "center",
+            onClick = search == "" and function()
+                collapsed[section] = not collapsed[section]
+                render()
+            end or nil}, {
+            ui.glyph({name = sectionIcons[string.lower(section)] or "list-details", size = 18, color = "primary"}),
+            ui.label({text = section, fontSize = 16, fontWeight = "bold", flexGrow = 1, maxLines = 2}),
+            ui.label({text = #entries .. (#entries == 1 and " shortcut" or " shortcuts"),
+                color = "on_surface_variant", fontSize = 13}),
+            search == "" and ui.glyph({name = closed and "chevron-right" or "chevron-down", size = 16}) or nil,
+        }))
+        if not closed then
+            table.insert(rows, ui.column({key = section, paddingH = 14, fill = "surface_container", radius = 12}, entries))
         end
     end
     if #rows == 0 then table.insert(rows, ui.label({text = "No matching shortcuts"})) end
@@ -124,10 +217,17 @@ local function editor(rows, buttons)
         return ui.input({key = key .. generation, value = draft[key], flexGrow = 1, placeholder = hint,
             onChange = function(v) draft[key] = v end})
     end
+    local fields = {}
+    table.insert(rows, ui.column({padding = 16, gap = 14, radius = 14, fill = "surface_container"}, fields))
     local function field(label, control, extra)
-        table.insert(rows, row({ui.label({text = label, width = 98}), control, extra}))
+        local title = ui.label({text = label, color = "on_surface_variant"})
+        if compact then
+            table.insert(fields, ui.column({gap = 6}, {title, row({control, extra})}))
+        else
+            table.insert(fields, row({ui.column({minWidth = 86}, {title}), control, extra}))
+        end
     end
-    field("Action", ui.select({options = actions, width = 430,
+    field("Action", ui.select({options = actions, width = 180, flexGrow = 1,
         selectedIndex = (table.find(actions, labels[draft.command] or "") or 1) - 1,
         onChange = function(v)
             local preset = presets[tonumber(v)]
@@ -143,7 +243,7 @@ local function editor(rows, buttons)
             render()
         end}))
     field("Section", input("section", "General"))
-    field("Label", input("label", "Optional description"))
+    field("Title", input("label", "Describe what this shortcut does"))
     if draft.directional then
         field("Hotkey", input("keys", "super + {Left,Down,Up,Right}"))
     else
@@ -157,7 +257,7 @@ local function editor(rows, buttons)
     if apps then
         local names = {"Select application"}
         for _, app in ipairs(apps) do table.insert(names, app.name) end
-        field("Launch", ui.select({options = names, selectedIndex = 0, width = 410, onChange = function(i)
+        field("Launch", ui.select({options = names, selectedIndex = 0, width = 180, flexGrow = 1, onChange = function(i)
             local app = apps[tonumber(i)]
             if app then
                 draft.command, draft.label, draft.section = "gtk-launch " .. app.id, app.name, "Applications"
@@ -175,7 +275,7 @@ local function editor(rows, buttons)
     end
     local line = tostring(draft.line)
     if draft.splitCount and draft.splitCount > 1 then
-        table.insert(buttons, button("Split group", function() run("split", state.path, state.revision, line) end))
+        table.insert(rows, button("Split group", function() run("split", state.path, state.revision, line) end))
     end
     if draft.line ~= -1 then
         table.insert(buttons, button(confirm and "Confirm removal" or "Remove", function()
@@ -194,23 +294,43 @@ render = function()
     if draft then editor(rows, buttons)
     elseif state then list(rows, buttons)
     else table.insert(buttons, button("Refresh", function() run("list") end)) end
-    local heading = not draft and "Shortcuts" or (draft.line == -1 and "New shortcut" or "Edit shortcut")
-    local title = {ui.label({text = heading, fontSize = 22, fontWeight = "bold", flexGrow = 1})}
-    if not draft then
-        table.insert(title, button(unbound and "Assigned" or "Unassigned", function()
-            unbound = not unbound
-            render()
-        end))
-        table.insert(title, ui.input({key = "search", width = 242, value = search, placeholder = "Search shortcuts",
-            onChange = function(v) search = v render() end}))
+    local heading = draft and (draft.line == -1 and "New shortcut" or titleFor(draft)) or "Keyboard shortcuts"
+    local content = {
+        row({
+            ui.glyph({name = "keyboard", size = 22, color = "primary"}),
+            ui.label({text = heading, fontSize = 19, fontWeight = "bold", flexGrow = 1, maxLines = 2}),
+            ui.row({align = "center", gap = 6, paddingH = 10, paddingV = 5, radius = 14, fill = "surface_container"}, {
+                ui.glyph({name = "circle-filled", size = 8, color = state and state.running and "primary" or "on_surface_variant"}),
+                ui.label({text = state and (state.running and "Running" or "Stopped") or "Loading",
+                    fontSize = 13, color = "on_surface_variant"}),
+            }),
+        }),
+    }
+    if draft and state then
+        table.insert(content, ui.label({text = state.path, fontSize = 13, color = "on_surface_variant", maxLines = 1}))
     end
-    panel.render(ui.column({flexGrow = 1, padding = 16, gap = 10}, {
-        row(title),
-        ui.label({text = state and state.path or "Keyboard shortcuts", maxLines = 1}),
-        ui.scroll({key = draft and "editor" or (unbound and "unbound" or "list"), flexGrow = 1, gap = 8}, rows),
-        ui.label({text = message, maxLines = 2}),
-        ui.row({gap = 8, justify = "end"}, buttons),
-    }))
+    if not draft then
+        local tabs = ui.segmented({options = {"Assigned", "Unassigned"}, selectedIndex = unbound and 1 or 0,
+            onChange = function(i) unbound = tonumber(i) == 1 render() end})
+        local filter = ui.input({key = "search", flexGrow = 1, value = search, placeholder = "Search actions, keys or commands",
+            onChange = function(v) search = v render() end})
+        if compact then
+            table.insert(content, tabs)
+            table.insert(content, row({filter}))
+        else
+            table.insert(content, row({tabs, filter}))
+        end
+    end
+    table.insert(content, ui.scroll({key = draft and "editor" or (unbound and "unbound" or "list"),
+        flexGrow = 1, gap = 8}, rows))
+    if message ~= "" then table.insert(content, ui.label({text = message, maxLines = 2})) end
+    table.insert(content, ui.row({gap = 8, justify = "end"}, buttons))
+    panel.render(ui.column({flexGrow = 1, gap = 10}, content))
+end
+
+function onResize(width)
+    compact = width < 560
+    render()
 end
 
 function onOpen()

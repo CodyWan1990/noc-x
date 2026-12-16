@@ -1008,7 +1008,6 @@ void Application::syncX11Outputs() {
 }
 
 void Application::reconcileOutputSurfaces() {
-  const bool confirmDisplays = m_panelManager.isOpenPanel("x11/displays:settings");
   m_panelManager.closePanel(false);
   // Canonical bottom-to-top (re)creation order for per-output layer surfaces.
   // This is the ONLY place this order is defined: it runs once after initUi()
@@ -1029,9 +1028,6 @@ void Application::reconcileOutputSurfaces() {
   m_osdOverlay.onOutputChange();
   m_windowSwitcher.onOutputChange();
   m_pluginLayerHost.onOutputChange();
-  if (confirmDisplays && !m_compositorPlatform.outputs().empty()) {
-    m_panelManager.openPanel("x11/displays:settings");
-  }
 }
 
 void Application::initPlatformCallbacks() {

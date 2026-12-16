@@ -53,7 +53,7 @@ builtin_ids = ["bspwm"]
 
 The template follows Revenant’s color choices. The selection background colors unfocused borders, the outline colors active borders, and the terminal blue slot colors focused borders and split previews. The palette defines the actual hues.
 
-The helper uses Python 3 and `bspc`. It works independently of the bspwm settings panel. Noc-X writes `$XDG_CONFIG_HOME/noc-x/bspwm/colors.conf` and saves the original colors beside it. It leaves `bspwmrc` alone.
+The helper uses Python 3 and `bspc`. It works independently of the bspwm settings window. Noc-X writes `$XDG_CONFIG_HOME/noc-x/bspwm/colors.conf` and saves the original colors beside it. It leaves `bspwmrc` alone.
 
 On startup or a window manager restart, Noc-X restores the published palette. Reapply the template if you edited its generated colors. Disabling the template restores the original values for colors that still match the template.
 

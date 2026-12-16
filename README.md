@@ -101,13 +101,17 @@ You can also open **Settings → System** and look beside the **System** heading
 
 Drag the monitor boxes into position. Select a monitor to adjust its mode or set it as primary, then click **Preview layout**. Use **Keep changes** within 15 seconds or the previous layout returns. The enabled plugin restores the last confirmed layout when Noc-X starts, provided the same outputs are connected and support the saved modes and refresh rates.
 
-All three bundled plugins are available under **Settings → Plugins** and require Python 3.
+All three bundled plugins require Python 3. Enable a plugin in **Settings → Plugins** to add its page just below **Plugins** in the sidebar. Select the page or choose **Configure** to edit it in Settings. Disabling the plugin removes the page.
+
+Use `noc-x msg settings-open-plugin x11/bspwm` to open the embedded editor or `noc-x msg panel-open x11/bspwm:settings` for a separate, resizable window. Replace `x11/bspwm` with `x11/displays` or `x11/sxhkd` for the other editors.
 
 - **Displays · XRandR** uses the xrandr command for output modes, refresh rates, positions, rotation and primary selection.
-- **bspwm** uses bspc for layout options and workspaces. It restores saved changes on plugin startup. Forget placement clears saved workspace assignments. Enable the separate [bspwm color template](docs/user/theming/app-theming.mdx#bspwm-colors) to follow the palette for borders and split previews.
+- **bspwm** uses `bspc` for window options, workspace placement and window rules. It saves changes in the plugin’s `settings.json` and restores them when the enabled plugin starts, leaving `bspwmrc` untouched. **Forget placement** clears saved workspace assignments. The separate [bspwm color template](docs/user/theming/app-theming.mdx#bspwm-colors) can override border and split preview colors.
 - **sxhkd** edits the active configuration from **Settings → Keybinds**. Choose **Edit** or **Add shortcut**, then **Record keys**. Escape cancels capture. Use **Unassigned** to find actions without a binding. Save writes the file, then **Reload sxhkd** activates the changes. Recording requires python-xlib. The application picker uses Python GObject bindings and gtk-launch.
 
-In **bspwm → Configure → Window options**, turn on **Prevent screen blanking** and click **Apply options**. This uses `xset` to disable the X11 screensaver timeout and automatic monitor power-off (DPMS) where supported. Turning it off restores the previous settings. Noc-X idle actions remain independent.
+In **Settings → bspwm → Window rules**, choose **Add rule**. Pick an open app or type its window class, optionally narrow it to an instance, and choose a workspace, monitor, window state or other behavior. Rules apply to new windows. Start Noc-X at login to restore the rules before launching those apps.
+
+In **Settings → bspwm → Options**, turn on **Prevent screen blanking** and click **Apply options**. This uses `xset` to disable the X11 screensaver timeout and automatic monitor power-off (DPMS) where supported. Turning it off restores the previous settings. Noc-X idle actions remain independent.
 
 ## Roadmap
 

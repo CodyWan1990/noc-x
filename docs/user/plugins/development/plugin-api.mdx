@@ -10,6 +10,6 @@ Every plugin declares the oldest API level it requires with `plugin_api` in `plu
 
 The [API history](../../../plugin-api.json) lists each capability, its required level and its original upstream release. The [supported range](../../../../src/scripting/plugin_api.h) is defined in the shell.
 
-Noc-X currently supports plugin API levels 3–60. A plugin version declaring a level outside that range cannot run.
+Noc-X currently supports plugin API levels 3–62. A plugin version declaring a level outside that range cannot run.
 
 Raising a plugin's level therefore drops it from every Noc-X below it. A source repo can keep those users covered by publishing older revisions in its catalog: Noc-X then installs the newest revision of the plugin its own API range allows, labels it in the store as an older version, and moves the user up to the newest one once they upgrade Noc-X. See [keeping older Noc-X versions supported](workflow.mdx#keeping-older-noc-x-versions-supported).

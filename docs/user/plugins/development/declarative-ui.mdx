@@ -255,6 +255,18 @@ By default a panel takes keyboard focus when the user clicks it (`keyboard_focus
 
 `keyboard_focus = "none"` is different in kind: the panel **never** takes keyboard focus, not even when clicked, so the window the user is typing into keeps it. That is what an on-screen keyboard, a macro pad, or any panel that drives another application needs. Because outside-click dismissal works by either covering the screen with a click catcher or grabbing focus, and neither is compatible with never touching focus, `keyboard_focus = "none"` requires `dismiss_on_outside_click = false`. Requires API 10.
 
+### Managed windows
+
+Set `managed_window = true` on a `[[panel]]` entry with `plugin_api = 61` or later to open a resizable X11 application window. Use numeric `width` and `height` for its initial size. Leave the panel placement, layer, focus, dismissal and persistence options unset. The window manager controls placement and focus. Noc-X supplies a draggable title bar, a close button that follows shell preferences and native `ui.select` dropdowns.
+
+Use the same `panel-open`, `panel-toggle` and `panel-close` commands with the full entry ID. Opening a window again focuses the existing instance. Other panels and windows can stay open. The optional `onResize(width, height)` callback receives the available content area in logical pixels on first layout and when its size changes. Call `panel.render` again if the layout needs to change.
+
+### Bundled plugin settings pages
+
+With API 62 or later, a bundled plugin can set `settings_page = true` on its `[[panel]]` with `id = "settings"` and `managed_window = true`. While enabled, the plugin appears under **Plugins** in the Settings sidebar using its manifest name and icon. **Configure** and `settings-open-plugin` open that page.
+
+The embedded page and standalone window run separate instances of the same script and share the plugin data directory. Use `onResize` to fit the available pane. The standalone window remains available through `panel-open`.
+
 ### Persistent panels
 
 Normally the shell keeps one panel open at a time: opening the control center closes yours. A panel with `persistent = true` lives outside that slot, so it stays on screen until an explicit toggle, `panel.close()`, or `noc-x msg panel-close <id>` dismisses it. Several persistent panels can be open at once, alongside a normal panel. Requires API 11.
@@ -266,7 +278,7 @@ Persistent panels trade away the features that only make sense for a transient p
 - `keyboard_focus = "exclusive"` is rejected: a surface that is never dismissed would hold the keyboard forever
 - no `ui.select` dropdowns inside the panel yet
 
-**Placement** matches built-in shell panels (`attached` anchors the panel's own surface to the bar edge, while `floating` opens detached). The host injects four standard settings for every `[[panel]]` entry. You do **not** declare them as `[[panel.setting]]` unless you need a custom key. They appear in **Settings → Plugins** (gear on the plugin row) with the same controls as built-in panels: a segmented **Attached / Floating** toggle, **Position** and **Layer** dropdowns (only when floating), and **Open Near Click**.
+**Placement** matches built-in shell panels (`attached` anchors the panel's own surface to the bar edge, while `floating` opens detached). The host injects four standard settings for regular `[[panel]]` entries. You do **not** declare them as `[[panel.setting]]` unless you need a custom key. They appear in **Settings → Plugins** (gear on the plugin row) with the same controls as built-in panels: a segmented **Attached / Floating** toggle, **Position** and **Layer** dropdowns (only when floating), and **Open Near Click**.
 
 | `[[panel]]` manifest key   | `plugin_settings` key     | Notes                                                                                                                                                           |
 | -------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |

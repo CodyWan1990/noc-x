@@ -101,9 +101,11 @@ namespace x11 {
 
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 namespace sdbus {
@@ -384,9 +386,7 @@ private:
   PanelManager m_panelManager;
   // Owned by m_panelManager; kept raw so plugin launcher providers can be re-applied.
   LauncherPanel* m_launcherPanel = nullptr;
-  // Ids of plugin-backed panels currently registered with m_panelManager, so a
-  // reload can retire the previous set before registering the new one.
-  std::vector<std::string> m_pluginPanelIds;
+  std::unordered_map<std::string, std::filesystem::path> m_pluginPanelSources;
   PluginLayerHost m_pluginLayerHost{
       PluginLayerServices{
           .platform = m_compositorPlatform, .renderContext = &m_renderContext, .config = &m_configService

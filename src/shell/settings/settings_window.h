@@ -13,6 +13,7 @@
 #include "shell/settings/settings_modal_host.h"
 #include "shell/settings/settings_registry.h"
 #include "shell/settings/settings_sheet_modal.h"
+#include "shell/settings/settings_sidebar.h"
 #include "shell/settings/widget_add_popup.h"
 #include "ui/controls/context_menu_popup.h"
 #include "ui/controls/roving_list_nav.h"
@@ -87,9 +88,10 @@ public:
 
   void open(std::string context = "");
   void openToBarWidget(std::string barName, std::string widgetName);
-  // Opens the window on the plugins section with the plugin's settings editor.
+  // Opens an embedded settings page or the plugin's schema-based editor.
   // Returns false when the plugin is unknown, disabled, or exposes no settings.
   [[nodiscard]] bool openToPlugin(std::string pluginId);
+  void setPluginPages(std::vector<settings::PluginPage> pages);
   void close();
   // Closes the window for a widget editor while preserving the active section for its return.
   void closeForWidgetEditor();
@@ -173,7 +175,7 @@ private:
   [[nodiscard]] std::unique_ptr<Flex> buildStatusRow(float scale);
   [[nodiscard]] std::unique_ptr<Flex> buildBody(
       float scale, const Config& cfg, const std::vector<settings::SettingsSection>& sections,
-      const std::vector<std::string>& availableBars
+      const std::vector<std::string>& availableBars, std::unique_ptr<Node> pluginView
   );
   std::vector<settings::SelectOption> batteryDeviceOptions() const;
   // Bindable IPC commands, for the bar widget gesture action picker.
@@ -222,6 +224,7 @@ private:
   void openCapsuleGroupEditor(std::vector<std::string> laneListPath, std::string groupId);
   void openPluginSourceCreateEditor(std::optional<PluginSourceConfig> existing = std::nullopt);
   void openPluginSettingsEditor(std::string pluginId);
+  void openPluginSettingsPanel(const std::string& pluginId);
   void openPluginStore();
   void openCommunityTemplateStore();
   void openPaletteInspector();
@@ -265,6 +268,9 @@ private:
   ScreenSaverService* m_screenSaverService = nullptr;
   ConfigService* m_config = nullptr;
   scripting::PluginManager* m_pluginManager = nullptr;
+  std::vector<settings::PluginPage> m_pluginPages;
+  Panel* m_pluginPage = nullptr;
+  std::string m_pluginPageId;
   scripting::PluginRecommendations* m_pluginRecommendations = nullptr;
   // Cached PluginManager::list() — discovery can spawn git, so refresh it off the UI path.
   std::vector<scripting::PluginStatus> m_pluginList;

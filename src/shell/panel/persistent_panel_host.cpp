@@ -2,6 +2,8 @@
 
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
+#include "core/deferred_call.h"
+#include "core/input/keybind_matcher.h"
 #include "core/log.h"
 #include "core/ui_phase.h"
 #include "render/render_context.h"
@@ -13,12 +15,16 @@
 #include "shell/tooltip/tooltip_manager.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
+#include "ui/controls/flex.h"
+#include "ui/controls/select_dropdown_popup.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "ui/surface_shadow.h"
+#include "x11/x11_toplevel.h"
 
 #include <algorithm>
 #include <cmath>
+#include <linux/input-event-codes.h>
 #include <utility>
 
 namespace {
@@ -122,6 +128,27 @@ PersistentPanelHost::Instance* PersistentPanelHost::findInstanceForSurface(Surfa
   return nullptr;
 }
 
+void PersistentPanelHost::configureSurface(Instance* raw) {
+  raw->surface->setRenderContext(m_renderContext);
+  raw->surface->setAnimationManager(&raw->animations);
+  raw->surface->setConfigureCallback([raw](std::uint32_t /*width*/, std::uint32_t /*height*/) {
+    if (raw->selectPopup) {
+      raw->selectPopup->closeSelectDropdown();
+    }
+    raw->surface->requestLayout();
+  });
+  raw->surface->setPrepareFrameCallback([this, raw](bool needsUpdate, bool needsLayout) {
+    prepareFrame(*raw, needsUpdate, needsLayout);
+  });
+  raw->surface->setFrameTickCallback([this, raw](float deltaMs) {
+    if (raw->panel == nullptr || raw->surface == nullptr || m_renderContext == nullptr) {
+      return;
+    }
+    m_renderContext->makeCurrent(raw->surface->renderTarget());
+    raw->panel->onFrameTick(deltaMs, raw->surface->renderTarget().renderer());
+  });
+}
+
 void PersistentPanelHost::open(
     const std::string& id, OutputHandle* output, std::string_view context, const DisplayOutput* native
 ) {
@@ -132,7 +159,10 @@ void PersistentPanelHost::open(
   if (panelIt == m_panels.end()) {
     return;
   }
-  if (isOpen(id)) {
+  if (auto* instance = findInstance(id)) {
+    if (instance->window) {
+      instance->window->focus();
+    }
     return;
   }
   if (!native && output == nullptr) {
@@ -144,15 +174,10 @@ void PersistentPanelHost::open(
   panel->setContentScale(shell::panel_surface::contentScale(m_config));
   panel->setPendingOpenContext(context);
 
-  const auto& shadowConfig = m_config->config().shell.shadow;
-  const auto bleed = shell::panel_surface::bleed(panel->hasDecoration(), shadowConfig);
-
   const auto* outputHandle = native ? native : m_platform->findOutputByHandle(output);
   const auto outputWidth = outputHandle != nullptr ? static_cast<std::int32_t>(outputHandle->logicalWidth) : 0;
   const auto outputHeight = outputHandle != nullptr ? static_cast<std::int32_t>(outputHandle->logicalHeight) : 0;
 
-  const bool fillWidth = panel->fillsWidth();
-  const bool fillHeight = panel->fillsHeight();
   auto panelWidth = static_cast<std::uint32_t>(std::max(1.0F, std::round(panel->preferredWidth())));
   auto panelHeight = static_cast<std::uint32_t>(std::max(1.0F, std::round(panel->preferredHeight())));
   const auto padding = screenPadding();
@@ -163,6 +188,46 @@ void PersistentPanelHost::open(
     panelHeight = std::min(panelHeight, static_cast<std::uint32_t>(std::max(1, outputHeight - padding * 2)));
   }
 
+  auto instance = std::make_unique<Instance>();
+  instance->id = id;
+  instance->panel = panel;
+  instance->output = output;
+  auto* raw = instance.get();
+  if (!panel->windowTitle().empty()) {
+    auto& display = m_platform->displayConnection();
+    if (!native || !display.x11Connection || !display.x11Egl) {
+      kLog.warn("no X11 display for \"{}\"", id);
+      return;
+    }
+    auto window = std::make_unique<x11::Toplevel>(display);
+    instance->window = window.get();
+    instance->surface = std::move(window);
+    instance->fillWidth = instance->fillHeight = true;
+    configureSurface(raw);
+    instance->window->setClosedCallback([this, id] { close(id); });
+    const auto scale = panel->contentScale();
+    const x11::ToplevelConfig config{
+        .width = panelWidth,
+        .height = panelHeight,
+        .minWidth = std::min(panelWidth, static_cast<std::uint32_t>(460 * scale)),
+        .minHeight = std::min(panelHeight, static_cast<std::uint32_t>(400 * scale)),
+        .title = "Noc-X - " + std::string(panel->windowTitle()),
+    };
+    if (!instance->window->open(
+            config, {native->logicalX, native->logicalY, outputWidth, outputHeight},
+            [this, raw](const PointerEvent& event) { dispatchPointerEvent(raw, event); },
+            [this, raw](const KeyboardEvent& event) { dispatchKeyboardEvent(raw, event); }
+        )) {
+      kLog.warn("failed to open window for \"{}\"", id);
+      return;
+    }
+    m_instances.push_back(std::move(instance));
+    return;
+  }
+
+  const auto bleed = shell::panel_surface::bleed(panel->hasDecoration(), m_config->config().shell.shadow);
+  const bool fillWidth = panel->fillsWidth();
+  const bool fillHeight = panel->fillsHeight();
   // Screen-position placement only: a persistent panel has no bar to anchor to.
   const std::string position = panel->panelScreenPosition();
   const bool centered = position == "center" || position == "auto";
@@ -214,10 +279,6 @@ void PersistentPanelHost::open(
     fallbackHeight = static_cast<std::uint32_t>(std::max(1, outputHeight - marginTop - marginBottom));
   }
 
-  auto instance = std::make_unique<Instance>();
-  instance->id = id;
-  instance->panel = panel;
-  instance->output = output;
   instance->insetX = bleed.left;
   instance->insetY = bleed.up;
   instance->bleedRight = bleed.right;
@@ -245,44 +306,28 @@ void PersistentPanelHost::open(
       .prewarmBlur = true,
   };
 
-  instance->surface = std::make_unique<LayerSurface>(m_platform->displayConnection(), std::move(surfaceConfig));
-  auto* raw = instance.get();
-  instance->surface->setRenderContext(m_renderContext);
-  instance->surface->setAnimationManager(&instance->animations);
-  instance->surface->setConfigureCallback([raw](std::uint32_t /*width*/, std::uint32_t /*height*/) {
-    if (raw->surface != nullptr) {
-      raw->surface->requestLayout();
-    }
-  });
-  instance->surface->setPrepareFrameCallback([this, raw](bool needsUpdate, bool needsLayout) {
-    prepareFrame(*raw, needsUpdate, needsLayout);
-  });
-  instance->surface->setFrameTickCallback([this, raw](float deltaMs) {
-    if (raw->panel == nullptr || raw->surface == nullptr || m_renderContext == nullptr) {
-      return;
-    }
-    m_renderContext->makeCurrent(raw->surface->renderTarget());
-    raw->panel->onFrameTick(deltaMs, raw->surface->renderTarget().renderer());
-  });
-
-  const bool ok = native ? instance->surface->initialize(
+  auto layer = std::make_unique<LayerSurface>(m_platform->displayConnection(), std::move(surfaceConfig));
+  instance->layer = layer.get();
+  instance->surface = std::move(layer);
+  configureSurface(raw);
+  const bool ok = native ? instance->layer->initialize(
                                *native, [this, raw](const PointerEvent& event) { dispatchPointerEvent(raw, event); }
                            )
-                         : instance->surface->initialize(output);
+                         : instance->layer->initialize(output);
   if (!ok) {
     kLog.warn("failed to initialize surface for \"{}\"", id);
     return;
   }
 
   if (native && panel->keyboardMode() == SurfaceKeyboard::Exclusive) {
-    instance->surface->grabX11Input(false, [this, raw](const KeyboardEvent& event) {
+    instance->layer->grabX11Input(false, [this, raw](const KeyboardEvent& event) {
       dispatchKeyboardEvent(raw, event);
     });
   }
   instance->surface->setInputRegion(
       {InputRect{instance->insetX, instance->insetY, static_cast<int>(panelWidth), static_cast<int>(panelHeight)}}
   );
-  instance->surface->setBlurRegion({});
+  instance->layer->setBlurRegion({});
   instance->surface->requestRedraw();
 
   m_instances.push_back(std::move(instance));
@@ -317,7 +362,11 @@ void PersistentPanelHost::destroyInstance(std::vector<std::unique_ptr<Instance>>
   instance->contentNode = nullptr;
   instance->bgNode = nullptr;
   instance->shadowNode = nullptr;
+  if (instance->selectPopup) {
+    instance->selectPopup->closeSelectDropdown();
+  }
   instance->sceneRoot.reset();
+  instance->selectPopup.reset();
   instance->surface.reset();
   kLog.debug("closed \"{}\"", instance->id);
   if (m_panelClosedCallback) {
@@ -345,7 +394,12 @@ void PersistentPanelHost::buildScene(Instance& instance, std::uint32_t width, st
   instance.sceneRoot->setSize(static_cast<float>(width), static_cast<float>(height));
 
   const auto& shadowConfig = m_config->config().shell.shadow;
-  if (hasDecoration && surface_shadow::enabled(true, shadowConfig)) {
+  if (instance.window) {
+    instance.selectPopup = std::make_unique<SelectDropdownPopup>(m_platform->displayConnection(), *m_renderContext);
+    instance.selectPopup->setShadowConfig(shadowConfig);
+    instance.selectPopup->setNativeSurfaceFactory(instance.window->menuFactory());
+    instance.sceneRoot->setPopupContext(instance.selectPopup.get());
+  } else if (hasDecoration && surface_shadow::enabled(true, shadowConfig)) {
     auto shadow = ui::box({});
     instance.shadowNode = static_cast<Box*>(instance.sceneRoot->addChild(std::move(shadow)));
     instance.shadowNode->setZIndex(-1);
@@ -353,7 +407,34 @@ void PersistentPanelHost::buildScene(Instance& instance, std::uint32_t width, st
   }
 
   const float backgroundOpacity = shell::panel_surface::backgroundOpacity(m_config);
-  if (hasDecoration) {
+  if (instance.window) {
+    const float opacity = m_config->config().shell.settingsWindowTranslucent ? 0.8F : 1.0F;
+    instance.sceneRoot->addChild(
+        ui::box({.out = &instance.bgNode, .fill = colorSpecFromRole(ColorRole::Surface, opacity)})
+    );
+    const auto scale = instance.panel->contentScale();
+    instance.sceneRoot->addChild(
+        ui::row(
+            {.out = &instance.header, .align = FlexAlign::Center},
+            ui::label({
+                .text = std::string(instance.panel->windowTitle()),
+                .fontSize = Style::fontSizeTitle * scale,
+                .fontWeight = FontWeight::Bold,
+                .color = colorSpecFromRole(ColorRole::OnSurface),
+                .flexGrow = 1.0F,
+            }),
+            ui::button({
+                .glyph = "close",
+                .glyphSize = Style::fontSizeBody * scale,
+                .followsCloseButtons = true,
+                .minWidth = Style::controlHeightSm * scale,
+                .minHeight = Style::controlHeightSm * scale,
+                .padding = Style::spaceXs * scale,
+                .onClick = [this, id = instance.id] { DeferredCall::callLater([this, id] { close(id); }); },
+            })
+        )
+    );
+  } else if (hasDecoration) {
     auto bg = ui::box({});
     bg->setPanelStyle(m_config->config().shell.panel.borders);
     bg->setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
@@ -419,9 +500,12 @@ void PersistentPanelHost::layoutScene(Instance& instance, std::uint32_t width, s
   if (availH > 0 && (instance.fillHeight || instance.visualHeight > static_cast<std::uint32_t>(availH))) {
     instance.visualHeight = static_cast<std::uint32_t>(availH);
   }
-  instance.surface->setInputRegion({InputRect{
-      instance.insetX, instance.insetY, static_cast<int>(instance.visualWidth), static_cast<int>(instance.visualHeight)
-  }});
+  if (instance.layer) {
+    instance.layer->setInputRegion({InputRect{
+        instance.insetX, instance.insetY, static_cast<int>(instance.visualWidth),
+        static_cast<int>(instance.visualHeight)
+    }});
+  }
 
   const auto panelX = static_cast<float>(instance.insetX);
   const auto panelY = static_cast<float>(instance.insetY);
@@ -453,9 +537,12 @@ void PersistentPanelHost::layoutScene(Instance& instance, std::uint32_t width, s
     instance.bgNode->setSize(panelW, panelH);
   }
 
-  const float padding = instance.panel->hasDecoration() ? instance.panel->contentScale() * Style::panelPadding : 0.0F;
-  const float contentWidth = panelW - padding * 2.0F;
-  const float contentHeight = panelH - padding * 2.0F;
+  const float scale = instance.panel->contentScale();
+  const float padding =
+      instance.header ? Style::spaceLg * scale : (instance.panel->hasDecoration() ? scale * Style::panelPadding : 0.0F);
+  const float headerHeight = instance.header ? Style::controlHeight * scale : 0.0F;
+  const float contentWidth = std::max(1.0F, panelW - padding * 2.0F);
+  const float contentHeight = std::max(1.0F, panelH - padding * 2.0F - headerHeight);
   Renderer& renderer = instance.surface->renderTarget().renderer();
   {
     UiPhaseScope updatePhase(UiPhase::Update);
@@ -463,10 +550,15 @@ void PersistentPanelHost::layoutScene(Instance& instance, std::uint32_t width, s
   }
   {
     UiPhaseScope layoutPhase(UiPhase::Layout);
+    if (instance.header) {
+      instance.header->setPosition(padding, padding * 0.5F);
+      instance.header->setSize(contentWidth, headerHeight);
+      instance.header->layout(renderer);
+    }
     instance.panel->layout(renderer, contentWidth, contentHeight);
   }
   if (instance.contentNode != nullptr) {
-    instance.contentNode->setPosition(panelX + padding, panelY + padding);
+    instance.contentNode->setPosition(panelX + padding, panelY + padding + headerHeight);
     instance.contentNode->setSize(contentWidth, contentHeight);
   }
   if (auto* area = instance.panel->takePendingFocusArea(); area != nullptr) {
@@ -534,13 +626,13 @@ bool PersistentPanelHost::onPointerEvent(const PointerEvent& event) {
 }
 
 bool PersistentPanelHost::dispatchPointerEvent(Instance* instance, const PointerEvent& event) {
-  if (instance->panel->keyboardMode() == SurfaceKeyboard::OnDemand) {
+  if (instance->layer && instance->panel->keyboardMode() == SurfaceKeyboard::OnDemand) {
     if (event.type == PointerEvent::Type::Button && event.pressed) {
-      instance->surface->grabX11Input(false, [this, instance](const KeyboardEvent& key) {
+      instance->layer->grabX11Input(false, [this, instance](const KeyboardEvent& key) {
         dispatchKeyboardEvent(instance, key);
       });
     } else if (event.type == PointerEvent::Type::Leave) {
-      instance->surface->releaseX11Input();
+      instance->layer->releaseX11Input();
     }
   }
   switch (event.type) {
@@ -561,6 +653,13 @@ bool PersistentPanelHost::dispatchPointerEvent(Instance* instance, const Pointer
   case PointerEvent::Type::Button:
     if (!instance->pointerInside) {
       return false;
+    }
+    if (instance->header && event.pressed && event.button == BTN_LEFT && event.sy < instance->contentNode->y()) {
+      instance->inputDispatcher.pointerMotion(static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial);
+      if (instance->inputDispatcher.hoveredArea() == nullptr) {
+        instance->window->move();
+        return true;
+      }
     }
     instance->inputDispatcher.pointerButton(
         static_cast<float>(event.sx), static_cast<float>(event.sy), event.button, event.pressed, event.serial,
@@ -610,6 +709,16 @@ bool PersistentPanelHost::onKeyboardEvent(const KeyboardEvent& event) {
 }
 
 bool PersistentPanelHost::dispatchKeyboardEvent(Instance* instance, const KeyboardEvent& event) {
+  if (instance->selectPopup && instance->selectPopup->isSelectDropdownOpen()) {
+    instance->selectPopup->onKeyboardEvent(event);
+    return true;
+  }
+  if (instance->window && event.pressed && KeybindMatcher::matches(KeybindAction::Cancel, event.sym, event.modifiers)) {
+    if (!instance->panel->dismissTransientUi()) {
+      close(instance->id);
+    }
+    return true;
+  }
   if (instance->panel->handleGlobalKey(event.sym, event.modifiers, event.pressed, event.preedit, event.repeat)) {
     if (instance->sceneRoot != nullptr && (instance->sceneRoot->paintDirty() || instance->sceneRoot->layoutDirty())) {
       if (instance->sceneRoot->layoutDirty()) {
@@ -659,6 +768,15 @@ void PersistentPanelHost::onConfigReloaded() {
     const float backgroundOpacity = shell::panel_surface::backgroundOpacity(m_config);
     instance->panel->setContentScale(shell::panel_surface::contentScale(m_config));
     instance->panel->setPanelCardOpacity(shell::panel_surface::cardOpacity(m_config, backgroundOpacity));
+    if (instance->window) {
+      if (instance->bgNode) {
+        const float opacity = m_config->config().shell.settingsWindowTranslucent ? 0.8F : 1.0F;
+        instance->bgNode->setFill(colorSpecFromRole(ColorRole::Surface, opacity));
+        instance->selectPopup->setShadowConfig(m_config->config().shell.shadow);
+      }
+      instance->surface->requestLayout();
+      continue;
+    }
     if (instance->bgNode != nullptr) {
       instance->bgNode->setPanelStyle(m_config->config().shell.panel.borders);
       instance->bgNode->setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
@@ -669,7 +787,7 @@ void PersistentPanelHost::onConfigReloaded() {
       }
     }
     if (instance->surface != nullptr) {
-      instance->surface->setLayer(resolveLayer(*instance->panel));
+      instance->layer->setLayer(resolveLayer(*instance->panel));
       instance->surface->requestLayout();
     }
   }

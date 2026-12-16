@@ -346,5 +346,17 @@
     "noctaliaVersion": null,
     "feature": "ui-segmented",
     "introduced": "`ui.segmented`, an exclusive button group (segmented control) for mutually exclusive options, with `options` (strings or `{ label, value?, glyph?, tooltip? }` tables), `selectedIndex`, `enabled`, and `onChange` props (which reports the selected option's value)."
+  },
+  {
+    "level": 61,
+    "noctaliaVersion": null,
+    "feature": "managed-window",
+    "introduced": "Noc-X supports managed X11 windows for panel entries with `managed_window = true` and reports their available content size through `onResize(width, height)`."
+  },
+  {
+    "level": 62,
+    "noctaliaVersion": null,
+    "feature": "settings-page",
+    "introduced": "Bundled plugins can add their managed `settings` panel to the Settings sidebar with `settings_page = true`."
   }
 ]
