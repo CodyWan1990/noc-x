@@ -674,6 +674,7 @@ namespace x11 {
 
   void Connection::setDockStacking(WindowId window, Geometry output, bool aboveFullscreen) {
     m_windows.at(window).dockStacking = DockStacking{output, aboveFullscreen};
+    restackDocks();
   }
 
   void Connection::restackDocks() {

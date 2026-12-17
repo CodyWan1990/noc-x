@@ -108,6 +108,7 @@ private:
   void applyInputRegion();
   void updateX11Geometry();
   void updateX11Strut();
+  [[nodiscard]] bool usesDockStacking() const;
   void handleX11Event(const _XEvent& event);
 
   x11::Connection* m_x11 = nullptr;

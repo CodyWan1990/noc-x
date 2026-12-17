@@ -102,7 +102,7 @@ bool LayerSurface::initializeX11(
   if (m_config.nameSpace == "noctalia-dock" || m_config.nameSpace == "noctalia-notification") {
     setBoundingRegion({});
   }
-  if (m_config.nameSpace == "noctalia-dock") {
+  if (usesDockStacking()) {
     connection.setDockStacking(m_window, output.geometry, m_config.layer == SurfaceLayer::Overlay);
   }
   XMapWindow(connection.display(), m_window);
@@ -383,6 +383,14 @@ void LayerSurface::setLayer(SurfaceLayer layer) {
   if (m_x11 && layer == SurfaceLayer::Overlay) {
     XRaiseWindow(m_x11->display(), m_window);
   }
+  // Re-stack on every change so leaving Overlay drops the surface back below fullscreen clients.
+  if (m_x11 && m_window != 0 && usesDockStacking()) {
+    m_x11->setDockStacking(m_window, m_x11OutputGeometry, layer == SurfaceLayer::Overlay);
+  }
+}
+
+bool LayerSurface::usesDockStacking() const {
+  return m_config.nameSpace == "noctalia-dock" || m_config.nameSpace.starts_with("noctalia-bar-");
 }
 
 void LayerSurface::setMargins(std::int32_t top, std::int32_t right, std::int32_t bottom, std::int32_t left) {
