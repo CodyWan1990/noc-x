@@ -7,6 +7,7 @@
 #include "net/uri.h"
 #include "notification/notification.h"
 #include "notification/notification_display_name.h"
+#include "notification/notification_image.h"
 #include "notification/notification_manager.h"
 #include "render/animation/animation.h"
 #include "render/core/renderer.h"
@@ -116,12 +117,6 @@ namespace {
   constexpr int kSummaryMaxLines = 2;
   constexpr int kBodyMaxLines = 3;
   constexpr int kExpandedMaxLines = 500;
-
-  std::filesystem::path remoteNotificationIconCachePath(std::string_view url) {
-    return std::filesystem::path("/tmp")
-        / "noctalia-notification-icons"
-        / (std::to_string(std::hash<std::string_view>{}(url)) + ".img");
-  }
 
   std::string normalizeLocalIconPath(std::string_view iconValue) { return uri::normalizeFileUrl(iconValue); }
 

@@ -2,7 +2,10 @@
 
 #include "notification/notification.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <string_view>
 #include <vector>
 
 // image-data comes from any D-Bus client, so its geometry must not be trusted over the buffer size.
@@ -17,3 +20,7 @@ void downscaleRgbaIfNeeded(std::vector<std::uint8_t>& rgba, int& w, int& h, int 
 // Leaves images within maxSide untouched and replaces larger ones with fitted, tightly packed RGBA.
 // Returns false when the image is unusable.
 bool shrinkNotificationImage(NotificationImageData& image, int maxSide);
+
+// Downloaded remote icons, shared by toasts and history; prune to this many after each download.
+inline constexpr std::size_t kMaxCachedRemoteNotificationIcons = 128;
+std::filesystem::path remoteNotificationIconCachePath(std::string_view url);

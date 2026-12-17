@@ -404,6 +404,31 @@ namespace FileUtils {
 
   inline std::string dataDir() { return applicationXdgDir("DATA_HOME", "XDG_DATA_HOME", ".local/share"); }
 
+  inline std::string cacheDir() { return applicationXdgDir("CACHE_HOME", "XDG_CACHE_HOME", ".cache"); }
+
+  // Keeps the `keep` newest regular files with `extension` in `dir` and removes the rest.
+  inline void pruneOldestFiles(const std::filesystem::path& dir, std::string_view extension, std::size_t keep) {
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> files;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+      std::error_code entryEc;
+      if (it->path().extension() != extension || !it->is_regular_file(entryEc)) {
+        continue;
+      }
+      const auto modified = it->last_write_time(entryEc);
+      if (!entryEc) {
+        files.emplace_back(modified, it->path());
+      }
+    }
+    if (files.size() <= keep) {
+      return;
+    }
+    std::ranges::sort(files, [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (std::size_t i = keep; i < files.size(); ++i) {
+      std::filesystem::remove(files[i].second, ec);
+    }
+  }
+
   inline std::vector<std::uint8_t> readBinaryFile(const std::string& path) {
     if (path.empty()) {
       return {};

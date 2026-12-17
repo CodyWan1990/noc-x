@@ -14,6 +14,7 @@
 #include "net/http_client.h"
 #include "net/uri.h"
 #include "notification/notification_display_name.h"
+#include "notification/notification_image.h"
 #include "notification/notification_manager.h"
 #include "render/core/texture_manager.h"
 #include "render/render_context.h"
@@ -26,6 +27,7 @@
 #include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "util/file_utils.h"
 #include "util/string_utils.h"
 
 #include <algorithm>
@@ -540,12 +542,6 @@ namespace {
       margins.left = 0;
     }
     return margins;
-  }
-
-  std::filesystem::path remoteIconCachePath(std::string_view url) {
-    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / "noctalia-notification-icons";
-    const std::size_t hash = std::hash<std::string_view>{}(url);
-    return cacheDir / (std::to_string(hash) + ".img");
   }
 
 } // namespace
@@ -3352,7 +3348,7 @@ std::string NotificationToast::resolveNotificationIconPath(const PopupEntry& ent
       return {};
     }
 
-    const auto cached = remoteIconCachePath(iconValue);
+    const auto cached = remoteNotificationIconCachePath(iconValue);
     std::error_code ec;
     if (std::filesystem::exists(cached, ec) && std::filesystem::file_size(cached, ec) > 0) {
       const std::string cachedPath = cached.string();
@@ -3379,6 +3375,9 @@ std::string NotificationToast::resolveNotificationIconPath(const PopupEntry& ent
         }
 
         m_failedRemoteIconDownloads.erase(url);
+        FileUtils::pruneOldestFiles(
+            std::filesystem::path(path).parent_path(), ".img", kMaxCachedRemoteNotificationIcons
+        );
         m_remoteIconCache[url] = path;
         requestLayout();
       });

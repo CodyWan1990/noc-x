@@ -1069,6 +1069,7 @@ if build_tests
     'cpu_freq',
     'cpu_stat',
     'cpu_temp_sensor',
+    'day_night_schedule',
     'desktop_entry_launch',
     'desktop_entry_localization',
     'desktop_entry_symlink',

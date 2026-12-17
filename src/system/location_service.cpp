@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "i18n/i18n.h"
 #include "net/http_client.h"
+#include "util/file_utils.h"
 #include "util/string_utils.h"
 
 #include <cmath>
@@ -280,25 +281,13 @@ bool LocationService::coordinatesValid(double latitude, double longitude) noexce
       && longitude <= 180.0;
 }
 
+// Per-user: a shared /tmp directory could be pre-created by another user.
 std::filesystem::path LocationService::transportCacheDir() {
-  // Per-user: other users cannot write into a shared /tmp directory created by the first user.
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "noc-x" / "location";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "noc-x" / "location";
-  }
-  return std::filesystem::path("/tmp") / "noctalia-location";
+  return std::filesystem::path(FileUtils::cacheDir()) / "location";
 }
 
 std::filesystem::path LocationService::stateCacheFilePath() {
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "noc-x" / "location.json";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "noc-x" / "location.json";
-  }
-  return std::filesystem::path("/tmp") / "noctalia-location-cache.json";
+  return std::filesystem::path(FileUtils::cacheDir()) / "location.json";
 }
 
 std::string LocationService::compactLocationLabel(const std::string& name, const std::string& country) {

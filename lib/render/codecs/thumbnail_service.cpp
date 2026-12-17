@@ -29,16 +29,7 @@ namespace {
   constexpr std::size_t kMaxWorkers = 4;
   constexpr std::string_view kThumbnailCacheVersion = "thumbnail-service-v4";
 
-  std::filesystem::path thumbnailCacheDir() {
-    const std::string& name = applicationIdentity().name;
-    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-      return std::filesystem::path(xdg) / name / "thumbnails";
-    }
-    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-      return std::filesystem::path(home) / ".cache" / name / "thumbnails";
-    }
-    return std::filesystem::path("/tmp") / name / "thumbnails";
-  }
+  std::filesystem::path thumbnailCacheDir() { return std::filesystem::path(FileUtils::cacheDir()) / "thumbnails"; }
 
   std::uint64_t fnv1a64(std::string_view text) {
     std::uint64_t hash = 14695981039346656037ULL;

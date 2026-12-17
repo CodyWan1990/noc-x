@@ -1,9 +1,12 @@
 #include "notification/notification_image.h"
 
 #include "render/core/image_resize.h"
+#include "util/file_utils.h"
 
 #include <cstddef>
 #include <cstring>
+#include <functional>
+#include <string>
 #include <utility>
 
 bool validNotificationImage(const NotificationImageData& img) {
@@ -83,4 +86,10 @@ bool shrinkNotificationImage(NotificationImageData& image, int maxSide) {
       .data = std::move(rgba),
   };
   return true;
+}
+
+std::filesystem::path remoteNotificationIconCachePath(std::string_view url) {
+  return std::filesystem::path(FileUtils::cacheDir())
+      / "notification-icons"
+      / (std::to_string(std::hash<std::string_view>{}(url)) + ".img");
 }

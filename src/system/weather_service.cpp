@@ -5,6 +5,7 @@
 #include "i18n/i18n.h"
 #include "net/http_client.h"
 #include "time/time_format.h"
+#include "util/file_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -690,16 +691,13 @@ bool WeatherService::coordinatesValid() const noexcept {
       && m_resolvedLongitude <= 180.0;
 }
 
-std::filesystem::path WeatherService::transportCacheDir() { return std::filesystem::path("/tmp") / "noctalia-weather"; }
+// Per-user: a shared /tmp directory could be pre-created by another user.
+std::filesystem::path WeatherService::transportCacheDir() {
+  return std::filesystem::path(FileUtils::cacheDir()) / "weather";
+}
 
 std::filesystem::path WeatherService::stateCacheFilePath() {
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "noc-x" / "weather.json";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "noc-x" / "weather.json";
-  }
-  return std::filesystem::path("/tmp") / "noctalia-weather-cache.json";
+  return std::filesystem::path(FileUtils::cacheDir()) / "weather.json";
 }
 
 std::string WeatherService::formatCoordinate(double value) { return std::format("{:.4F}", value); }

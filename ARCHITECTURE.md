@@ -108,11 +108,9 @@ SharedTextureCache accepts immutable prepared RGBA payloads through `acquirePrep
 
 Prepared payloads stay shared while held so GPU reload can upload them again without decoding. Shared EGL consumers reuse one upload; without sharing, backends own separate textures. `preparedBytes` deduplicates held payload addresses; `residentBytes` estimates GPU bytes including mip levels. These are accounting counters, not provider policy or an eviction budget.
 
-### Fractional Scaling
+### Scaling
 
-- With `wp_fractional_scale_v1` and `wp_viewporter`, keep `set_buffer_scale(1)`, render at the preferred fractional scale, and set `wp_viewport.set_destination()` to the logical size.
 - Set the `RenderContext` on a surface before its callbacks or `initialize()`.
-- Configure-time builds call `makeCurrent()` and `syncContentScale()` before any layout, measurement, or texture work.
 - Cross-surface callbacks sync the target surface's render scale.
 - A fractional-scale change affects layout; text caches key on render scale and font generation.
 

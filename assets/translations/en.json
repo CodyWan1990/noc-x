@@ -1123,7 +1123,7 @@
       "suspend": "Suspend"
     },
     "errors": {
-      "lock-body": "The session lock protocol is not available.",
+      "lock-body": "i3lock could not lock the screen. Check that i3lock is installed.",
       "lock-title": "Lock unavailable"
     }
   },

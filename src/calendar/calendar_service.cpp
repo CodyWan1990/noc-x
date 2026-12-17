@@ -17,6 +17,7 @@
 #include "notification/notification_manager.h"
 #include "security/secret_store.h"
 #include "time/time_format.h"
+#include "util/file_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1550,16 +1551,7 @@ CalendarService::CredentialOperationResult CalendarService::operationResult(secu
 }
 
 std::filesystem::path CalendarService::cacheFilePath() {
-  const char* xdgCache = std::getenv("XDG_CACHE_HOME");
-  std::filesystem::path base;
-  if (xdgCache != nullptr && xdgCache[0] != '\0') {
-    base = xdgCache;
-  } else if (const char* home = std::getenv("HOME"); home != nullptr) {
-    base = std::filesystem::path(home) / ".cache";
-  } else {
-    base = "/tmp";
-  }
-  return base / "noc-x" / "calendar" / "events.enc";
+  return std::filesystem::path(FileUtils::cacheDir()) / "calendar" / "events.enc";
 }
 
 std::filesystem::path CalendarService::legacyCacheFilePath() {

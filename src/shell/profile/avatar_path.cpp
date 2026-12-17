@@ -23,17 +23,7 @@ namespace {
   // Sources this much larger than the accounts avatar decode noticeably slowly.
   constexpr int kAvatarSourceWarnSize = 4 * kAccountsAvatarMaxSize;
 
-  std::filesystem::path avatarCacheDirectory() {
-    const char* cacheHome = std::getenv("XDG_CACHE_HOME");
-    const char* home = std::getenv("HOME");
-    if (cacheHome != nullptr && cacheHome[0] != '\0') {
-      return std::filesystem::path(cacheHome) / "noc-x";
-    }
-    if (home != nullptr && home[0] != '\0') {
-      return std::filesystem::path(home) / ".cache" / "noc-x";
-    }
-    return {};
-  }
+  std::filesystem::path avatarCacheDirectory() { return FileUtils::cacheDir(); }
 
   enum class AvatarPrepareError {
     LoadFailed,

@@ -144,6 +144,7 @@ Where Noc-X keeps everything, by purpose:
 | Calendar credentials           | Desktop Secret Service or an explicit CalDAV password file | CalDAV passwords and Google refresh tokens                     |
 | Encrypted storage key          | Desktop Secret Service or an explicit key file             | master key for encrypted clipboard history and calendar events |
 | Calendar event cache           | `$XDG_CACHE_HOME/noc-x/calendar/events.enc`                | encrypted last-known-good events                               |
+| Download caches                | `~/.cache/noc-x/`                                          | weather, location, thumbnails, media art, notification icons   |
 | Custom palettes                | `~/.config/noc-x/palettes/`                                | your own color palette files                                   |
 | Local plugins                  | `~/.local/share/noc-x/plugins/`                            | plugins you install or place by hand                           |
 | Plugin source repos            | `~/.local/state/noc-x/plugins/sources/`                    | git-source repo caches, re-fetchable                           |
@@ -156,7 +157,7 @@ It comes down to **three storage owners**:
 - **Noc-X's** - `~/.local/state/noc-x/` (GUI overrides, UI state, plugin repo caches, exported plugin files, and downloaded catalogs).
 - **Credential provider's** - durable calendar credentials and the encrypted storage master key managed by Secret Service, or explicit credential/key files managed by an external provisioner such as agenix. Deleting Noc-X's state directory does not remove them.
 
-Every path honors the relevant standard `XDG_CONFIG_HOME` / `XDG_STATE_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` variable (and the `NOCTALIA_CONFIG_HOME` / `NOCTALIA_STATE_HOME` / `NOCTALIA_DATA_HOME` overrides where applicable).
+Every path honors the relevant standard `XDG_CONFIG_HOME` / `XDG_STATE_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` variable (and the `NOCTALIA_CONFIG_HOME` / `NOCTALIA_STATE_HOME` / `NOCTALIA_DATA_HOME` / `NOCTALIA_CACHE_HOME` overrides where applicable).
 
 ## Exporting config
 

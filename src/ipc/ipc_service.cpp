@@ -276,15 +276,7 @@ void IpcService::handleConnection(int connFd) {
   // A socket command has no in-process origin, even when the dispatch re-enters from a handler
   // that pumped the event loop.
   const InvocationScope socketScope(*this, std::nullopt);
-  const std::string response = execute(command);
-  std::size_t sent = 0;
-  while (sent < response.size()) {
-    const auto n = ::send(connFd, response.data() + sent, response.size() - sent, MSG_NOSIGNAL);
-    if (n <= 0) {
-      break;
-    }
-    sent += static_cast<std::size_t>(n);
-  }
+  reply(execute(command));
 }
 
 std::string IpcService::HandlerInfo::signature() const {
