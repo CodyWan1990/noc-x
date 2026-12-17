@@ -1113,45 +1113,12 @@ namespace settings {
               return makeStepper(control, entry.path);
             } else if constexpr (std::is_same_v<T, LengthSetting>) {
               return factory.makeLength(control, entry.path);
-            } else if constexpr (std::is_same_v<T, SearchPickerSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, MultiSelectSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, TemplateGridSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, ListSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, StringMapSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, ShortcutListSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, KeybindListSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, SessionPanelActionsSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, IdleBehaviorsSetting>) {
-              return nullptr;
-            } else if constexpr (std::is_same_v<T, NotificationFiltersSetting>) {
-              return nullptr;
             } else if constexpr (std::is_same_v<T, ButtonSetting>) {
-              if (control.glyph.empty()) {
-                return ui::button({
-                    .text = control.label,
-                    .fontSize = Style::fontSizeBody * scale,
-                    .variant = control.variant,
-                    .minHeight = Style::controlHeight * scale,
-                    .paddingV = Style::spaceSm * scale,
-                    .paddingH = Style::spaceMd * scale,
-                    .styleRadius = Style::radiusMd,
-                    .styleRadiusScale = scale,
-                    .onClick = control.action,
-                });
-              }
               return ui::button({
                   .text = control.label,
-                  .glyph = control.glyph,
+                  .glyph = control.glyph.empty() ? std::nullopt : std::optional<std::string>(control.glyph),
                   .fontSize = Style::fontSizeBody * scale,
-                  .glyphSize = Style::fontSizeBody * scale,
+                  .glyphSize = control.glyph.empty() ? std::nullopt : std::optional<float>(Style::fontSizeBody * scale),
                   .variant = control.variant,
                   .minHeight = Style::controlHeight * scale,
                   .paddingV = Style::spaceSm * scale,
@@ -1164,6 +1131,8 @@ namespace settings {
               return makeColorSpecPicker(control, entry.path);
             } else if constexpr (std::is_same_v<T, GestureActionSetting>) {
               return factory.makeGestureActionRow(control, entry.title, entry.path);
+            } else {
+              return nullptr;
             }
           },
           entry.control

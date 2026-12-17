@@ -775,12 +775,47 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
   );
 }
 
-void SettingsWindow::openSessionActionEntryEditor(std::size_t index) {
+bool SettingsWindow::prepareEditorSheet(bool closeExistingSheet) {
   if (m_displayConnection == nullptr
       || m_renderContext == nullptr
       || m_surface == nullptr
       || !ShellPopup::usesX11(m_displayConnection)
       || m_config == nullptr) {
+    return false;
+  }
+  if (closeExistingSheet && m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
+    m_editorSheetModal->close();
+  }
+  if (m_widgetAddPopup != nullptr && m_widgetAddPopup->isOpen()) {
+    m_widgetAddPopup->close();
+  }
+  if (m_searchPickerPopup != nullptr && m_searchPickerPopup->isOpen()) {
+    m_searchPickerPopup->close();
+  }
+  if (m_editorSheetModal == nullptr) {
+    m_editorSheetModal = std::make_unique<settings::SettingsSheetModal>();
+    m_editorSheetModal->initialize(m_modalHost, [this] { dismissOpenSelectDropdown(); });
+  }
+  return true;
+}
+
+settings::SettingsContentContext SettingsWindow::makeHostedEditorContext(const Config& cfg) {
+  const BarConfig* selectedBar = settings::findBar(cfg, m_selectedBarName);
+  const BarMonitorOverride* selectedMonitorOverride = nullptr;
+  if (selectedBar != nullptr && !m_selectedMonitorOverride.empty()) {
+    selectedMonitorOverride = settings::findMonitorOverride(*selectedBar, m_selectedMonitorOverride);
+  }
+  auto ctx = makeContentContext(cfg, selectedBar, selectedMonitorOverride);
+  ctx.closeHostedEditor = [this] {
+    if (m_editorSheetModal != nullptr) {
+      m_editorSheetModal->close();
+    }
+  };
+  return ctx;
+}
+
+void SettingsWindow::openSessionActionEntryEditor(std::size_t index) {
+  if (!prepareEditorSheet(false)) {
     return;
   }
 
@@ -788,24 +823,7 @@ void SettingsWindow::openSessionActionEntryEditor(std::size_t index) {
   if (index >= cfg.shell.session.actions.size()) {
     return;
   }
-
-  if (m_widgetAddPopup != nullptr && m_widgetAddPopup->isOpen()) {
-    m_widgetAddPopup->close();
-  }
-  if (m_searchPickerPopup != nullptr && m_searchPickerPopup->isOpen()) {
-    m_searchPickerPopup->close();
-  }
-
-  if (m_editorSheetModal == nullptr) {
-    m_editorSheetModal = std::make_unique<settings::SettingsSheetModal>();
-    m_editorSheetModal->initialize(m_modalHost, [this] { dismissOpenSelectDropdown(); });
-  }
   const float scale = uiScale();
-  const BarConfig* selectedBar = settings::findBar(cfg, m_selectedBarName);
-  const BarMonitorOverride* selectedMonitorOverride = nullptr;
-  if (selectedBar != nullptr && !m_selectedMonitorOverride.empty()) {
-    selectedMonitorOverride = settings::findMonitorOverride(*selectedBar, m_selectedMonitorOverride);
-  }
 
   auto rowState = std::make_shared<SessionPanelActionConfig>(cfg.shell.session.actions[index]);
 
@@ -845,14 +863,9 @@ void SettingsWindow::openSessionActionEntryEditor(std::size_t index) {
     requestContentRebuild();
   };
 
-  auto ctx = makeContentContext(cfg, selectedBar, selectedMonitorOverride);
+  auto ctx = makeHostedEditorContext(cfg);
   ctx.openSessionActionEntryEditor = {};
   ctx.openIdleBehaviorEntryEditor = {};
-  ctx.closeHostedEditor = [this] {
-    if (m_editorSheetModal != nullptr) {
-      m_editorSheetModal->close();
-    }
-  };
 
   const std::string sheetTitle = sessionActionTitle(*rowState);
 
@@ -870,42 +883,15 @@ void SettingsWindow::openSessionActionEntryEditor(std::size_t index) {
 }
 
 void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
-  if (m_displayConnection == nullptr
-      || m_renderContext == nullptr
-      || m_surface == nullptr
-      || !ShellPopup::usesX11(m_displayConnection)
-      || m_config == nullptr) {
+  if (!prepareEditorSheet()) {
     return;
-  }
-
-  // Closing the previous hosted editor can commit focused fields via focus-loss callbacks.
-  // Do it before reading cfg/rowState so the new editor is built from the latest config.
-  if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
-    m_editorSheetModal->close();
   }
 
   const Config& cfg = m_config->config();
   if (index >= cfg.idle.behaviors.size()) {
     return;
   }
-
-  if (m_widgetAddPopup != nullptr && m_widgetAddPopup->isOpen()) {
-    m_widgetAddPopup->close();
-  }
-  if (m_searchPickerPopup != nullptr && m_searchPickerPopup->isOpen()) {
-    m_searchPickerPopup->close();
-  }
-
-  if (m_editorSheetModal == nullptr) {
-    m_editorSheetModal = std::make_unique<settings::SettingsSheetModal>();
-    m_editorSheetModal->initialize(m_modalHost, [this] { dismissOpenSelectDropdown(); });
-  }
   const float scale = uiScale();
-  const BarConfig* selectedBar = settings::findBar(cfg, m_selectedBarName);
-  const BarMonitorOverride* selectedMonitorOverride = nullptr;
-  if (selectedBar != nullptr && !m_selectedMonitorOverride.empty()) {
-    selectedMonitorOverride = settings::findMonitorOverride(*selectedBar, m_selectedMonitorOverride);
-  }
 
   auto rowState = std::make_shared<IdleBehaviorConfig>(cfg.idle.behaviors[index]);
   auto rowKey = std::make_shared<std::string>(rowState->name);
@@ -953,14 +939,9 @@ void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
     requestContentRebuild();
   };
 
-  auto ctx = makeContentContext(cfg, selectedBar, selectedMonitorOverride);
+  auto ctx = makeHostedEditorContext(cfg);
   ctx.openSessionActionEntryEditor = {};
   ctx.openIdleBehaviorEntryEditor = {};
-  ctx.closeHostedEditor = [this] {
-    if (m_editorSheetModal != nullptr) {
-      m_editorSheetModal->close();
-    }
-  };
 
   m_editorSheetModal->open(
       settings::SettingsSheetRequest{
@@ -976,36 +957,12 @@ void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
 }
 
 void SettingsWindow::openIdleBehaviorCreateEditor() {
-  if (m_displayConnection == nullptr
-      || m_renderContext == nullptr
-      || m_surface == nullptr
-      || !ShellPopup::usesX11(m_displayConnection)
-      || m_config == nullptr) {
+  if (!prepareEditorSheet()) {
     return;
-  }
-
-  if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
-    m_editorSheetModal->close();
-  }
-  if (m_widgetAddPopup != nullptr && m_widgetAddPopup->isOpen()) {
-    m_widgetAddPopup->close();
-  }
-  if (m_searchPickerPopup != nullptr && m_searchPickerPopup->isOpen()) {
-    m_searchPickerPopup->close();
-  }
-
-  if (m_editorSheetModal == nullptr) {
-    m_editorSheetModal = std::make_unique<settings::SettingsSheetModal>();
-    m_editorSheetModal->initialize(m_modalHost, [this] { dismissOpenSelectDropdown(); });
   }
 
   const Config& cfg = m_config->config();
   const float scale = uiScale();
-  const BarConfig* selectedBar = settings::findBar(cfg, m_selectedBarName);
-  const BarMonitorOverride* selectedMonitorOverride = nullptr;
-  if (selectedBar != nullptr && !m_selectedMonitorOverride.empty()) {
-    selectedMonitorOverride = settings::findMonitorOverride(*selectedBar, m_selectedMonitorOverride);
-  }
 
   auto rowState = std::make_shared<IdleBehaviorConfig>(IdleBehaviorConfig{
       .name = "idle-behavior",
@@ -1022,7 +979,7 @@ void SettingsWindow::openIdleBehaviorCreateEditor() {
     }
   };
 
-  auto ctx = makeContentContext(cfg, selectedBar, selectedMonitorOverride);
+  auto ctx = makeHostedEditorContext(cfg);
   ctx.openSessionActionEntryEditor = {};
   ctx.openIdleBehaviorEntryEditor = {};
   ctx.afterIdleBehaviorApply = [this, rowState] {
@@ -1035,11 +992,6 @@ void SettingsWindow::openIdleBehaviorCreateEditor() {
     normalizeIdleBehaviorNames(next);
     setSettingOverride({"idle", "behavior"}, next);
     requestContentRebuild();
-  };
-  ctx.closeHostedEditor = [this] {
-    if (m_editorSheetModal != nullptr) {
-      m_editorSheetModal->close();
-    }
   };
 
   m_editorSheetModal->open(
@@ -1056,40 +1008,15 @@ void SettingsWindow::openIdleBehaviorCreateEditor() {
 }
 
 void SettingsWindow::openNotificationFilterEntryEditor(std::size_t index) {
-  if (m_displayConnection == nullptr
-      || m_renderContext == nullptr
-      || m_surface == nullptr
-      || !ShellPopup::usesX11(m_displayConnection)
-      || m_config == nullptr) {
+  if (!prepareEditorSheet()) {
     return;
-  }
-
-  if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
-    m_editorSheetModal->close();
   }
 
   const Config& cfg = m_config->config();
   if (index >= cfg.notification.filters.size()) {
     return;
   }
-
-  if (m_widgetAddPopup != nullptr && m_widgetAddPopup->isOpen()) {
-    m_widgetAddPopup->close();
-  }
-  if (m_searchPickerPopup != nullptr && m_searchPickerPopup->isOpen()) {
-    m_searchPickerPopup->close();
-  }
-
-  if (m_editorSheetModal == nullptr) {
-    m_editorSheetModal = std::make_unique<settings::SettingsSheetModal>();
-    m_editorSheetModal->initialize(m_modalHost, [this] { dismissOpenSelectDropdown(); });
-  }
   const float scale = uiScale();
-  const BarConfig* selectedBar = settings::findBar(cfg, m_selectedBarName);
-  const BarMonitorOverride* selectedMonitorOverride = nullptr;
-  if (selectedBar != nullptr && !m_selectedMonitorOverride.empty()) {
-    selectedMonitorOverride = settings::findMonitorOverride(*selectedBar, m_selectedMonitorOverride);
-  }
 
   auto rowState = std::make_shared<NotificationFilterConfig>(cfg.notification.filters[index]);
   auto rowKey = std::make_shared<std::string>(rowState->name);
@@ -1135,14 +1062,9 @@ void SettingsWindow::openNotificationFilterEntryEditor(std::size_t index) {
     requestContentRebuild();
   };
 
-  auto ctx = makeContentContext(cfg, selectedBar, selectedMonitorOverride);
+  auto ctx = makeHostedEditorContext(cfg);
   ctx.openNotificationFilterEntryEditor = {};
   ctx.afterNotificationFilterApply = [persist] { persist(); };
-  ctx.closeHostedEditor = [this] {
-    if (m_editorSheetModal != nullptr) {
-      m_editorSheetModal->close();
-    }
-  };
 
   m_editorSheetModal->open(
       settings::SettingsSheetRequest{
@@ -1158,36 +1080,12 @@ void SettingsWindow::openNotificationFilterEntryEditor(std::size_t index) {
 }
 
 void SettingsWindow::openNotificationFilterCreateEditor() {
-  if (m_displayConnection == nullptr
-      || m_renderContext == nullptr
-      || m_surface == nullptr
-      || !ShellPopup::usesX11(m_displayConnection)
-      || m_config == nullptr) {
+  if (!prepareEditorSheet()) {
     return;
-  }
-
-  if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
-    m_editorSheetModal->close();
-  }
-  if (m_widgetAddPopup != nullptr && m_widgetAddPopup->isOpen()) {
-    m_widgetAddPopup->close();
-  }
-  if (m_searchPickerPopup != nullptr && m_searchPickerPopup->isOpen()) {
-    m_searchPickerPopup->close();
-  }
-
-  if (m_editorSheetModal == nullptr) {
-    m_editorSheetModal = std::make_unique<settings::SettingsSheetModal>();
-    m_editorSheetModal->initialize(m_modalHost, [this] { dismissOpenSelectDropdown(); });
   }
 
   const Config& cfg = m_config->config();
   const float scale = uiScale();
-  const BarConfig* selectedBar = settings::findBar(cfg, m_selectedBarName);
-  const BarMonitorOverride* selectedMonitorOverride = nullptr;
-  if (selectedBar != nullptr && !m_selectedMonitorOverride.empty()) {
-    selectedMonitorOverride = settings::findMonitorOverride(*selectedBar, m_selectedMonitorOverride);
-  }
 
   auto rowState = std::make_shared<NotificationFilterConfig>(NotificationFilterConfig{
       .name = "filter",
@@ -1207,7 +1105,7 @@ void SettingsWindow::openNotificationFilterCreateEditor() {
     }
   };
 
-  auto ctx = makeContentContext(cfg, selectedBar, selectedMonitorOverride);
+  auto ctx = makeHostedEditorContext(cfg);
   ctx.openNotificationFilterEntryEditor = {};
   ctx.afterNotificationFilterApply = [this, rowState] {
     if (m_config == nullptr || (rowState->match.empty() && rowState->matchContent.empty())) {
@@ -1218,11 +1116,6 @@ void SettingsWindow::openNotificationFilterCreateEditor() {
     normalizeNotificationFilterNames(next);
     setSettingOverride({"notification", "filter"}, next);
     requestContentRebuild();
-  };
-  ctx.closeHostedEditor = [this] {
-    if (m_editorSheetModal != nullptr) {
-      m_editorSheetModal->close();
-    }
   };
 
   m_editorSheetModal->open(

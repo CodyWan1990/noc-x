@@ -260,6 +260,8 @@ private:
 
   std::optional<LayerPopupParentContext> topmostPopupParentContext() const;
   void dismissOpenSelectDropdown();
+  bool prepareEditorSheet(bool closeExistingSheet = true);
+  settings::SettingsContentContext makeHostedEditorContext(const Config& cfg);
 
   DisplayConnection* m_displayConnection = nullptr;
   CompositorPlatform* m_platform = nullptr;

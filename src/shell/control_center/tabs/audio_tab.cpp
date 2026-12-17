@@ -1816,112 +1816,68 @@ void AudioTab::doUpdate(Renderer& renderer) {
   syncValueLabelWidths(renderer);
   syncEffectsProfileControls(renderer);
 
-  if (m_audio != nullptr) {
-    const AudioState& state = m_audio->state();
-
-    if (m_outputDeviceVolume.menuButton != nullptr) {
-      const bool hasOutputs = !state.sinks.empty();
-      m_outputDeviceVolume.menuButton->setEnabled(hasOutputs);
-      m_outputDeviceVolume.menuButton->setVariant(hasOutputs ? ButtonVariant::Ghost : ButtonVariant::Default);
-    }
-    if (m_inputDeviceVolume.menuButton != nullptr) {
-      const bool hasInputs = !state.sources.empty();
-      m_inputDeviceVolume.menuButton->setEnabled(hasInputs);
-      m_inputDeviceVolume.menuButton->setVariant(hasInputs ? ButtonVariant::Ghost : ButtonVariant::Default);
-    }
-  }
-
-  syncProgramVolumeRows();
-
   const float sliderMax = sliderMaxPercent() / 100.0F;
-  if (m_outputDeviceVolume.slider != nullptr) {
-    m_outputDeviceVolume.syncing = true;
-    m_outputDeviceVolume.slider->setRange(0.0F, sliderMax);
-    m_outputDeviceVolume.syncing = false;
-  }
-  if (m_inputDeviceVolume.slider != nullptr) {
-    m_inputDeviceVolume.syncing = true;
-    m_inputDeviceVolume.slider->setRange(0.0F, sliderMax);
-    m_inputDeviceVolume.syncing = false;
-  }
-
-  const AudioNode* sink = m_audio != nullptr ? m_audio->defaultSink() : nullptr;
-  const AudioNode* source = m_audio != nullptr ? m_audio->defaultSource() : nullptr;
-
-  if (m_outputDeviceVolume.deviceLabel != nullptr) {
-    m_outputDeviceVolume.deviceLabel->setText(
-        sink != nullptr ? audioDeviceLabel(*sink) : i18n::tr("control-center.audio.no-output-selected")
-    );
-    // The caption ellipsizes long device names; the tooltip exposes the full name.
-    if (sink != nullptr) {
-      m_outputDeviceVolume.deviceLabel->setTooltip(audioDeviceLabel(*sink));
-    } else {
-      m_outputDeviceVolume.deviceLabel->clearTooltip();
+  const auto syncDeviceCard = [&](DeviceVolumeCardState& card, const AudioNode* node, bool hasDevices,
+                                  const char* emptyKey, float pendingVol, std::uint32_t pendingId, float& lastVol,
+                                  const char* mutedGlyph, const char* unmutedGlyph) {
+    if (card.menuButton != nullptr) {
+      card.menuButton->setEnabled(hasDevices);
+      card.menuButton->setVariant(hasDevices ? ButtonVariant::Ghost : ButtonVariant::Default);
     }
-  }
-  if (m_inputDeviceVolume.deviceLabel != nullptr) {
-    m_inputDeviceVolume.deviceLabel->setText(
-        source != nullptr ? audioDeviceLabel(*source) : i18n::tr("control-center.audio.no-input-selected")
-    );
-    if (source != nullptr) {
-      m_inputDeviceVolume.deviceLabel->setTooltip(audioDeviceLabel(*source));
-    } else {
-      m_inputDeviceVolume.deviceLabel->clearTooltip();
+    if (card.slider != nullptr) {
+      card.syncing = true;
+      card.slider->setRange(0.0F, sliderMax);
+      card.syncing = false;
     }
-  }
-
-  const float sinkVolume = sink != nullptr ? sink->volume : 0.0F;
-  const float sourceVolume = source != nullptr ? source->volume : 0.0F;
-  const bool showPendingSink = sink != nullptr && m_pendingSinkVolume >= 0.0F && m_pendingSinkId == sink->id;
-  const bool showPendingSource = source != nullptr && m_pendingSourceVolume >= 0.0F && m_pendingSourceId == source->id;
-  // Labels show the real level even above the slider range; only the thumb position is clamped.
-  const float displayedSinkVolume = std::max(0.0F, showPendingSink ? m_pendingSinkVolume : sinkVolume);
-  const float displayedSourceVolume = std::max(0.0F, showPendingSource ? m_pendingSourceVolume : sourceVolume);
-
-  if (m_outputDeviceVolume.slider != nullptr) {
-    m_outputDeviceVolume.slider->setEnabled(sink != nullptr);
-    const float thumbSinkVolume = std::min(displayedSinkVolume, sliderMax);
-    // The thumb can lag the real level when the range changes (overdrive toggled) without a volume change.
-    if (!m_outputDeviceVolume.slider->dragging()
-        && (std::abs(displayedSinkVolume - m_lastSinkVolume) >= kVolumeSyncEpsilon
-            || std::abs(static_cast<float>(m_outputDeviceVolume.slider->value()) - thumbSinkVolume) >= 0.01F)) {
-      m_outputDeviceVolume.syncing = true;
-      m_outputDeviceVolume.slider->setValue(thumbSinkVolume);
-      m_outputDeviceVolume.syncing = false;
-      if (m_outputDeviceVolume.valueLabel != nullptr) {
-        m_outputDeviceVolume.valueLabel->setText(std::format("{:.0F}%", displayedSinkVolume * 100.0F));
+    if (card.deviceLabel != nullptr) {
+      if (node != nullptr) {
+        const std::string label = audioDeviceLabel(*node);
+        card.deviceLabel->setText(label);
+        card.deviceLabel->setTooltip(label);
+      } else {
+        card.deviceLabel->setText(i18n::tr(emptyKey));
+        card.deviceLabel->clearTooltip();
       }
-      m_lastSinkVolume = displayedSinkVolume;
     }
-  }
-  if (m_outputDeviceVolume.muteButton != nullptr) {
-    const bool outputMuted = sink != nullptr && sink->muted;
-    m_outputDeviceVolume.muteButton->setEnabled(sink != nullptr);
-    m_outputDeviceVolume.muteButton->setGlyph(outputMuted ? "volume-mute" : "volume-high");
-    m_outputDeviceVolume.muteButton->setVariant(outputMuted ? ButtonVariant::Destructive : ButtonVariant::Default);
-  }
-
-  if (m_inputDeviceVolume.slider != nullptr) {
-    m_inputDeviceVolume.slider->setEnabled(source != nullptr);
-    const float thumbSourceVolume = std::min(displayedSourceVolume, sliderMax);
-    if (!m_inputDeviceVolume.slider->dragging()
-        && (std::abs(displayedSourceVolume - m_lastSourceVolume) >= kVolumeSyncEpsilon
-            || std::abs(static_cast<float>(m_inputDeviceVolume.slider->value()) - thumbSourceVolume) >= 0.01F)) {
-      m_inputDeviceVolume.syncing = true;
-      m_inputDeviceVolume.slider->setValue(thumbSourceVolume);
-      m_inputDeviceVolume.syncing = false;
-      if (m_inputDeviceVolume.valueLabel != nullptr) {
-        m_inputDeviceVolume.valueLabel->setText(std::format("{:.0F}%", displayedSourceVolume * 100.0F));
+    const float rawVol = node != nullptr ? node->volume : 0.0F;
+    const bool showPending = node != nullptr && pendingVol >= 0.0F && pendingId == node->id;
+    const float displayedVol = std::max(0.0F, showPending ? pendingVol : rawVol);
+    if (card.slider != nullptr) {
+      card.slider->setEnabled(node != nullptr);
+      const float thumbVol = std::min(displayedVol, sliderMax);
+      if (!card.slider->dragging()
+          && (std::abs(displayedVol - lastVol) >= kVolumeSyncEpsilon
+              || std::abs(static_cast<float>(card.slider->value()) - thumbVol) >= 0.01F)) {
+        card.syncing = true;
+        card.slider->setValue(thumbVol);
+        card.syncing = false;
+        if (card.valueLabel != nullptr) {
+          card.valueLabel->setText(std::format("{:.0F}%", displayedVol * 100.0F));
+        }
+        lastVol = displayedVol;
       }
-      m_lastSourceVolume = displayedSourceVolume;
     }
-  }
-  if (m_inputDeviceVolume.muteButton != nullptr) {
-    const bool inputMuted = source != nullptr && source->muted;
-    m_inputDeviceVolume.muteButton->setEnabled(source != nullptr);
-    m_inputDeviceVolume.muteButton->setGlyph(inputMuted ? "microphone-mute" : "microphone");
-    m_inputDeviceVolume.muteButton->setVariant(inputMuted ? ButtonVariant::Destructive : ButtonVariant::Default);
-  }
+    if (card.muteButton != nullptr) {
+      const bool muted = node != nullptr && node->muted;
+      card.muteButton->setEnabled(node != nullptr);
+      card.muteButton->setGlyph(muted ? mutedGlyph : unmutedGlyph);
+      card.muteButton->setVariant(muted ? ButtonVariant::Destructive : ButtonVariant::Default);
+    }
+  };
+
+  const bool hasOutputs = m_audio != nullptr && !m_audio->state().sinks.empty();
+  const bool hasInputs = m_audio != nullptr && !m_audio->state().sources.empty();
+  syncProgramVolumeRows();
+  syncDeviceCard(
+      m_outputDeviceVolume, m_audio != nullptr ? m_audio->defaultSink() : nullptr, hasOutputs,
+      "control-center.audio.no-output-selected", m_pendingSinkVolume, m_pendingSinkId, m_lastSinkVolume, "volume-mute",
+      "volume-high"
+  );
+  syncDeviceCard(
+      m_inputDeviceVolume, m_audio != nullptr ? m_audio->defaultSource() : nullptr, hasInputs,
+      "control-center.audio.no-input-selected", m_pendingSourceVolume, m_pendingSourceId, m_lastSourceVolume,
+      "microphone-mute", "microphone"
+  );
 }
 
 void AudioTab::onClose() {

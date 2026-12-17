@@ -3,6 +3,7 @@
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "core/timer_manager.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/session_bus.h"
 #include "util/string_utils.h"
 
@@ -191,13 +192,11 @@ namespace {
     if (value == nullptr) {
       return fallback;
     }
-    try {
+    if (value->containsValueOfType<std::string>()) {
       return value->get<std::string>();
-    } catch (const sdbus::Error&) {
     }
-    try {
+    if (value->containsValueOfType<sdbus::ObjectPath>()) {
       return value->get<sdbus::ObjectPath>();
-    } catch (const sdbus::Error&) {
     }
     return fallback;
   }
@@ -211,29 +210,17 @@ namespace {
   using DbusMenuItemProperties = sdbus::Struct<std::int32_t, std::map<std::string, sdbus::Variant>>;
 
   std::optional<std::string> stringFromVariant(const sdbus::Variant& value) {
-    try {
-      return value.get<std::string>();
-    } catch (const sdbus::Error&) {
-    }
-    return std::nullopt;
+    return noctalia::dbus::tryGet<std::string>(value);
   }
 
-  std::optional<bool> boolFromVariant(const sdbus::Variant& value) {
-    try {
-      return value.get<bool>();
-    } catch (const sdbus::Error&) {
-    }
-    return std::nullopt;
-  }
+  std::optional<bool> boolFromVariant(const sdbus::Variant& value) { return noctalia::dbus::tryGet<bool>(value); }
 
   std::optional<std::int32_t> int32FromVariant(const sdbus::Variant& value) {
-    try {
-      return value.get<std::int32_t>();
-    } catch (const sdbus::Error&) {
+    if (auto v = noctalia::dbus::tryGet<std::int32_t>(value)) {
+      return v;
     }
-    try {
-      return static_cast<std::int32_t>(value.get<std::uint32_t>());
-    } catch (const sdbus::Error&) {
+    if (auto v = noctalia::dbus::tryGet<std::uint32_t>(value)) {
+      return static_cast<std::int32_t>(*v);
     }
     return std::nullopt;
   }
