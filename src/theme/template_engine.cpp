@@ -461,10 +461,10 @@ namespace noctalia::theme {
     std::pair<std::string, std::optional<std::string>> parseFilter(std::string filterStr) {
       filterStr = StringUtils::trim(filterStr);
       if (const size_t colon = filterStr.find(':'); colon != std::string::npos) {
-        const std::string_view head = StringUtils::trim(std::string_view(filterStr).substr(0, colon));
-        const std::string_view tail = StringUtils::trim(std::string_view(filterStr).substr(colon + 1));
+        const std::string head = StringUtils::trim(std::string_view(filterStr).substr(0, colon));
+        const std::string tail = StringUtils::trim(std::string_view(filterStr).substr(colon + 1));
         if (isAllChars(head, isLowerIdentChar) && !tail.empty()) {
-          return {std::string(head), std::string(tail)};
+          return {head, tail};
         }
       }
       const size_t space = filterStr.find_first_of(" \t");
@@ -487,8 +487,7 @@ namespace noctalia::theme {
     std::vector<std::string> splitWords(std::string_view s) {
       std::vector<std::string> out;
       std::string current;
-      for (size_t i = 0; i < s.size(); ++i) {
-        const char ch = s[i];
+      for (char ch : s) {
         if (std::isalnum(static_cast<unsigned char>(ch))) {
           if (!current.empty() && current.back() >= 'a' && current.back() <= 'z' && ch >= 'A' && ch <= 'Z') {
             out.push_back(std::move(current));
@@ -537,7 +536,7 @@ namespace noctalia::theme {
         const size_t endSecond = sv.find(quote, startSecond);
         if (endSecond == sv.size() - 1) {
           return StringUtils::replaceAll(
-              value, std::string(sv.substr(1, endFirst - 1)), std::string(sv.substr(startSecond, endSecond - startSecond))
+              value, sv.substr(1, endFirst - 1), sv.substr(startSecond, endSecond - startSecond)
           );
         }
       }
@@ -890,19 +889,19 @@ namespace noctalia::theme {
           logError();
           return {};
         }
-        const std::string_view varsPart = StringUtils::trim(cmd.substr(varStart, inPos - varStart));
-        const std::string_view iterPart = StringUtils::trim(cmd.substr(inPos + 3));
+        const std::string varsPart = StringUtils::trim(cmd.substr(varStart, inPos - varStart));
+        const std::string iterPart = StringUtils::trim(cmd.substr(inPos + 3));
         if (varsPart.empty() || iterPart.empty()) {
           logError();
           return {};
         }
         std::vector<std::string> variables;
-        std::stringstream vars((std::string(varsPart)));
+        std::stringstream vars(varsPart);
         std::string item;
         while (std::getline(vars, item, ',')) {
           variables.push_back(StringUtils::trim(item));
         }
-        const std::string iterable(iterPart);
+        const std::string& iterable = iterPart;
         auto body = parseNodes(tokens, pos, {"endfor"});
         if (pos < tokens.size()) {
           ++pos;

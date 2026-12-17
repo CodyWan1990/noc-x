@@ -847,7 +847,7 @@ void Application::initStyleThemeAndDisplay() {
   // Wait until daemon startup has redirected its standard streams.
   m_nxPicomTimer.start(std::chrono::milliseconds(0), [this] { syncNxPicom(); });
   m_configService.addReloadCallback(
-      [this, previous = nxPicomSettings(m_configService.config().shell)]() mutable {
+      [this, previous = nxPicomSettings(m_configService.config().shell)] mutable {
         const auto current = nxPicomSettings(m_configService.config().shell);
         if (previous != current) {
           previous = current;

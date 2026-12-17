@@ -192,7 +192,7 @@ namespace settings {
     sidebarNav->setPadding(kSidebarPadding * scale);
     RovingListNavHost* nav = sidebarNav.get();
 
-    const auto addSection = [&](std::string sectionId, std::string_view glyph, std::string title) {
+    const auto addSection = [&](const std::string& sectionId, std::string_view glyph, std::string title) {
       const bool selected = showActiveTab && sectionId == *selectedSection
           && (sectionId != "dock" || selectedMonitorOverride->empty());
       const auto onClick = [selectedSection, scroll, sectionId, searchActive, clearTransientState, clearSearchQuery,

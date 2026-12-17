@@ -121,7 +121,7 @@ namespace x11 {
       unsigned long colormap;
       EventHandler handler;
       std::uint32_t cursor = 1;
-      std::vector<long> shadow = {};
+      std::vector<long> shadow;
       std::optional<DockStacking> dockStacking = std::nullopt;
     };
 

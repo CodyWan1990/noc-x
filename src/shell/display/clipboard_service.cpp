@@ -674,15 +674,15 @@ void ClipboardService::clearHistory() {
   notifyChanged();
 }
 
-bool ClipboardService::copyData(std::vector<std::string> mimeTypes, std::vector<std::uint8_t> data) {
+bool ClipboardService::copyData(const std::vector<std::string>& mimeTypes, std::vector<std::uint8_t> data) {
   if (data.empty()) {
     return false;
   }
-  return copyData(std::move(mimeTypes), std::make_shared<const std::vector<std::uint8_t>>(std::move(data)));
+  return copyData(mimeTypes, std::make_shared<const std::vector<std::uint8_t>>(std::move(data)));
 }
 
 bool ClipboardService::copyData(
-    std::vector<std::string> mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data
+    const std::vector<std::string>& mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data
 ) {
   if (mimeTypes.empty() || data == nullptr || data->empty()) {
     return false;

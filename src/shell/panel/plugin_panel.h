@@ -170,7 +170,7 @@ private:
   SurfaceLayer m_layer = SurfaceLayer::Top;
   bool m_persistent = false;
   std::string m_windowTitle;
-  std::pair<double, double> m_windowSize{};
+  std::pair<double, double> m_windowSize;
   scripting::PluginPanelShellConfig m_shellConfig;
   std::uint32_t m_pluginApiVersion = 0;
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

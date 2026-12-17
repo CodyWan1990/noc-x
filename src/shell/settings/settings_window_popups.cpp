@@ -884,17 +884,18 @@ void SettingsWindow::openSessionActionEntryEditor(std::size_t index) {
 
 namespace {
 
-  template <typename Item, typename ReadList, typename NormalizeList, typename NormalizeItem, typename ConfigureCtx,
-            typename BuildBody>
+  template <
+      typename Item, typename ReadList, typename NormalizeList, typename NormalizeItem, typename ConfigureCtx,
+      typename BuildBody>
   void openNamedListEntrySheet(
       SettingsWindow& window, ConfigService* config, settings::SettingsSheetModal* modal, float scale,
-      std::vector<std::string> overridePath, std::optional<std::size_t> editIndex, Item draftDefault,
-      std::string createTitle, ReadList readList, NormalizeList normalizeList, NormalizeItem normalizeItem,
-      std::function<std::string(const Item&)> titleForItem, std::function<bool(const Item&)> canCreate,
+      const std::vector<std::string>& overridePath, std::optional<std::size_t> editIndex, Item draftDefault,
+      const std::string& createTitle, ReadList readList, NormalizeList normalizeList, NormalizeItem normalizeItem,
+      const std::function<std::string(const Item&)>& titleForItem, const std::function<bool(const Item&)>& canCreate,
       ConfigureCtx configureCtx, BuildBody buildBody,
-      std::function<settings::SettingsContentContext(const Config&)> makeCtx,
-      std::function<void(std::vector<std::string>, ConfigOverrideValue)> setOverride,
-      std::function<void()> requestRebuild
+      const std::function<settings::SettingsContentContext(const Config&)>& makeCtx,
+      const std::function<void(std::vector<std::string>, ConfigOverrideValue)>& setOverride,
+      const std::function<void()>& requestRebuild
   ) {
     const Config& cfg = config->config();
     std::shared_ptr<Item> rowState;

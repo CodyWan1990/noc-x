@@ -178,8 +178,8 @@ private:
   static std::size_t maxEntryBytesFor(std::string_view mimeType);
   static bool isEmptyTextPayload(const std::vector<std::uint8_t>& data);
   static std::string buildTextPreview(const std::vector<std::uint8_t>& data);
-  bool copyData(std::vector<std::string> mimeTypes, std::vector<std::uint8_t> data);
-  bool copyData(std::vector<std::string> mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data);
+  bool copyData(const std::vector<std::string>& mimeTypes, std::vector<std::uint8_t> data);
+  bool copyData(const std::vector<std::string>& mimeTypes, std::shared_ptr<const std::vector<std::uint8_t>> data);
   void notifyChanged() const;
 
   ActiveRead m_activeRead;

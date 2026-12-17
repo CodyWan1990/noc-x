@@ -2256,7 +2256,7 @@ void ConfigService::syncWallpaperFavoritesToOverridesTable() {
     if (favorite.paletteSource.has_value()) {
       entry.insert("palette_source", std::string(enumToKey(kPaletteSources, *favorite.paletteSource)));
       const auto& slot = paletteSlotFor(*favorite.paletteSource);
-      if (const std::string& val = favorite.*(slot.favField); !val.empty()) {
+      if (const std::string& val = favorite.*slot.favField; !val.empty()) {
         entry.insert(slot.favKey, val);
       }
     }
@@ -2361,8 +2361,8 @@ void ConfigService::setWallpaperFavoritePaletteSource(std::string_view path, std
     }
     if (source.has_value()) {
       const auto& slot = paletteSlotFor(*source);
-      if ((favorite.*(slot.favField)).empty()) {
-        favorite.*(slot.favField) = m_config.theme.*(slot.themeField);
+      if ((favorite.*slot.favField).empty()) {
+        favorite.*slot.favField = m_config.theme.*slot.themeField;
         changed = true;
       }
     }
@@ -2391,8 +2391,8 @@ void ConfigService::setWallpaperFavoritePaletteSelection(std::string_view path, 
       continue;
     }
     const auto& slot = paletteSlotFor(*favorite.paletteSource);
-    if (favorite.*(slot.favField) != selection) {
-      favorite.*(slot.favField) = selection;
+    if (favorite.*slot.favField != selection) {
+      favorite.*slot.favField = selection;
       changed = true;
     }
     break;
@@ -2431,8 +2431,8 @@ void ConfigService::applyWallpaperSelection(
         changed = true;
       }
       const auto& slot = paletteSlotFor(source);
-      const std::string& desired = (*applyTheme).*(slot.favField);
-      if (!desired.empty() && m_config.theme.*(slot.themeField) != desired) {
+      const std::string& desired = (*applyTheme).*slot.favField;
+      if (!desired.empty() && m_config.theme.*slot.themeField != desired) {
         themeTbl->insert_or_assign(slot.themeKey, desired);
         changed = true;
       }
