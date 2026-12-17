@@ -8,80 +8,65 @@ namespace ui {
 
   namespace {
 
+    template <typename Opt, typename Fn> void applyIf(Opt&& opt, Fn&& fn) {
+      if (opt.has_value()) {
+        fn(*std::forward<Opt>(opt));
+      }
+    }
+
+    template <typename Cb, typename Fn> void applyCb(Cb&& cb, Fn&& fn) {
+      if (cb) {
+        fn(std::forward<Cb>(cb));
+      }
+    }
+
+    template <typename Control, typename Props>
+    std::unique_ptr<Control> finish(std::unique_ptr<Control> control, const Props& props) {
+      if (props.configure) {
+        props.configure(*control);
+      }
+      if (props.out != nullptr) {
+        *props.out = control.get();
+      }
+      return control;
+    }
+
     template <typename Control, typename Props> void applyNodeProps(Control& control, const Props& props) {
       if (props.width.has_value() || props.height.has_value()) {
         control.setSize(props.width.value_or(control.width()), props.height.value_or(control.height()));
       }
-      if (props.flexGrow.has_value()) {
-        control.setFlexGrow(*props.flexGrow);
-      }
-      if (props.opacity.has_value()) {
-        control.setOpacity(*props.opacity);
-      }
-      if (props.visible.has_value()) {
-        control.setVisible(*props.visible);
-      }
-      if (props.participatesInLayout.has_value()) {
-        control.setParticipatesInLayout(*props.participatesInLayout);
-      }
+      applyIf(props.flexGrow, [&](const auto& v) { control.setFlexGrow(v); });
+      applyIf(props.opacity, [&](const auto& v) { control.setOpacity(v); });
+      applyIf(props.visible, [&](const auto& v) { control.setVisible(v); });
+      applyIf(props.participatesInLayout, [&](const auto& v) { control.setParticipatesInLayout(v); });
     }
 
     template <typename Props> void applyFlexProps(Flex& flex, FlexDirection direction, const Props& props) {
       flex.setDirection(direction);
-      if (props.align.has_value()) {
-        flex.setAlign(*props.align);
-      }
-      if (props.justify.has_value()) {
-        flex.setJustify(*props.justify);
-      }
-      if (props.wrap.has_value()) {
-        flex.setWrap(*props.wrap);
-      }
-      if (props.gap.has_value()) {
-        flex.setGap(*props.gap);
-      }
+      applyIf(props.align, [&](const auto& v) { flex.setAlign(v); });
+      applyIf(props.justify, [&](const auto& v) { flex.setJustify(v); });
+      applyIf(props.wrap, [&](const auto& v) { flex.setWrap(v); });
+      applyIf(props.gap, [&](const auto& v) { flex.setGap(v); });
       if (props.padding.has_value() || props.paddingV.has_value() || props.paddingH.has_value()) {
         const float all = props.padding.value_or(0.0F);
         flex.setPadding(props.paddingV.value_or(all), props.paddingH.value_or(all));
       }
-      if (props.fill.has_value()) {
-        flex.setFill(*props.fill);
-      }
+      applyIf(props.fill, [&](const auto& v) { flex.setFill(v); });
       if (props.styleRadius.has_value()) {
         flex.setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-      } else if (props.radius.has_value()) {
-        flex.setRadius(*props.radius);
-      }
+      } else applyIf(props.radius, [&](const auto& v) { flex.setRadius(v); });
       if (props.border.has_value()) {
         flex.setBorder(*props.border, props.borderWidth.value_or(1.0F));
       }
-      if (props.minWidth.has_value()) {
-        flex.setMinWidth(*props.minWidth);
-      }
-      if (props.minHeight.has_value()) {
-        flex.setMinHeight(*props.minHeight);
-      }
-      if (props.maxWidth.has_value()) {
-        flex.setMaxWidth(*props.maxWidth);
-      }
-      if (props.maxHeight.has_value()) {
-        flex.setMaxHeight(*props.maxHeight);
-      }
-      if (props.widthPolicy.has_value()) {
-        flex.setWidthPolicy(*props.widthPolicy);
-      }
-      if (props.heightPolicy.has_value()) {
-        flex.setHeightPolicy(*props.heightPolicy);
-      }
-      if (props.fillWidth.has_value()) {
-        flex.setFillWidth(*props.fillWidth);
-      }
-      if (props.fillHeight.has_value()) {
-        flex.setFillHeight(*props.fillHeight);
-      }
-      if (props.clipChildren.has_value()) {
-        flex.setClipChildren(*props.clipChildren);
-      }
+      applyIf(props.minWidth, [&](const auto& v) { flex.setMinWidth(v); });
+      applyIf(props.minHeight, [&](const auto& v) { flex.setMinHeight(v); });
+      applyIf(props.maxWidth, [&](const auto& v) { flex.setMaxWidth(v); });
+      applyIf(props.maxHeight, [&](const auto& v) { flex.setMaxHeight(v); });
+      applyIf(props.widthPolicy, [&](const auto& v) { flex.setWidthPolicy(v); });
+      applyIf(props.heightPolicy, [&](const auto& v) { flex.setHeightPolicy(v); });
+      applyIf(props.fillWidth, [&](const auto& v) { flex.setFillWidth(v); });
+      applyIf(props.fillHeight, [&](const auto& v) { flex.setFillHeight(v); });
+      applyIf(props.clipChildren, [&](const auto& v) { flex.setClipChildren(v); });
       applyNodeProps(flex, props);
     }
 
@@ -92,333 +77,137 @@ namespace ui {
       if (props.frameWidth.has_value() || props.frameHeight.has_value()) {
         control.setFrameSize(props.frameWidth.value_or(control.width()), props.frameHeight.value_or(control.height()));
       }
-      if (props.zIndex.has_value()) {
-        control.setZIndex(*props.zIndex);
-      }
-      if (props.hitTestVisible.has_value()) {
-        control.setHitTestVisible(*props.hitTestVisible);
-      }
+      applyIf(props.zIndex, [&](const auto& v) { control.setZIndex(v); });
+      applyIf(props.hitTestVisible, [&](const auto& v) { control.setHitTestVisible(v); });
       if (props.animationManager != nullptr) {
         control.setAnimationManager(props.animationManager);
       }
     }
 
     void applyLabelProps(Label& label, LabelProps& props) {
-      if (props.fontSize.has_value()) {
-        label.setFontSize(*props.fontSize);
-      }
-      if (props.fontFamily.has_value()) {
-        label.setFontFamily(std::move(*props.fontFamily));
-      }
-      if (props.fontFeatures.has_value()) {
-        label.setFontFeatures(std::move(*props.fontFeatures));
-      }
-      if (props.color.has_value()) {
-        label.setColor(*props.color);
-      }
-      if (props.minWidth.has_value()) {
-        label.setMinWidth(*props.minWidth);
-      }
-      if (props.maxWidth.has_value()) {
-        label.setMaxWidth(*props.maxWidth);
-      }
-      if (props.maxLines.has_value()) {
-        label.setMaxLines(*props.maxLines);
-      }
-      if (props.fontWeight.has_value()) {
-        label.setFontWeight(*props.fontWeight);
-      }
-      if (props.textAlign.has_value()) {
-        label.setTextAlign(*props.textAlign);
-      }
-      if (props.ellipsize.has_value()) {
-        label.setEllipsize(*props.ellipsize);
-      }
-      if (props.baselineMode.has_value()) {
-        label.setBaselineMode(*props.baselineMode);
-      }
-      if (props.autoScroll.has_value()) {
-        label.setAutoScroll(*props.autoScroll);
-      }
-      if (props.autoScrollSpeed.has_value()) {
-        label.setAutoScrollSpeed(*props.autoScrollSpeed);
-      }
-      if (props.autoScrollOnlyWhenHovered.has_value()) {
-        label.setAutoScrollOnlyWhenHovered(*props.autoScrollOnlyWhenHovered);
-      }
+      applyIf(props.fontSize, [&](const auto& v) { label.setFontSize(v); });
+      applyIf(std::move(props.fontFamily), [&](auto&& v) { label.setFontFamily(std::move(v)); });
+      applyIf(std::move(props.fontFeatures), [&](auto&& v) { label.setFontFeatures(std::move(v)); });
+      applyIf(props.color, [&](const auto& v) { label.setColor(v); });
+      applyIf(props.minWidth, [&](const auto& v) { label.setMinWidth(v); });
+      applyIf(props.maxWidth, [&](const auto& v) { label.setMaxWidth(v); });
+      applyIf(props.maxLines, [&](const auto& v) { label.setMaxLines(v); });
+      applyIf(props.fontWeight, [&](const auto& v) { label.setFontWeight(v); });
+      applyIf(props.textAlign, [&](const auto& v) { label.setTextAlign(v); });
+      applyIf(props.ellipsize, [&](const auto& v) { label.setEllipsize(v); });
+      applyIf(props.baselineMode, [&](const auto& v) { label.setBaselineMode(v); });
+      applyIf(props.autoScroll, [&](const auto& v) { label.setAutoScroll(v); });
+      applyIf(props.autoScrollSpeed, [&](const auto& v) { label.setAutoScrollSpeed(v); });
+      applyIf(props.autoScrollOnlyWhenHovered, [&](const auto& v) { label.setAutoScrollOnlyWhenHovered(v); });
     }
   } // namespace
 
   std::unique_ptr<Flex> flex(FlexDirection direction, const FlexProps& props) {
     auto flex = std::make_unique<Flex>();
     applyFlexProps(*flex, direction, props);
-    if (props.configure) {
-      props.configure(*flex);
-    }
-    if (props.out != nullptr) {
-      *props.out = flex.get();
-    }
-    return flex;
+    return finish(std::move(flex), props);
   }
 
   std::unique_ptr<Node> node(NodeProps props) {
     auto control = std::make_unique<Node>();
-    if (props.clipChildren.has_value()) {
-      control->setClipChildren(*props.clipChildren);
-    }
+    applyIf(props.clipChildren, [&](const auto& v) { control->setClipChildren(v); });
     applyNodeProps(*control, props);
     applySceneNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<InputArea> inputArea(InputAreaProps props) {
     auto control = std::make_unique<InputArea>();
-    if (props.acceptedButtons.has_value()) {
-      control->setAcceptedButtons(*props.acceptedButtons);
-    }
-    if (props.cursorShape.has_value()) {
-      control->setCursorShape(*props.cursorShape);
-    }
-    if (props.propagateEvents.has_value()) {
-      control->setPropagateEvents(*props.propagateEvents);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.hitShape.has_value()) {
-      control->setHitShape(*props.hitShape);
-    }
-    if (props.focusable.has_value()) {
-      control->setFocusable(*props.focusable);
-    }
-    if (props.tabStop.has_value()) {
-      control->setTabStop(*props.tabStop);
-    }
+    applyIf(props.acceptedButtons, [&](const auto& v) { control->setAcceptedButtons(v); });
+    applyIf(props.cursorShape, [&](const auto& v) { control->setCursorShape(v); });
+    applyIf(props.propagateEvents, [&](const auto& v) { control->setPropagateEvents(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.hitShape, [&](const auto& v) { control->setHitShape(v); });
+    applyIf(props.focusable, [&](const auto& v) { control->setFocusable(v); });
+    applyIf(props.tabStop, [&](const auto& v) { control->setTabStop(v); });
     if (props.textInputClient != nullptr) {
       control->setTextInputClient(props.textInputClient);
     }
-    if (props.tooltip.has_value()) {
-      control->setTooltip(std::move(*props.tooltip));
-    }
-    if (props.tooltipRows.has_value()) {
-      control->setTooltip(std::move(*props.tooltipRows));
-    }
+    applyIf(std::move(props.tooltip), [&](auto&& v) { control->setTooltip(std::move(v)); });
+    applyIf(std::move(props.tooltipRows), [&](auto&& v) { control->setTooltip(std::move(v)); });
     if (props.tooltipProvider) {
       control->setTooltipProvider(
           std::move(props.tooltipProvider), props.tooltipRefreshInterval.value_or(std::chrono::milliseconds{})
       );
     }
-    if (props.tooltipPlacement.has_value()) {
-      control->setTooltipPlacement(*props.tooltipPlacement);
-    }
-    if (props.tooltipAnchorInsets.has_value()) {
-      control->setTooltipAnchorInsets(*props.tooltipAnchorInsets);
-    }
-    if (props.onEnter) {
-      control->setOnEnter(std::move(props.onEnter));
-    }
-    if (props.onLeave) {
-      control->setOnLeave(std::move(props.onLeave));
-    }
-    if (props.onMotion) {
-      control->setOnMotion(std::move(props.onMotion));
-    }
-    if (props.onPress) {
-      control->setOnPress(std::move(props.onPress));
-    }
-    if (props.onClick) {
-      control->setOnClick(std::move(props.onClick));
-    }
-    if (props.onAxis) {
-      control->setOnAxis(std::move(props.onAxis));
-    }
-    if (props.onAxisHandler) {
-      control->setOnAxisHandler(std::move(props.onAxisHandler));
-    }
-    if (props.onKeyDown) {
-      control->setOnKeyDown(std::move(props.onKeyDown));
-    }
-    if (props.onKeyUp) {
-      control->setOnKeyUp(std::move(props.onKeyUp));
-    }
-    if (props.onFocusGain) {
-      control->setOnFocusGain(std::move(props.onFocusGain));
-    }
-    if (props.onFocusLoss) {
-      control->setOnFocusLoss(std::move(props.onFocusLoss));
-    }
-    if (props.clipChildren.has_value()) {
-      control->setClipChildren(*props.clipChildren);
-    }
+    applyIf(props.tooltipPlacement, [&](const auto& v) { control->setTooltipPlacement(v); });
+    applyIf(props.tooltipAnchorInsets, [&](const auto& v) { control->setTooltipAnchorInsets(v); });
+    applyCb(std::move(props.onEnter), [&](auto&& v) { control->setOnEnter(std::move(v)); });
+    applyCb(std::move(props.onLeave), [&](auto&& v) { control->setOnLeave(std::move(v)); });
+    applyCb(std::move(props.onMotion), [&](auto&& v) { control->setOnMotion(std::move(v)); });
+    applyCb(std::move(props.onPress), [&](auto&& v) { control->setOnPress(std::move(v)); });
+    applyCb(std::move(props.onClick), [&](auto&& v) { control->setOnClick(std::move(v)); });
+    applyCb(std::move(props.onAxis), [&](auto&& v) { control->setOnAxis(std::move(v)); });
+    applyCb(std::move(props.onAxisHandler), [&](auto&& v) { control->setOnAxisHandler(std::move(v)); });
+    applyCb(std::move(props.onKeyDown), [&](auto&& v) { control->setOnKeyDown(std::move(v)); });
+    applyCb(std::move(props.onKeyUp), [&](auto&& v) { control->setOnKeyUp(std::move(v)); });
+    applyCb(std::move(props.onFocusGain), [&](auto&& v) { control->setOnFocusGain(std::move(v)); });
+    applyCb(std::move(props.onFocusLoss), [&](auto&& v) { control->setOnFocusLoss(std::move(v)); });
+    applyIf(props.clipChildren, [&](const auto& v) { control->setClipChildren(v); });
     applyNodeProps(*control, props);
     applySceneNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Input> input(InputProps props) {
     auto control = std::make_unique<Input>();
-    if (props.value.has_value()) {
-      control->setValue(*props.value);
-    }
-    if (props.placeholder.has_value()) {
-      control->setPlaceholder(*props.placeholder);
-    }
-    if (props.fontSize.has_value()) {
-      control->setFontSize(*props.fontSize);
-    }
-    if (props.controlHeight.has_value()) {
-      control->setControlHeight(*props.controlHeight);
-    }
-    if (props.horizontalPadding.has_value()) {
-      control->setHorizontalPadding(*props.horizontalPadding);
-    }
-    if (props.clearButtonEnabled.has_value()) {
-      control->setClearButtonEnabled(*props.clearButtonEnabled);
-    }
-    if (props.passwordMode.has_value()) {
-      control->setPasswordMode(*props.passwordMode);
-    }
-    if (props.invalid.has_value()) {
-      control->setInvalid(*props.invalid);
-    }
-    if (props.frameVisible.has_value()) {
-      control->setFrameVisible(*props.frameVisible);
-    }
-    if (props.embeddedOnSolidPrimary.has_value()) {
-      control->setEmbeddedOnSolidPrimary(*props.embeddedOnSolidPrimary);
-    }
-    if (props.fontWeight.has_value()) {
-      control->setFontWeight(*props.fontWeight);
-    }
-    if (props.minLayoutWidth.has_value()) {
-      control->setMinLayoutWidth(*props.minLayoutWidth);
-    }
-    if (props.textAlign.has_value()) {
-      control->setTextAlign(*props.textAlign);
-    }
-    if (props.onChange) {
-      control->setOnChange(std::move(props.onChange));
-    }
-    if (props.onSubmit) {
-      control->setOnSubmit(std::move(props.onSubmit));
-    }
-    if (props.onKeyEvent) {
-      control->setOnKeyEvent(std::move(props.onKeyEvent));
-    }
-    if (props.onFocusLoss) {
-      control->setOnFocusLoss(std::move(props.onFocusLoss));
-    }
-    if (props.submitOnFocusLoss.has_value()) {
-      control->setSubmitOnFocusLoss(*props.submitOnFocusLoss);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.surfaceOpacity.has_value()) {
-      control->setSurfaceOpacity(*props.surfaceOpacity);
-    }
-    if (props.surfaceRole.has_value()) {
-      control->setSurfaceRole(*props.surfaceRole);
-    }
+    applyIf(props.value, [&](const auto& v) { control->setValue(v); });
+    applyIf(props.placeholder, [&](const auto& v) { control->setPlaceholder(v); });
+    applyIf(props.fontSize, [&](const auto& v) { control->setFontSize(v); });
+    applyIf(props.controlHeight, [&](const auto& v) { control->setControlHeight(v); });
+    applyIf(props.horizontalPadding, [&](const auto& v) { control->setHorizontalPadding(v); });
+    applyIf(props.clearButtonEnabled, [&](const auto& v) { control->setClearButtonEnabled(v); });
+    applyIf(props.passwordMode, [&](const auto& v) { control->setPasswordMode(v); });
+    applyIf(props.invalid, [&](const auto& v) { control->setInvalid(v); });
+    applyIf(props.frameVisible, [&](const auto& v) { control->setFrameVisible(v); });
+    applyIf(props.embeddedOnSolidPrimary, [&](const auto& v) { control->setEmbeddedOnSolidPrimary(v); });
+    applyIf(props.fontWeight, [&](const auto& v) { control->setFontWeight(v); });
+    applyIf(props.minLayoutWidth, [&](const auto& v) { control->setMinLayoutWidth(v); });
+    applyIf(props.textAlign, [&](const auto& v) { control->setTextAlign(v); });
+    applyCb(std::move(props.onChange), [&](auto&& v) { control->setOnChange(std::move(v)); });
+    applyCb(std::move(props.onSubmit), [&](auto&& v) { control->setOnSubmit(std::move(v)); });
+    applyCb(std::move(props.onKeyEvent), [&](auto&& v) { control->setOnKeyEvent(std::move(v)); });
+    applyCb(std::move(props.onFocusLoss), [&](auto&& v) { control->setOnFocusLoss(std::move(v)); });
+    applyIf(props.submitOnFocusLoss, [&](const auto& v) { control->setSubmitOnFocusLoss(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.surfaceOpacity, [&](const auto& v) { control->setSurfaceOpacity(v); });
+    applyIf(props.surfaceRole, [&](const auto& v) { control->setSurfaceRole(v); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Button> button(ButtonProps props) {
     auto control = std::make_unique<Button>();
-    if (props.text.has_value()) {
-      control->setText(*props.text);
-    }
-    if (props.glyph.has_value()) {
-      control->setGlyph(*props.glyph);
-    }
-    if (props.fontSize.has_value()) {
-      control->setFontSize(*props.fontSize);
-    }
-    if (props.glyphSize.has_value()) {
-      control->setGlyphSize(*props.glyphSize);
-    }
-    if (props.controlHeight.has_value()) {
-      control->setControlHeight(*props.controlHeight);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.selected.has_value()) {
-      control->setSelected(*props.selected);
-    }
-    if (props.contentAlign.has_value()) {
-      control->setContentAlign(*props.contentAlign);
-    }
-    if (props.variant.has_value()) {
-      control->setVariant(*props.variant);
-    }
-    if (props.customPalette.has_value()) {
-      control->setCustomPalette(*props.customPalette);
-    }
-    if (props.surfaceOpacity.has_value()) {
-      control->setSurfaceOpacity(*props.surfaceOpacity);
-    }
-    if (props.onClick) {
-      control->setOnClick(std::move(props.onClick));
-    }
-    if (props.onRightClick) {
-      control->setOnRightClick(std::move(props.onRightClick));
-    }
-    if (props.onPress) {
-      control->setOnPress(std::move(props.onPress));
-    }
-    if (props.onMotion) {
-      control->setOnMotion(std::move(props.onMotion));
-    }
-    if (props.onPointerMotion) {
-      control->setOnPointerMotion(std::move(props.onPointerMotion));
-    }
-    if (props.onEnter) {
-      control->setOnEnter(std::move(props.onEnter));
-    }
-    if (props.onLeave) {
-      control->setOnLeave(std::move(props.onLeave));
-    }
-    if (props.badge.has_value()) {
-      control->setBadge(*props.badge);
-    }
-    if (props.badgeFontSize.has_value()) {
-      control->setBadgeFontSize(*props.badgeFontSize);
-    }
-    if (props.tooltip.has_value()) {
-      control->setTooltip(*props.tooltip);
-    }
-    if (props.minWidth.has_value()) {
-      control->setMinWidth(*props.minWidth);
-    }
-    if (props.minHeight.has_value()) {
-      control->setMinHeight(*props.minHeight);
-    }
-    if (props.maxWidth.has_value()) {
-      control->setMaxWidth(*props.maxWidth);
-    }
-    if (props.maxHeight.has_value()) {
-      control->setMaxHeight(*props.maxHeight);
-    }
+    applyIf(props.text, [&](const auto& v) { control->setText(v); });
+    applyIf(props.glyph, [&](const auto& v) { control->setGlyph(v); });
+    applyIf(props.fontSize, [&](const auto& v) { control->setFontSize(v); });
+    applyIf(props.glyphSize, [&](const auto& v) { control->setGlyphSize(v); });
+    applyIf(props.controlHeight, [&](const auto& v) { control->setControlHeight(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.selected, [&](const auto& v) { control->setSelected(v); });
+    applyIf(props.contentAlign, [&](const auto& v) { control->setContentAlign(v); });
+    applyIf(props.variant, [&](const auto& v) { control->setVariant(v); });
+    applyIf(props.customPalette, [&](const auto& v) { control->setCustomPalette(v); });
+    applyIf(props.surfaceOpacity, [&](const auto& v) { control->setSurfaceOpacity(v); });
+    applyCb(std::move(props.onClick), [&](auto&& v) { control->setOnClick(std::move(v)); });
+    applyCb(std::move(props.onRightClick), [&](auto&& v) { control->setOnRightClick(std::move(v)); });
+    applyCb(std::move(props.onPress), [&](auto&& v) { control->setOnPress(std::move(v)); });
+    applyCb(std::move(props.onMotion), [&](auto&& v) { control->setOnMotion(std::move(v)); });
+    applyCb(std::move(props.onPointerMotion), [&](auto&& v) { control->setOnPointerMotion(std::move(v)); });
+    applyCb(std::move(props.onEnter), [&](auto&& v) { control->setOnEnter(std::move(v)); });
+    applyCb(std::move(props.onLeave), [&](auto&& v) { control->setOnLeave(std::move(v)); });
+    applyIf(props.badge, [&](const auto& v) { control->setBadge(v); });
+    applyIf(props.badgeFontSize, [&](const auto& v) { control->setBadgeFontSize(v); });
+    applyIf(props.tooltip, [&](const auto& v) { control->setTooltip(v); });
+    applyIf(props.minWidth, [&](const auto& v) { control->setMinWidth(v); });
+    applyIf(props.minHeight, [&](const auto& v) { control->setMinHeight(v); });
+    applyIf(props.maxWidth, [&](const auto& v) { control->setMaxWidth(v); });
+    applyIf(props.maxHeight, [&](const auto& v) { control->setMaxHeight(v); });
     if (props.padding.has_value()
         || props.paddingV.has_value()
         || props.paddingH.has_value()
@@ -434,14 +223,10 @@ namespace ui {
           props.paddingBottom.value_or(verticalPadding), props.paddingLeft.value_or(horizontalPadding)
       );
     }
-    if (props.gap.has_value()) {
-      control->setGap(*props.gap);
-    }
+    applyIf(props.gap, [&](const auto& v) { control->setGap(v); });
     if (props.styleRadius.has_value()) {
       control->setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-    } else if (props.radius.has_value()) {
-      control->setRadius(*props.radius);
-    }
+    } else applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
     applyNodeProps(*control, props);
     if (props.configure) {
       props.configure(*control);
@@ -457,18 +242,10 @@ namespace ui {
 
   std::unique_ptr<Label> label(LabelProps props) {
     auto control = std::make_unique<Label>();
-    if (props.text.has_value()) {
-      control->setText(*props.text);
-    }
+    applyIf(props.text, [&](const auto& v) { control->setText(v); });
     applyLabelProps(*control, props);
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<SelectableLabel> selectableLabel(SelectableLabelProps props) {
@@ -496,133 +273,59 @@ namespace ui {
     if (props.cardStyleScale.has_value()) {
       control->setCardStyle(*props.cardStyleScale, props.cardStyleFillOpacity.value_or(1.0F));
     }
-    if (props.fill.has_value()) {
-      control->setFill(*props.fill);
-    }
+    applyIf(props.fill, [&](const auto& v) { control->setFill(v); });
     if (props.border.has_value()) {
       control->setBorder(*props.border, props.borderWidth.value_or(1.0F));
     }
     if (props.styleRadius.has_value()) {
       control->setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-    } else if (props.radius.has_value()) {
-      control->setRadius(*props.radius);
-    }
-    if (props.softness.has_value()) {
-      control->setSoftness(*props.softness);
-    }
+    } else applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    applyIf(props.softness, [&](const auto& v) { control->setSoftness(v); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Glyph> glyph(GlyphProps props) {
     auto control = std::make_unique<Glyph>();
-    if (props.glyph.has_value()) {
-      control->setGlyph(*props.glyph);
-    }
-    if (props.codepoint.has_value()) {
-      control->setCodepoint(*props.codepoint);
-    }
-    if (props.glyphSize.has_value()) {
-      control->setGlyphSize(*props.glyphSize);
-    }
-    if (props.color.has_value()) {
-      control->setColor(*props.color);
-    }
+    applyIf(props.glyph, [&](const auto& v) { control->setGlyph(v); });
+    applyIf(props.codepoint, [&](const auto& v) { control->setCodepoint(v); });
+    applyIf(props.glyphSize, [&](const auto& v) { control->setGlyphSize(v); });
+    applyIf(props.color, [&](const auto& v) { control->setColor(v); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Separator> separator(SeparatorProps props) {
     auto control = std::make_unique<Separator>();
-    if (props.color.has_value()) {
-      control->setColor(*props.color);
-    }
-    if (props.thickness.has_value()) {
-      control->setThickness(*props.thickness);
-    }
-    if (props.spacing.has_value()) {
-      control->setSpacing(*props.spacing);
-    }
-    if (props.orientation.has_value()) {
-      control->setOrientation(*props.orientation);
-    }
-    if (props.gradientEdges.has_value()) {
-      control->setGradientEdges(*props.gradientEdges);
-    }
+    applyIf(props.color, [&](const auto& v) { control->setColor(v); });
+    applyIf(props.thickness, [&](const auto& v) { control->setThickness(v); });
+    applyIf(props.spacing, [&](const auto& v) { control->setSpacing(v); });
+    applyIf(props.orientation, [&](const auto& v) { control->setOrientation(v); });
+    applyIf(props.gradientEdges, [&](const auto& v) { control->setGradientEdges(v); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Select> select(SelectProps props) {
     auto control = std::make_unique<Select>();
-    if (props.options.has_value()) {
-      control->setOptions(std::move(*props.options));
-    }
-    if (props.selectedIndex.has_value()) {
-      control->setSelectedIndex(*props.selectedIndex);
-    }
+    applyIf(std::move(props.options), [&](auto&& v) { control->setOptions(std::move(v)); });
+    applyIf(props.selectedIndex, [&](const auto& v) { control->setSelectedIndex(v); });
     if (props.clearSelection.value_or(false)) {
       control->clearSelection();
     }
-    if (props.placeholder.has_value()) {
-      control->setPlaceholder(*props.placeholder);
-    }
-    if (props.fontSize.has_value()) {
-      control->setFontSize(*props.fontSize);
-    }
-    if (props.controlHeight.has_value()) {
-      control->setControlHeight(*props.controlHeight);
-    }
-    if (props.horizontalPadding.has_value()) {
-      control->setHorizontalPadding(*props.horizontalPadding);
-    }
-    if (props.glyphSize.has_value()) {
-      control->setGlyphSize(*props.glyphSize);
-    }
-    if (props.optionIndicators.has_value()) {
-      control->setOptionIndicators(std::move(*props.optionIndicators));
-    }
-    if (props.colorSwatchPreviews.has_value()) {
-      control->setColorSwatchPreviews(std::move(*props.colorSwatchPreviews));
-    }
-    if (props.notifyOnReselect.has_value()) {
-      control->setNotifyOnReselect(*props.notifyOnReselect);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.surfaceOpacity.has_value()) {
-      control->setSurfaceOpacity(*props.surfaceOpacity);
-    }
-    if (props.onSelectionChanged) {
-      control->setOnSelectionChanged(std::move(props.onSelectionChanged));
-    }
+    applyIf(props.placeholder, [&](const auto& v) { control->setPlaceholder(v); });
+    applyIf(props.fontSize, [&](const auto& v) { control->setFontSize(v); });
+    applyIf(props.controlHeight, [&](const auto& v) { control->setControlHeight(v); });
+    applyIf(props.horizontalPadding, [&](const auto& v) { control->setHorizontalPadding(v); });
+    applyIf(props.glyphSize, [&](const auto& v) { control->setGlyphSize(v); });
+    applyIf(std::move(props.optionIndicators), [&](auto&& v) { control->setOptionIndicators(std::move(v)); });
+    applyIf(std::move(props.colorSwatchPreviews), [&](auto&& v) { control->setColorSwatchPreviews(std::move(v)); });
+    applyIf(props.notifyOnReselect, [&](const auto& v) { control->setNotifyOnReselect(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.surfaceOpacity, [&](const auto& v) { control->setSurfaceOpacity(v); });
+    applyCb(std::move(props.onSelectionChanged), [&](auto&& v) { control->setOnSelectionChanged(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Slider> slider(SliderProps props) {
@@ -630,41 +333,17 @@ namespace ui {
     if (props.minValue.has_value() || props.maxValue.has_value()) {
       control->setRange(props.minValue.value_or(control->minValue()), props.maxValue.value_or(control->maxValue()));
     }
-    if (props.step.has_value()) {
-      control->setStep(*props.step);
-    }
-    if (props.value.has_value()) {
-      control->setValue(*props.value);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.trackHeight.has_value()) {
-      control->setTrackHeight(*props.trackHeight);
-    }
-    if (props.thumbSize.has_value()) {
-      control->setThumbSize(*props.thumbSize);
-    }
-    if (props.controlHeight.has_value()) {
-      control->setControlHeight(*props.controlHeight);
-    }
-    if (props.wheelAdjustEnabled.has_value()) {
-      control->setWheelAdjustEnabled(*props.wheelAdjustEnabled);
-    }
-    if (props.onValueChanged) {
-      control->setOnValueChanged(std::move(props.onValueChanged));
-    }
-    if (props.onDragEnd) {
-      control->setOnDragEnd(std::move(props.onDragEnd));
-    }
+    applyIf(props.step, [&](const auto& v) { control->setStep(v); });
+    applyIf(props.value, [&](const auto& v) { control->setValue(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.trackHeight, [&](const auto& v) { control->setTrackHeight(v); });
+    applyIf(props.thumbSize, [&](const auto& v) { control->setThumbSize(v); });
+    applyIf(props.controlHeight, [&](const auto& v) { control->setControlHeight(v); });
+    applyIf(props.wheelAdjustEnabled, [&](const auto& v) { control->setWheelAdjustEnabled(v); });
+    applyCb(std::move(props.onValueChanged), [&](auto&& v) { control->setOnValueChanged(std::move(v)); });
+    applyCb(std::move(props.onDragEnd), [&](auto&& v) { control->setOnDragEnd(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<RangeSlider> rangeSlider(RangeSliderProps props) {
@@ -672,66 +351,30 @@ namespace ui {
     if (props.minValue.has_value() || props.maxValue.has_value()) {
       control->setRange(props.minValue.value_or(control->minValue()), props.maxValue.value_or(control->maxValue()));
     }
-    if (props.step.has_value()) {
-      control->setStep(*props.step);
-    }
+    applyIf(props.step, [&](const auto& v) { control->setStep(v); });
     if (props.lowValue.has_value() || props.highValue.has_value()) {
       control->setValues(props.lowValue.value_or(control->lowValue()), props.highValue.value_or(control->highValue()));
     }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.trackHeight.has_value()) {
-      control->setTrackHeight(*props.trackHeight);
-    }
-    if (props.thumbSize.has_value()) {
-      control->setThumbSize(*props.thumbSize);
-    }
-    if (props.controlHeight.has_value()) {
-      control->setControlHeight(*props.controlHeight);
-    }
-    if (props.onLowChanged) {
-      control->setOnLowChanged(std::move(props.onLowChanged));
-    }
-    if (props.onHighChanged) {
-      control->setOnHighChanged(std::move(props.onHighChanged));
-    }
-    if (props.onDragEnd) {
-      control->setOnDragEnd(std::move(props.onDragEnd));
-    }
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.trackHeight, [&](const auto& v) { control->setTrackHeight(v); });
+    applyIf(props.thumbSize, [&](const auto& v) { control->setThumbSize(v); });
+    applyIf(props.controlHeight, [&](const auto& v) { control->setControlHeight(v); });
+    applyCb(std::move(props.onLowChanged), [&](auto&& v) { control->setOnLowChanged(std::move(v)); });
+    applyCb(std::move(props.onHighChanged), [&](auto&& v) { control->setOnHighChanged(std::move(v)); });
+    applyCb(std::move(props.onDragEnd), [&](auto&& v) { control->setOnDragEnd(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Segmented> segmented(SegmentedProps props) {
     auto control = std::make_unique<Segmented>();
-    if (props.fontSize.has_value()) {
-      control->setFontSize(*props.fontSize);
-    }
-    if (props.scale.has_value()) {
-      control->setScale(*props.scale);
-    }
-    if (props.compact.has_value()) {
-      control->setCompact(*props.compact);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.surfaceOpacity.has_value()) {
-      control->setSurfaceOpacity(*props.surfaceOpacity);
-    }
-    if (props.surfaceRole.has_value()) {
-      control->setSurfaceRole(*props.surfaceRole);
-    }
-    if (props.equalSegmentWidths.has_value()) {
-      control->setEqualSegmentWidths(*props.equalSegmentWidths);
-    }
+    applyIf(props.fontSize, [&](const auto& v) { control->setFontSize(v); });
+    applyIf(props.scale, [&](const auto& v) { control->setScale(v); });
+    applyIf(props.compact, [&](const auto& v) { control->setCompact(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.surfaceOpacity, [&](const auto& v) { control->setSurfaceOpacity(v); });
+    applyIf(props.surfaceRole, [&](const auto& v) { control->setSurfaceRole(v); });
+    applyIf(props.equalSegmentWidths, [&](const auto& v) { control->setEqualSegmentWidths(v); });
     if (props.options.has_value()) {
       std::size_t index = 0;
       for (const auto& option : *props.options) {
@@ -742,107 +385,47 @@ namespace ui {
         ++index;
       }
     }
-    if (props.selectedIndex.has_value()) {
-      control->setSelectedIndex(*props.selectedIndex);
-    }
-    if (props.onChange) {
-      control->setOnChange(std::move(props.onChange));
-    }
+    applyIf(props.selectedIndex, [&](const auto& v) { control->setSelectedIndex(v); });
+    applyCb(std::move(props.onChange), [&](auto&& v) { control->setOnChange(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<ScrollView> scrollView(ScrollViewProps props) {
     auto control = std::make_unique<ScrollView>();
-    if (props.orientation.has_value()) {
-      control->setOrientation(*props.orientation);
-    }
-    if (props.contentScale.has_value()) {
-      control->setContentScale(*props.contentScale);
-    }
+    applyIf(props.orientation, [&](const auto& v) { control->setOrientation(v); });
+    applyIf(props.contentScale, [&](const auto& v) { control->setContentScale(v); });
     if (props.state != nullptr) {
       control->bindState(props.state);
     }
-    if (props.scrollbarVisible.has_value()) {
-      control->setScrollbarVisible(*props.scrollbarVisible);
-    }
-    if (props.viewportPaddingH.has_value()) {
-      control->setViewportPaddingH(*props.viewportPaddingH);
-    }
-    if (props.viewportPaddingV.has_value()) {
-      control->setViewportPaddingV(*props.viewportPaddingV);
-    }
-    if (props.fill.has_value()) {
-      control->setFill(*props.fill);
-    }
+    applyIf(props.scrollbarVisible, [&](const auto& v) { control->setScrollbarVisible(v); });
+    applyIf(props.viewportPaddingH, [&](const auto& v) { control->setViewportPaddingH(v); });
+    applyIf(props.viewportPaddingV, [&](const auto& v) { control->setViewportPaddingV(v); });
+    applyIf(props.fill, [&](const auto& v) { control->setFill(v); });
     if (props.styleRadius.has_value()) {
       control->setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-    } else if (props.radius.has_value()) {
-      control->setRadius(*props.radius);
-    }
-    if (props.softness.has_value()) {
-      control->setSoftness(*props.softness);
-    }
-    if (props.minWidth.has_value()) {
-      control->setMinWidth(*props.minWidth);
-    }
-    if (props.minHeight.has_value()) {
-      control->setMinHeight(*props.minHeight);
-    }
-    if (props.fillWidth.has_value()) {
-      control->setFillWidth(*props.fillWidth);
-    }
-    if (props.fillHeight.has_value()) {
-      control->setFillHeight(*props.fillHeight);
-    }
-    if (props.onScrollChanged) {
-      control->setOnScrollChanged(std::move(props.onScrollChanged));
-    }
+    } else applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    applyIf(props.softness, [&](const auto& v) { control->setSoftness(v); });
+    applyIf(props.minWidth, [&](const auto& v) { control->setMinWidth(v); });
+    applyIf(props.minHeight, [&](const auto& v) { control->setMinHeight(v); });
+    applyIf(props.fillWidth, [&](const auto& v) { control->setFillWidth(v); });
+    applyIf(props.fillHeight, [&](const auto& v) { control->setFillHeight(v); });
+    applyCb(std::move(props.onScrollChanged), [&](auto&& v) { control->setOnScrollChanged(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<VirtualGridView> virtualGridView(VirtualGridViewProps props) {
     auto control = std::make_unique<VirtualGridView>();
-    if (props.contentScale.has_value()) {
-      control->setScale(*props.contentScale);
-    }
-    if (props.columns.has_value()) {
-      control->setColumns(*props.columns);
-    }
-    if (props.minCellWidth.has_value()) {
-      control->setMinCellWidth(*props.minCellWidth);
-    }
-    if (props.cellHeight.has_value()) {
-      control->setCellHeight(*props.cellHeight);
-    }
-    if (props.squareCells.has_value()) {
-      control->setSquareCells(*props.squareCells);
-    }
-    if (props.columnGap.has_value()) {
-      control->setColumnGap(*props.columnGap);
-    }
-    if (props.rowGap.has_value()) {
-      control->setRowGap(*props.rowGap);
-    }
-    if (props.overscanRows.has_value()) {
-      control->setOverscanRows(*props.overscanRows);
-    }
-    if (props.itemCursorShape.has_value()) {
-      control->setItemCursorShape(*props.itemCursorShape);
-    }
+    applyIf(props.contentScale, [&](const auto& v) { control->setScale(v); });
+    applyIf(props.columns, [&](const auto& v) { control->setColumns(v); });
+    applyIf(props.minCellWidth, [&](const auto& v) { control->setMinCellWidth(v); });
+    applyIf(props.cellHeight, [&](const auto& v) { control->setCellHeight(v); });
+    applyIf(props.squareCells, [&](const auto& v) { control->setSquareCells(v); });
+    applyIf(props.columnGap, [&](const auto& v) { control->setColumnGap(v); });
+    applyIf(props.rowGap, [&](const auto& v) { control->setRowGap(v); });
+    applyIf(props.overscanRows, [&](const auto& v) { control->setOverscanRows(v); });
+    applyIf(props.itemCursorShape, [&](const auto& v) { control->setItemCursorShape(v); });
     if (props.scrollbarVisible.has_value()) {
       control->scrollView().setScrollbarVisible(*props.scrollbarVisible);
     }
@@ -856,29 +439,15 @@ namespace ui {
       control->setAdapter(props.adapter);
     }
     applyNodeProps(*control, props);
-    if (props.onSelectionChanged) {
-      control->setOnSelectionChanged(std::move(props.onSelectionChanged));
-    }
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    applyCb(std::move(props.onSelectionChanged), [&](auto&& v) { control->setOnSelectionChanged(std::move(v)); });
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<VirtualListView> virtualListView(VirtualListViewProps props) {
     auto control = std::make_unique<VirtualListView>();
-    if (props.contentScale.has_value()) {
-      control->setContentScale(*props.contentScale);
-    }
-    if (props.itemGap.has_value()) {
-      control->setItemGap(*props.itemGap);
-    }
-    if (props.overscanItems.has_value()) {
-      control->setOverscanItems(*props.overscanItems);
-    }
+    applyIf(props.contentScale, [&](const auto& v) { control->setContentScale(v); });
+    applyIf(props.itemGap, [&](const auto& v) { control->setItemGap(v); });
+    applyIf(props.overscanItems, [&](const auto& v) { control->setOverscanItems(v); });
     if (props.state != nullptr) {
       control->bindScrollState(props.state);
     }
@@ -886,181 +455,85 @@ namespace ui {
       control->setAdapter(props.adapter);
     }
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Toggle> toggle(ToggleProps props) {
     auto control = std::make_unique<Toggle>();
-    if (props.scale.has_value()) {
-      control->setScale(*props.scale);
-    }
-    if (props.toggleSize.has_value()) {
-      control->setToggleSize(*props.toggleSize);
-    }
+    applyIf(props.scale, [&](const auto& v) { control->setScale(v); });
+    applyIf(props.toggleSize, [&](const auto& v) { control->setToggleSize(v); });
     if (props.checkedImmediate.has_value()) {
       control->setCheckedImmediate(*props.checkedImmediate);
     } else if (props.checked.has_value()) {
       control->setChecked(*props.checked);
     }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.onChange) {
-      control->setOnChange(std::move(props.onChange));
-    }
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyCb(std::move(props.onChange), [&](auto&& v) { control->setOnChange(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Checkbox> checkbox(CheckboxProps props) {
     auto control = std::make_unique<Checkbox>();
-    if (props.checked.has_value()) {
-      control->setChecked(*props.checked);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.scale.has_value()) {
-      control->setScale(*props.scale);
-    }
+    applyIf(props.checked, [&](const auto& v) { control->setChecked(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.scale, [&](const auto& v) { control->setScale(v); });
     if (props.checkedFill.has_value() || props.checkedBorder.has_value() || props.checkedGlyph.has_value()) {
       control->setCheckedColors(props.checkedFill, props.checkedBorder, props.checkedGlyph);
     }
-    if (props.onChange) {
-      control->setOnChange(std::move(props.onChange));
-    }
+    applyCb(std::move(props.onChange), [&](auto&& v) { control->setOnChange(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<RadioButton> radioButton(RadioButtonProps props) {
     auto control = std::make_unique<RadioButton>();
-    if (props.scale.has_value()) {
-      control->setScale(*props.scale);
-    }
-    if (props.checked.has_value()) {
-      control->setChecked(*props.checked);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.onChange) {
-      control->setOnChange(std::move(props.onChange));
-    }
+    applyIf(props.scale, [&](const auto& v) { control->setScale(v); });
+    applyIf(props.checked, [&](const auto& v) { control->setChecked(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyCb(std::move(props.onChange), [&](auto&& v) { control->setOnChange(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Stepper> stepper(StepperProps props) {
     auto control = std::make_unique<Stepper>();
-    if (props.scale.has_value()) {
-      control->setScale(*props.scale);
-    }
+    applyIf(props.scale, [&](const auto& v) { control->setScale(v); });
     if (props.minValue.has_value() || props.maxValue.has_value()) {
       control->setRange(props.minValue.value_or(control->minValue()), props.maxValue.value_or(control->maxValue()));
     }
-    if (props.step.has_value()) {
-      control->setStep(*props.step);
-    }
-    if (props.valueSuffix.has_value()) {
-      control->setValueSuffix(std::move(*props.valueSuffix));
-    }
-    if (props.value.has_value()) {
-      control->setValue(*props.value);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.surfaceOpacity.has_value()) {
-      control->setSurfaceOpacity(*props.surfaceOpacity);
-    }
-    if (props.onValueChanged) {
-      control->setOnValueChanged(std::move(props.onValueChanged));
-    }
-    if (props.onValueCommitted) {
-      control->setOnValueCommitted(std::move(props.onValueCommitted));
-    }
+    applyIf(props.step, [&](const auto& v) { control->setStep(v); });
+    applyIf(std::move(props.valueSuffix), [&](auto&& v) { control->setValueSuffix(std::move(v)); });
+    applyIf(props.value, [&](const auto& v) { control->setValue(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyIf(props.surfaceOpacity, [&](const auto& v) { control->setSurfaceOpacity(v); });
+    applyCb(std::move(props.onValueChanged), [&](auto&& v) { control->setOnValueChanged(std::move(v)); });
+    applyCb(std::move(props.onValueCommitted), [&](auto&& v) { control->setOnValueCommitted(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<KeybindRecorder> keybindRecorder(KeybindRecorderProps props) {
     auto control = std::make_unique<KeybindRecorder>();
-    if (props.scale.has_value()) {
-      control->setScale(*props.scale);
-    }
+    applyIf(props.scale, [&](const auto& v) { control->setScale(v); });
     if (props.chord.has_value()) {
       control->setChord(props.chord);
     }
-    if (props.unsetPlaceholder.has_value()) {
-      control->setUnsetPlaceholder(*props.unsetPlaceholder);
-    }
-    if (props.recordingPlaceholder.has_value()) {
-      control->setRecordingPlaceholder(*props.recordingPlaceholder);
-    }
-    if (props.modifierPolicy.has_value()) {
-      control->setModifierPolicy(*props.modifierPolicy);
-    }
-    if (props.enabled.has_value()) {
-      control->setEnabled(*props.enabled);
-    }
-    if (props.onCommit) {
-      control->setOnCommit(std::move(props.onCommit));
-    }
-    if (props.onReject) {
-      control->setOnReject(std::move(props.onReject));
-    }
+    applyIf(props.unsetPlaceholder, [&](const auto& v) { control->setUnsetPlaceholder(v); });
+    applyIf(props.recordingPlaceholder, [&](const auto& v) { control->setRecordingPlaceholder(v); });
+    applyIf(props.modifierPolicy, [&](const auto& v) { control->setModifierPolicy(v); });
+    applyIf(props.enabled, [&](const auto& v) { control->setEnabled(v); });
+    applyCb(std::move(props.onCommit), [&](auto&& v) { control->setOnCommit(std::move(v)); });
+    applyCb(std::move(props.onReject), [&](auto&& v) { control->setOnReject(std::move(v)); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Spinner> spinner(SpinnerProps props) {
     auto control = std::make_unique<Spinner>();
-    if (props.color.has_value()) {
-      control->setColor(*props.color);
-    }
-    if (props.spinnerSize.has_value()) {
-      control->setSpinnerSize(*props.spinnerSize);
-    }
-    if (props.thickness.has_value()) {
-      control->setThickness(*props.thickness);
-    }
+    applyIf(props.color, [&](const auto& v) { control->setColor(v); });
+    applyIf(props.spinnerSize, [&](const auto& v) { control->setSpinnerSize(v); });
+    applyIf(props.thickness, [&](const auto& v) { control->setThickness(v); });
     if (props.spinning.has_value()) {
       if (*props.spinning) {
         control->start();
@@ -1069,45 +542,21 @@ namespace ui {
       }
     }
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<ProgressBar> progressBar(ProgressBarProps props) {
     auto control = std::make_unique<ProgressBar>();
-    if (props.fill.has_value()) {
-      control->setFill(*props.fill);
-    }
-    if (props.track.has_value()) {
-      control->setTrack(*props.track);
-    }
+    applyIf(props.fill, [&](const auto& v) { control->setFill(v); });
+    applyIf(props.track, [&](const auto& v) { control->setTrack(v); });
     if (props.styleRadius.has_value()) {
       control->setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-    } else if (props.radius.has_value()) {
-      control->setRadius(*props.radius);
-    }
-    if (props.softness.has_value()) {
-      control->setSoftness(*props.softness);
-    }
-    if (props.orientation.has_value()) {
-      control->setOrientation(*props.orientation);
-    }
-    if (props.progress.has_value()) {
-      control->setProgress(*props.progress);
-    }
+    } else applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    applyIf(props.softness, [&](const auto& v) { control->setSoftness(v); });
+    applyIf(props.orientation, [&](const auto& v) { control->setOrientation(v); });
+    applyIf(props.progress, [&](const auto& v) { control->setProgress(v); });
     applyNodeProps(*control, props);
-    if (props.configure) {
-      props.configure(*control);
-    }
-    if (props.out != nullptr) {
-      *props.out = control.get();
-    }
-    return control;
+    return finish(std::move(control), props);
   }
 
   std::unique_ptr<Spacer> spacer() { return std::make_unique<Spacer>(); }

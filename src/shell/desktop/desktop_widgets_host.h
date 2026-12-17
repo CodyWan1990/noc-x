@@ -61,6 +61,7 @@ private:
     std::unique_ptr<DesktopWidget> widget;
     float intrinsicWidth = 0.0F;
     float intrinsicHeight = 0.0F;
+    bool geometryApplied = false;
   };
 
   struct LoadedWallpaperMask {

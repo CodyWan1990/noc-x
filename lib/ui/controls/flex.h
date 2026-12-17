@@ -91,6 +91,7 @@ public:
   Node* addChild(std::unique_ptr<Node> child) override;
   Node* insertChildAt(std::size_t index, std::unique_ptr<Node> child) override;
   std::unique_ptr<Node> removeChild(Node* child) override;
+  void clearChildren() override;
 
   FlexDirection direction() const noexcept { return m_direction; }
   bool wrap() const noexcept { return m_wrap; }

@@ -1,6 +1,7 @@
 #include "dbus/bluetooth/bluetooth_service.h"
 
 #include "core/log.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/system_bus.h"
 #include "dbus/upower/upower_service.h"
 #include "i18n/i18n.h"
@@ -135,106 +136,52 @@ namespace {
   }
 
   void readAdapterProps(const InterfaceProps& props, BluetoothState& out) {
+    using noctalia::dbus::propGet;
+    using noctalia::dbus::readProp;
     out.adapterPresent = true;
-    if (auto it = props.find("Powered"); it != props.end()) {
-      if (auto v = variantGet<bool>(it->second)) {
-        out.powered = *v;
-      }
-    }
-    bool powerStateBlocked = false;
-    if (auto it = props.find("PowerState"); it != props.end()) {
-      if (auto v = variantGet<std::string>(it->second)) {
-        powerStateBlocked = (*v == "off-blocked");
-      }
-    }
-    if (auto it = props.find("Discoverable"); it != props.end()) {
-      if (auto v = variantGet<bool>(it->second)) {
-        out.discoverable = *v;
-      }
-    }
-    if (auto it = props.find("Pairable"); it != props.end()) {
-      if (auto v = variantGet<bool>(it->second)) {
-        out.pairable = *v;
-      }
-    }
-    if (auto it = props.find("Discovering"); it != props.end()) {
-      if (auto v = variantGet<bool>(it->second)) {
-        out.discovering = *v;
-      }
-    }
-    if (auto it = props.find("Alias"); it != props.end()) {
-      if (auto v = variantGet<std::string>(it->second)) {
-        out.adapterName = std::move(*v);
-      }
-    } else if (auto nameIt = props.find("Name"); nameIt != props.end()) {
-      if (auto v = variantGet<std::string>(nameIt->second)) {
-        out.adapterName = std::move(*v);
-      }
+    readProp(props, "Powered", out.powered);
+    const bool powerStateBlocked = propGet<std::string>(props, "PowerState") == "off-blocked";
+    readProp(props, "Discoverable", out.discoverable);
+    readProp(props, "Pairable", out.pairable);
+    readProp(props, "Discovering", out.discovering);
+    if (!readProp(props, "Alias", out.adapterName)) {
+      readProp(props, "Name", out.adapterName);
     }
     applyRfkillState(out);
     out.rfkillSoftBlocked = out.rfkillSoftBlocked || powerStateBlocked;
   }
 
   void mergeDeviceProps(const InterfaceProps& props, BluetoothDeviceInfo& out) {
-    if (auto it = props.find("Address"); it != props.end()) {
-      if (auto v = variantGet<std::string>(it->second)) {
-        out.address = std::move(*v);
-      }
-    }
-    if (auto it = props.find("Alias"); it != props.end()) {
-      if (auto v = variantGet<std::string>(it->second)) {
-        out.alias = std::move(*v);
-      }
-    }
+    using noctalia::dbus::propGet;
+    using noctalia::dbus::readProp;
+    readProp(props, "Address", out.address);
+    readProp(props, "Alias", out.alias);
     if (out.alias.empty()) {
-      if (auto it = props.find("Name"); it != props.end()) {
-        if (auto v = variantGet<std::string>(it->second)) {
-          out.alias = std::move(*v);
-        }
+      readProp(props, "Name", out.alias);
+    }
+    readProp(props, "Paired", out.paired);
+    readProp(props, "Trusted", out.trusted);
+    if (readProp(props, "Connected", out.connected)) {
+      if (out.connected) {
+        out.connecting = false;
+      } else {
+        out.hasBattery = false;
+        out.batteryPercent = 0;
+        out.batteryFromUPower = false;
       }
     }
-    if (auto it = props.find("Paired"); it != props.end()) {
-      if (auto v = variantGet<bool>(it->second)) {
-        out.paired = *v;
-      }
-    }
-    if (auto it = props.find("Trusted"); it != props.end()) {
-      if (auto v = variantGet<bool>(it->second)) {
-        out.trusted = *v;
-      }
-    }
-    if (auto it = props.find("Connected"); it != props.end()) {
-      if (auto v = variantGet<bool>(it->second)) {
-        out.connected = *v;
-        if (out.connected) {
-          out.connecting = false;
-        } else {
-          out.hasBattery = false;
-          out.batteryPercent = 0;
-          out.batteryFromUPower = false;
-        }
-      }
-    }
-    if (auto it = props.find("RSSI"); it != props.end()) {
-      if (auto v = variantGet<std::int16_t>(it->second)) {
-        out.rssi = *v;
-        out.hasRssi = true;
-      }
+    if (readProp(props, "RSSI", out.rssi)) {
+      out.hasRssi = true;
     }
     BluetoothDeviceKind kindFromIcon = BluetoothDeviceKind::Unknown;
-    if (auto it = props.find("Icon"); it != props.end()) {
-      if (auto v = variantGet<std::string>(it->second)) {
-        kindFromIcon = classifyIcon(*v);
-      }
+    if (auto icon = propGet<std::string>(props, "Icon")) {
+      kindFromIcon = classifyIcon(*icon);
     }
     if (kindFromIcon != BluetoothDeviceKind::Unknown) {
       out.kind = kindFromIcon;
-    } else if (auto it = props.find("Class"); it != props.end()) {
-      if (auto v = variantGet<std::uint32_t>(it->second)) {
-        const auto kindFromCod = classifyClass(*v);
-        if (kindFromCod != BluetoothDeviceKind::Unknown) {
-          out.kind = kindFromCod;
-        }
+    } else if (auto cls = propGet<std::uint32_t>(props, "Class")) {
+      if (const auto kindFromCod = classifyClass(*cls); kindFromCod != BluetoothDeviceKind::Unknown) {
+        out.kind = kindFromCod;
       }
     }
     if (out.alias.empty()) {

@@ -632,6 +632,20 @@ ConfigService::ConfigService() {
 
 // ── Public interface ─────────────────────────────────────────────────────────
 
+std::shared_ptr<const toml::table> ConfigService::configTable() const {
+  if (!m_configTable) {
+    m_configTable = std::make_shared<const toml::table>(config_export::serialize(m_config));
+  }
+  return m_configTable;
+}
+
+const noctalia::config::MergeResult& ConfigService::baseDiskMerge() const {
+  if (!m_baseDiskMerge.has_value()) {
+    m_baseDiskMerge = noctalia::config::mergeConfigWithIncludes(m_configDir, noctalia::config::systemConfigDirs());
+  }
+  return *m_baseDiskMerge;
+}
+
 void ConfigService::addReloadCallback(ReloadCallback callback, std::string_view label) {
   m_reloadCallbacks.push_back({std::move(callback), std::string(label)});
 }
@@ -887,10 +901,11 @@ std::string ConfigService::buildMergedUserConfig(noctalia::config::CredentialExp
 }
 
 std::string ConfigService::buildEffectiveConfig(noctalia::config::CredentialExportMode credentials) const {
+  const auto table = configTable();
   if (credentials == noctalia::config::CredentialExportMode::Keep) {
-    return formatToml(*m_configTable) + "\n";
+    return formatToml(*table) + "\n";
   }
-  toml::table effective = *m_configTable;
+  toml::table effective = *table;
   noctalia::config::applyCredentialExportMode(effective, credentials);
   return formatToml(effective) + "\n";
 }
@@ -1026,7 +1041,8 @@ void ConfigService::checkReload() {
 
 void ConfigService::applyPendingWatchReload() {
   const bool overridesChanged = std::exchange(m_pendingOverridesReload, false);
-  const bool configChanged = std::exchange(m_pendingConfigReload, false) || overridesChanged;
+  const bool diskConfigChanged = std::exchange(m_pendingConfigReload, false);
+  const bool configChanged = diskConfigChanged || overridesChanged;
 
   const auto oldDefault = m_defaultWallpaperPath;
   const auto oldLast = m_lastWallpaperPath;
@@ -1042,7 +1058,7 @@ void ConfigService::applyPendingWatchReload() {
   }
 
   kLog.info("config changed, reloading");
-  loadAll();
+  loadAll(diskConfigChanged);
   const bool wallpaperChanged =
       (oldDefault != m_defaultWallpaperPath
        || oldLast != m_lastWallpaperPath
@@ -1421,22 +1437,26 @@ void ConfigService::deepMerge(toml::table& base, const toml::table& overlay) {
   }
 }
 
-void ConfigService::loadAll() {
+void ConfigService::loadAll(bool reloadDisk) {
   noctalia::profiling::ScopedTimer parseTimer(kLog, "reload: parse (loadAll)");
   m_effectiveOverrideCache.clear();
+  m_configTable.reset();
 
   Config nextConfig;
   noctalia::config::seedBuiltinWidgets(nextConfig);
 
-  auto mergeResult = noctalia::config::mergeConfigWithIncludes(m_configDir, noctalia::config::systemConfigDirs());
-  toml::table merged = std::move(mergeResult.merged);
-  std::string firstError = std::move(mergeResult.firstError);
-  const noctalia::config::schema::SourceOrigin firstErrorOrigin = std::move(mergeResult.firstErrorOrigin);
-  m_includeLoadedFiles = std::move(mergeResult.loadedFiles);
-  m_includeDirs = std::move(mergeResult.watchedDirs);
+  if (reloadDisk || !m_baseDiskMerge.has_value()) {
+    m_baseDiskMerge = noctalia::config::mergeConfigWithIncludes(m_configDir, noctalia::config::systemConfigDirs());
+  }
+  const auto& mergeResult = *m_baseDiskMerge;
+  toml::table merged = mergeResult.merged;
+  std::string firstError = mergeResult.firstError;
+  const noctalia::config::schema::SourceOrigin firstErrorOrigin = mergeResult.firstErrorOrigin;
+  m_includeLoadedFiles = mergeResult.loadedFiles;
+  m_includeDirs = mergeResult.watchedDirs;
 
   // Recorded after the config dir so the sidecar wins, matching the deepMerge below.
-  noctalia::config::ConfigOriginIndex origins = std::move(mergeResult.origins);
+  noctalia::config::ConfigOriginIndex origins = mergeResult.origins;
   if (!m_overridesPath.empty()) {
     origins.record(std::filesystem::path(m_overridesPath), m_overridesTable);
   }
@@ -1550,7 +1570,6 @@ void ConfigService::loadAll() {
     m_monitorWallpaperPaths.clear();
     updateLegacyConfigIssues({});
     setConfigParseError(m_overridesParseError);
-    m_configTable = std::make_shared<const toml::table>(config_export::serialize(m_config));
     refreshIncludeWatches();
     return;
   }
@@ -1637,8 +1656,6 @@ void ConfigService::loadAll() {
   // Included files may live in subdirectories or absolute paths outside the config
   // dir, and the include set can change on every reload — reconcile their watches.
   refreshIncludeWatches();
-
-  m_configTable = std::make_shared<const toml::table>(config_export::serialize(m_config));
 }
 
 void ConfigService::parseConfigTable(
@@ -1922,7 +1939,7 @@ void ConfigService::registerIpc(IpcService& ipc) {
       return "error: expected exactly one argument: <path>\n";
     }
     const auto& path = (*tokens)[0];
-    const auto node = m_configTable->at_path(path);
+    const auto node = configTable()->at_path(path);
     if (!node) {
       return std::string("error: path not found: ") + path + "\n";
     }

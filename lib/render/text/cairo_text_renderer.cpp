@@ -259,68 +259,136 @@ namespace {
 
 // ── CacheKey equality/hash ──────────────────────────────────────────────────
 
+namespace {
+
+  template <typename A, typename B> bool cacheKeysEqual(const A& a, const B& b) noexcept {
+    return a.sizeBits == b.sizeBits
+        && a.scaleBits == b.scaleBits
+        && a.maxWidthBits == b.maxWidthBits
+        && a.maxLines == b.maxLines
+        && a.align == b.align
+        && a.ellipsize == b.ellipsize
+        && a.colorRgba == b.colorRgba
+        && a.useMarkup == b.useMarkup
+        && std::string_view(a.text) == std::string_view(b.text)
+        && a.font == b.font;
+  }
+
+  template <typename K> std::size_t hashCacheKey(const K& k) noexcept {
+    std::size_t seed = kTextHashSalt;
+    hashCombine(seed, std::hash<std::string_view>{}(k.text));
+    hashCombine(seed, hashFont(k.font));
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.sizeBits));
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.maxWidthBits));
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.scaleBits));
+    hashCombine(seed, std::hash<std::uint16_t>{}(k.maxLines));
+    hashCombine(seed, std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.align)));
+    hashCombine(seed, std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.ellipsize)));
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.colorRgba));
+    hashCombine(seed, std::hash<bool>{}(k.useMarkup));
+    return seed;
+  }
+
+  template <typename A, typename B> bool metricsKeysEqual(const A& a, const B& b) noexcept {
+    return a.sizeBits == b.sizeBits
+        && a.scaleBits == b.scaleBits
+        && a.maxWidthBits == b.maxWidthBits
+        && a.maxLines == b.maxLines
+        && a.align == b.align
+        && a.ellipsize == b.ellipsize
+        && a.useMarkup == b.useMarkup
+        && std::string_view(a.text) == std::string_view(b.text)
+        && a.font == b.font;
+  }
+
+  template <typename K> std::size_t hashMetricsKey(const K& k) noexcept {
+    std::size_t seed = std::hash<std::string_view>{}(k.text);
+    hashCombine(seed, hashFont(k.font));
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.sizeBits));
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.maxWidthBits));
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.scaleBits));
+    hashCombine(seed, std::hash<std::uint16_t>{}(k.maxLines));
+    hashCombine(seed, std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.align)));
+    hashCombine(seed, std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.ellipsize)));
+    hashCombine(seed, std::hash<bool>{}(k.useMarkup));
+    return seed;
+  }
+
+  template <typename A, typename B> bool fontMetricsKeysEqual(const A& a, const B& b) noexcept {
+    return a.sizeBits == b.sizeBits && a.scaleBits == b.scaleBits && a.font == b.font;
+  }
+
+  template <typename K> std::size_t hashFontMetricsKey(const K& k) noexcept {
+    std::size_t seed = hashFont(k.font);
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.sizeBits));
+    hashCombine(seed, std::hash<std::uint32_t>{}(k.scaleBits));
+    return seed;
+  }
+
+} // namespace
+
 bool CairoTextRenderer::CacheKey::operator==(const CacheKey& other) const noexcept {
-  return sizeBits == other.sizeBits
-      && scaleBits == other.scaleBits
-      && maxWidthBits == other.maxWidthBits
-      && maxLines == other.maxLines
-      && align == other.align
-      && ellipsize == other.ellipsize
-      && colorRgba == other.colorRgba
-      && useMarkup == other.useMarkup
-      && text == other.text
-      && font == other.font;
+  return cacheKeysEqual(*this, other);
 }
 
-std::size_t CairoTextRenderer::CacheKeyHash::operator()(const CacheKey& k) const noexcept {
-  std::size_t seed = kTextHashSalt;
-  hashCombine(seed, std::hash<std::string>{}(k.text));
-  hashCombine(seed, hashFont(k.font));
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.sizeBits));
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.maxWidthBits));
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.scaleBits));
-  hashCombine(seed, std::hash<std::uint16_t>{}(k.maxLines));
-  hashCombine(seed, std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.align)));
-  hashCombine(seed, std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.ellipsize)));
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.colorRgba));
-  hashCombine(seed, std::hash<bool>{}(k.useMarkup));
-  return seed;
+std::size_t CairoTextRenderer::CacheKeyHash::operator()(const CacheKey& k) const noexcept { return hashCacheKey(k); }
+std::size_t CairoTextRenderer::CacheKeyHash::operator()(const CacheKeyView& k) const noexcept {
+  return hashCacheKey(k);
+}
+bool CairoTextRenderer::CacheKeyEqual::operator()(const CacheKey& a, const CacheKey& b) const noexcept {
+  return cacheKeysEqual(a, b);
+}
+bool CairoTextRenderer::CacheKeyEqual::operator()(const CacheKey& a, const CacheKeyView& b) const noexcept {
+  return cacheKeysEqual(a, b);
+}
+bool CairoTextRenderer::CacheKeyEqual::operator()(const CacheKeyView& a, const CacheKey& b) const noexcept {
+  return cacheKeysEqual(a, b);
 }
 
 bool CairoTextRenderer::MetricsKey::operator==(const MetricsKey& other) const noexcept {
-  return sizeBits == other.sizeBits
-      && scaleBits == other.scaleBits
-      && maxWidthBits == other.maxWidthBits
-      && maxLines == other.maxLines
-      && align == other.align
-      && ellipsize == other.ellipsize
-      && useMarkup == other.useMarkup
-      && text == other.text
-      && font == other.font;
+  return metricsKeysEqual(*this, other);
 }
 
 std::size_t CairoTextRenderer::MetricsKeyHash::operator()(const MetricsKey& k) const noexcept {
-  std::size_t seed = std::hash<std::string>{}(k.text);
-  hashCombine(seed, hashFont(k.font));
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.sizeBits));
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.maxWidthBits));
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.scaleBits));
-  hashCombine(seed, std::hash<std::uint16_t>{}(k.maxLines));
-  hashCombine(seed, std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.align)));
-  hashCombine(seed, std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.ellipsize)));
-  hashCombine(seed, std::hash<bool>{}(k.useMarkup));
-  return seed;
+  return hashMetricsKey(k);
+}
+std::size_t CairoTextRenderer::MetricsKeyHash::operator()(const MetricsKeyView& k) const noexcept {
+  return hashMetricsKey(k);
+}
+bool CairoTextRenderer::MetricsKeyEqual::operator()(const MetricsKey& a, const MetricsKey& b) const noexcept {
+  return metricsKeysEqual(a, b);
+}
+bool CairoTextRenderer::MetricsKeyEqual::operator()(const MetricsKey& a, const MetricsKeyView& b) const noexcept {
+  return metricsKeysEqual(a, b);
+}
+bool CairoTextRenderer::MetricsKeyEqual::operator()(const MetricsKeyView& a, const MetricsKey& b) const noexcept {
+  return metricsKeysEqual(a, b);
 }
 
 bool CairoTextRenderer::FontMetricsKey::operator==(const FontMetricsKey& other) const noexcept {
-  return sizeBits == other.sizeBits && scaleBits == other.scaleBits && font == other.font;
+  return fontMetricsKeysEqual(*this, other);
 }
 
 std::size_t CairoTextRenderer::FontMetricsKeyHash::operator()(const FontMetricsKey& k) const noexcept {
-  std::size_t seed = hashFont(k.font);
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.sizeBits));
-  hashCombine(seed, std::hash<std::uint32_t>{}(k.scaleBits));
-  return seed;
+  return hashFontMetricsKey(k);
+}
+std::size_t CairoTextRenderer::FontMetricsKeyHash::operator()(const FontMetricsKeyView& k) const noexcept {
+  return hashFontMetricsKey(k);
+}
+bool CairoTextRenderer::FontMetricsKeyEqual::operator()(
+    const FontMetricsKey& a, const FontMetricsKey& b
+) const noexcept {
+  return fontMetricsKeysEqual(a, b);
+}
+bool CairoTextRenderer::FontMetricsKeyEqual::operator()(
+    const FontMetricsKey& a, const FontMetricsKeyView& b
+) const noexcept {
+  return fontMetricsKeysEqual(a, b);
+}
+bool CairoTextRenderer::FontMetricsKeyEqual::operator()(
+    const FontMetricsKeyView& a, const FontMetricsKey& b
+) const noexcept {
+  return fontMetricsKeysEqual(a, b);
 }
 
 // ── Lifecycle ───────────────────────────────────────────────────────────────
@@ -597,19 +665,19 @@ CairoTextRenderer::TextMetrics CairoTextRenderer::measure(
     return {};
   }
 
-  MetricsKey key;
-  key.text.assign(text);
-  key.font = font;
-  key.sizeBits = sizeKey(fontSize);
-  key.maxWidthBits = sizeKey(std::max(0.0F, maxWidth));
-  key.scaleBits = scaleKey(contentScale);
-  key.maxLines = static_cast<std::uint16_t>(std::max(0, maxLines));
-  key.align = align;
-  key.ellipsize = ellipsize;
-  key.useMarkup = useMarkup;
+  const MetricsKeyView view{
+      .text = text,
+      .font = font,
+      .sizeBits = sizeKey(fontSize),
+      .maxWidthBits = sizeKey(std::max(0.0F, maxWidth)),
+      .scaleBits = scaleKey(contentScale),
+      .maxLines = static_cast<std::uint16_t>(std::max(0, maxLines)),
+      .align = align,
+      .ellipsize = ellipsize,
+      .useMarkup = useMarkup,
+  };
 
-  auto it = m_metricsCache.find(key);
-  if (it != m_metricsCache.end()) {
+  if (auto it = m_metricsCache.find(view); it != m_metricsCache.end()) {
     return it->second;
   }
 
@@ -621,6 +689,17 @@ CairoTextRenderer::TextMetrics CairoTextRenderer::measure(
   if (m_metricsCache.size() >= kMaxMetricsEntries) {
     m_metricsCache.clear();
   }
+  MetricsKey key{
+      .text = std::string(text),
+      .font = font,
+      .sizeBits = view.sizeBits,
+      .maxWidthBits = view.maxWidthBits,
+      .scaleBits = view.scaleBits,
+      .maxLines = view.maxLines,
+      .align = view.align,
+      .ellipsize = view.ellipsize,
+      .useMarkup = view.useMarkup,
+  };
   m_metricsCache.emplace(std::move(key), metrics);
   return metrics;
 }
@@ -631,13 +710,20 @@ CairoTextRenderer::measureFont(float contentScale, float fontSize, const TextFon
     return {};
   }
 
-  FontMetricsKey cacheKey;
-  cacheKey.font = font;
-  cacheKey.sizeBits = sizeKey(fontSize);
-  cacheKey.scaleBits = scaleKey(contentScale);
-  if (auto it = m_fontMetricsCache.find(cacheKey); it != m_fontMetricsCache.end()) {
+  const FontMetricsKeyView cacheView{
+      .font = font,
+      .sizeBits = sizeKey(fontSize),
+      .scaleBits = scaleKey(contentScale),
+  };
+  if (auto it = m_fontMetricsCache.find(cacheView); it != m_fontMetricsCache.end()) {
     return it->second;
   }
+
+  FontMetricsKey cacheKey{
+      .font = font,
+      .sizeBits = cacheView.sizeBits,
+      .scaleBits = cacheView.scaleBits,
+  };
 
   PangoFontDescription* desc = newFontDescription(font, std::max(1.0F, fontSize * contentScale));
 
@@ -987,23 +1073,28 @@ void CairoTextRenderer::rasterizeLayout(
       swizzleBgraToRgba(data, pxWidth, tileH, stride);
     }
 
-    // Repack tightly because the backend upload path expects contiguous rows.
-    tight.resize(static_cast<std::size_t>(tightRowBytes) * static_cast<std::size_t>(tileH));
-    for (int y = 0; y < tileH; ++y) {
-      std::memcpy(tight.data() + y * tightRowBytes, data + y * stride, static_cast<std::size_t>(tightRowBytes));
-    }
-    cairo_surface_destroy(surface);
-
     if (m_textureManager == nullptr) {
+      cairo_surface_destroy(surface);
       entry.tiles.clear();
       entry.bytes = 0;
       entry.metrics = metricsFromLayout(contentScale, layout);
       return;
     }
 
+    const unsigned char* uploadPixels = data;
+    if (stride != tightRowBytes) {
+      // Repack tightly because the backend upload path expects contiguous rows.
+      tight.resize(static_cast<std::size_t>(tightRowBytes) * static_cast<std::size_t>(tileH));
+      for (int y = 0; y < tileH; ++y) {
+        std::memcpy(tight.data() + y * tightRowBytes, data + y * stride, static_cast<std::size_t>(tightRowBytes));
+      }
+      uploadPixels = tight.data();
+    }
+
     TextureHandle texture = m_textureManager->loadFromPixels(
-        tight.data(), pxWidth, tileH, tinted ? TextureDataFormat::Alpha : TextureDataFormat::Rgba, TextureFilter::Linear
+        uploadPixels, pxWidth, tileH, tinted ? TextureDataFormat::Alpha : TextureDataFormat::Rgba, TextureFilter::Linear
     );
+    cairo_surface_destroy(surface);
     if (texture.id == 0) {
       for (auto& tile : entry.tiles) {
         m_textureManager->unload(tile.texture);
@@ -1070,28 +1161,43 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
   // surface, so rgb must be part of the key. Alpha is normalized to 1.0 in
   // the key AND in the rasterized source so opacity animations on mixed
   // strings still reuse one entry.
-  CacheKey key;
-  key.text.assign(text);
-  key.font = font;
-  key.sizeBits = sizeKey(fontSize);
-  key.maxWidthBits = sizeKey(std::max(0.0F, maxWidth));
-  key.scaleBits = scaleKey(contentScale);
-  key.maxLines = static_cast<std::uint16_t>(std::max(0, maxLines));
-  key.align = align;
-  key.ellipsize = ellipsize;
-  key.useMarkup = useMarkup;
-  auto it = m_cache.find(key);
+  CacheKeyView view{
+      .text = text,
+      .font = font,
+      .sizeBits = sizeKey(fontSize),
+      .colorRgba = 0U,
+      .maxWidthBits = sizeKey(std::max(0.0F, maxWidth)),
+      .scaleBits = scaleKey(contentScale),
+      .maxLines = static_cast<std::uint16_t>(std::max(0, maxLines)),
+      .align = align,
+      .ellipsize = ellipsize,
+      .useMarkup = useMarkup,
+  };
+  auto it = m_cache.find(view);
   if (it != m_cache.end()) {
     touch(it);
     return &it->second;
   }
 
-  key.colorRgba = packColorRgb(color);
-  it = m_cache.find(key);
+  view.colorRgba = packColorRgb(color);
+  it = m_cache.find(view);
   if (it != m_cache.end()) {
     touch(it);
     return &it->second;
   }
+
+  CacheKey key{
+      .text = std::string(text),
+      .font = font,
+      .sizeBits = view.sizeBits,
+      .colorRgba = view.colorRgba,
+      .maxWidthBits = view.maxWidthBits,
+      .scaleBits = view.scaleBits,
+      .maxLines = view.maxLines,
+      .align = view.align,
+      .ellipsize = view.ellipsize,
+      .useMarkup = view.useMarkup,
+  };
 
   PangoLayout* layout =
       buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, maxLines, align, ellipsize, useMarkup);

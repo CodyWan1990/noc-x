@@ -9,6 +9,7 @@
 #include "shell/settings/settings_registry.h"
 #include "shell/settings/settings_registry_common.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,17 +17,40 @@
 
 namespace settings::registry {
 
-  void addBarSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env) {
-    using i18n::tr;
-    // Bar: register every configured bar so global search can surface settings from all of them.
-    for (const auto& bar : cfg.bars) {
+  namespace {
+
+    std::optional<BarConfig> resolveEffectiveBar(
+        const Config& cfg, std::string_view barName, const std::optional<std::string>& monitorMatch
+    ) {
+      const BarConfig* base = findBar(cfg, barName);
+      if (base == nullptr) {
+        return std::nullopt;
+      }
+      if (!monitorMatch.has_value()) {
+        return *base;
+      }
+      const BarMonitorOverride* ovr = findMonitorOverride(*base, *monitorMatch);
+      return ovr != nullptr ? applyMonitorOverride(*base, *ovr) : *base;
+    }
+
+    void addBarPage(
+        std::vector<SettingEntry>& entries, const Config& cfg, const BarConfig& baseBar,
+        const BarMonitorOverride* ovr, const RegistryEnvironment& env
+    ) {
+      using i18n::tr;
       constexpr SettingsSection section = SettingsSection::Bar;
-      const std::vector<std::string> root = {"bar", bar.name};
+      const bool isMonitor = ovr != nullptr;
+      const BarConfig bar = isMonitor ? applyMonitorOverride(baseBar, *ovr) : baseBar;
+      const std::optional<std::string> monitorMatch = isMonitor ? std::optional<std::string>(ovr->match) : std::nullopt;
+      const std::vector<std::string> root = isMonitor
+          ? std::vector<std::string>{"bar", baseBar.name, "monitor", ovr->match}
+          : std::vector<std::string>{"bar", baseBar.name};
       auto path = [&](std::string key) {
         std::vector<std::string> p = root;
         p.push_back(std::move(key));
         return p;
       };
+
       entries.push_back(makeEntry(
           section, "general", tr("settings.schema.shared.enabled.label"), tr("settings.schema.bar.enabled.description"),
           path("enabled"), ToggleSetting{bar.enabled}, "visible"
@@ -54,15 +78,15 @@ namespace settings::registry {
             },
             "autohide delay wait"
         );
-        e.visibleWhen = [barName = bar.name](const Config& c) {
-          const BarConfig* b = findBar(c, barName);
-          return b != nullptr && b->autoHide && !b->smartAutoHide;
+        e.visibleWhen = [barName = baseBar.name, monitorMatch](const Config& c) {
+          const auto b = resolveEffectiveBar(c, barName, monitorMatch);
+          return b.has_value() && b->autoHide && !b->smartAutoHide;
         };
         entries.push_back(std::move(e));
       }
-      const SettingVisibility autoHideOn = [barName = bar.name](const Config& c) {
-        const BarConfig* b = findBar(c, barName);
-        return b != nullptr && b->isAutoHideEnabled();
+      const SettingVisibility autoHideOn = [barName = baseBar.name, monitorMatch](const Config& c) {
+        const auto b = resolveEffectiveBar(c, barName, monitorMatch);
+        return b.has_value() && b->isAutoHideEnabled();
       };
       {
         auto e = makeEntry(
@@ -78,9 +102,9 @@ namespace settings::registry {
           tr("settings.schema.bar.reserve-space.description"), path("reserve_space"), ToggleSetting{bar.reserveSpace},
           "exclusive zone"
       ));
-      const SettingVisibility reserveSpaceOn = [barName = bar.name](const Config& c) {
-        const BarConfig* b = findBar(c, barName);
-        return b != nullptr && b->reserveSpace;
+      const SettingVisibility reserveSpaceOn = [barName = baseBar.name, monitorMatch](const Config& c) {
+        const auto b = resolveEffectiveBar(c, barName, monitorMatch);
+        return b.has_value() && b->reserveSpace;
       };
       {
         auto e = makeEntry(
@@ -162,9 +186,9 @@ namespace settings::registry {
             tr("settings.schema.bar.concave-edge-corners.description"), path("concave_edge_corners"),
             ToggleSetting{bar.concaveEdgeCorners}, "rounded corner carve"
         );
-        e.visibleWhen = [barName = bar.name](const Config& c) {
-          const BarConfig* b = findBar(c, barName);
-          return b != nullptr && b->marginEdge == 0;
+        e.visibleWhen = [barName = baseBar.name, monitorMatch](const Config& c) {
+          const auto b = resolveEffectiveBar(c, barName, monitorMatch);
+          return b.has_value() && b->marginEdge == 0;
         };
         entries.push_back(std::move(e));
       }
@@ -204,17 +228,20 @@ namespace settings::registry {
           barPanelOverlapStepper(bar.panelOverlap), "seam gap overlap attached panel fractional scale", true
       ));
       const std::string shellFontFamily = text::resolveFontFamily(cfg.shell.fontFamily);
-      const std::string barResolvedFontFamily =
-          bar.fontFamily && !bar.fontFamily->empty() ? *bar.fontFamily : shellFontFamily;
+      const std::string baseBarFontFamily =
+          baseBar.fontFamily && !baseBar.fontFamily->empty() ? *baseBar.fontFamily : shellFontFamily;
+      const std::string fontPlaceholder = isMonitor ? baseBarFontFamily : shellFontFamily;
+      const std::string fontValue =
+          isMonitor ? (ovr->fontFamily.value_or(baseBar.fontFamily.value_or(""))) : bar.fontFamily.value_or("");
       {
         SettingControl fontFamilyControl = TextSetting{
-            .value = bar.fontFamily.value_or(""), .placeholder = shellFontFamily, .browseFileExtensions = {}
+            .value = fontValue, .placeholder = fontPlaceholder, .browseFileExtensions = {}
         };
         if (!env.fontFamilies.empty()) {
           fontFamilyControl = SearchPickerSetting{
               .options = env.fontFamilies,
-              .selectedValue = bar.fontFamily.value_or(""),
-              .placeholder = shellFontFamily,
+              .selectedValue = fontValue,
+              .placeholder = fontPlaceholder,
               .emptyText = tr("ui.controls.search-picker.empty"),
               .preferredHeight = 280.0F,
           };
@@ -225,10 +252,10 @@ namespace settings::registry {
             "typeface font"
         ));
       }
-      {
+      if (!isMonitor) {
         std::vector<SelectOption> fontWeightOptions;
         const auto widgetOptions =
-            buildLabelFontWeightSelectOptions(barResolvedFontFamily, FontWeightSelectKind::BarDefault, bar.fontWeight);
+            buildLabelFontWeightSelectOptions(baseBarFontFamily, FontWeightSelectKind::BarDefault, bar.fontWeight);
         fontWeightOptions.reserve(widgetOptions.size());
         for (const auto& option : widgetOptions) {
           fontWeightOptions.push_back(SelectOption{option.value, tr(option.labelKey)});
@@ -261,16 +288,18 @@ namespace settings::registry {
           tr("settings.schema.bar.widget-icon-color.description"), path("icon_color"),
           colorSpecPicker(bar.widgetIconColor, true), "color icon", true
       ));
-      entries.push_back(makeEntry(
-          section, "widgets", tr("settings.schema.bar.hover-highlight.label"),
-          tr("settings.schema.bar.hover-highlight.description"), path("hover_highlight"),
-          ToggleSetting{bar.hoverHighlight}, "hover highlight mouse pointer"
-      ));
-      entries.push_back(makeEntry(
-          section, "widgets", tr("settings.schema.bar.show-tooltip.label"),
-          tr("settings.schema.bar.show-tooltip.description"), path("show_tooltip"), ToggleSetting{bar.showTooltip},
-          "tooltip hover"
-      ));
+      if (!isMonitor) {
+        entries.push_back(makeEntry(
+            section, "widgets", tr("settings.schema.bar.hover-highlight.label"),
+            tr("settings.schema.bar.hover-highlight.description"), path("hover_highlight"),
+            ToggleSetting{bar.hoverHighlight}, "hover highlight mouse pointer"
+        ));
+        entries.push_back(makeEntry(
+            section, "widgets", tr("settings.schema.bar.show-tooltip.label"),
+            tr("settings.schema.bar.show-tooltip.description"), path("show_tooltip"), ToggleSetting{bar.showTooltip},
+            "tooltip hover"
+        ));
+      }
       entries.push_back(makeEntry(
           section, "capsules", tr("settings.schema.bar.widget-capsules.label"),
           tr("settings.schema.bar.widget-capsules.description"), path("capsule"),
@@ -282,78 +311,55 @@ namespace settings::registry {
           SliderSetting{bar.capsuleThickness, 0.1F, 1.0F, 0.01F, false}, "pill thickness size", true
       ));
       const SettingVisibility capsuleOn = [on = bar.widgetCapsuleDefault](const Config&) { return on; };
-      {
-        auto e = makeEntry(
-            section, "capsules", tr("settings.schema.bar.capsule-radius.label"),
-            tr("settings.schema.bar.capsule-radius.description"), path("capsule_radius"),
-            OptionalStepperSetting{
-                .value = radiusStepperValue(bar.widgetCapsuleRadius),
-                .minValue = 0,
-                .maxValue = 80,
-                .step = 1,
-                .fallbackValue = radiusStepperFallback(bar.widgetCapsuleRadius),
-                .unsetLabel = tr("common.states.auto"),
-                .customLabel = tr("common.states.custom")
-            },
-            "pill rounded radius", true
-        );
-        entries.push_back(std::move(e));
-      }
-      {
-        auto e = makeEntry(
-            section, "capsules", tr("settings.schema.bar.capsule-fill.label"),
-            tr("settings.schema.bar.capsule-fill.description"), path("capsule_fill"),
-            colorSpecPicker(bar.widgetCapsuleFill), "color pill", true
-        );
+      entries.push_back(makeEntry(
+          section, "capsules", tr("settings.schema.bar.capsule-radius.label"),
+          tr("settings.schema.bar.capsule-radius.description"), path("capsule_radius"),
+          OptionalStepperSetting{
+              .value = radiusStepperValue(bar.widgetCapsuleRadius),
+              .minValue = 0,
+              .maxValue = 80,
+              .step = 1,
+              .fallbackValue = radiusStepperFallback(bar.widgetCapsuleRadius),
+              .unsetLabel = tr("common.states.auto"),
+              .customLabel = tr("common.states.custom")
+          },
+          "pill rounded radius", true
+      ));
+      auto addCapsuleEntry = [&](SettingEntry e) {
         e.visibleWhen = capsuleOn;
         entries.push_back(std::move(e));
-      }
-      {
-        auto e = makeEntry(
-            section, "capsules", tr("settings.schema.bar.capsule-foreground.label"),
-            tr("settings.schema.bar.capsule-foreground.description"), path("capsule_foreground"),
-            colorSpecPicker(bar.widgetCapsuleForeground, true), "color foreground pill", true
-        );
-        e.visibleWhen = capsuleOn;
-        entries.push_back(std::move(e));
-      }
-      {
-        auto e = makeEntry(
-            section, "capsules", tr("settings.schema.bar.capsule-border.label"),
-            tr("settings.schema.bar.capsule-border.description"), path("capsule_border"),
-            colorSpecPicker(bar.widgetCapsuleBorder, true), "color pill outline", true
-        );
-        e.visibleWhen = capsuleOn;
-        entries.push_back(std::move(e));
-      }
-      {
-        auto e = makeEntry(
-            section, "capsules", tr("settings.schema.bar.capsule-border-width.label"),
-            tr("settings.schema.bar.capsule-border-width.description"), path("capsule_border_width"),
-            sliderFor(bar.widgetCapsuleBorderWidth, noctalia::config::schema::kBarCapsuleBorderWidthRange, false),
-            "pill outline width", true
-        );
-        e.visibleWhen = capsuleOn;
-        entries.push_back(std::move(e));
-      }
-      {
-        auto e = makeEntry(
-            section, "capsules", tr("settings.schema.bar.capsule-padding.label"),
-            tr("settings.schema.bar.capsule-padding.description"), path("capsule_padding"),
-            SliderSetting{bar.widgetCapsulePadding, 0.0F, 48.0F, 1.0F, false}, "pill inset", true
-        );
-        e.visibleWhen = capsuleOn;
-        entries.push_back(std::move(e));
-      }
-      {
-        auto e = makeEntry(
-            section, "capsules", tr("settings.schema.bar.capsule-opacity.label"),
-            tr("settings.schema.bar.capsule-opacity.description"), path("capsule_opacity"),
-            SliderSetting{bar.widgetCapsuleOpacity, 0.0F, 1.0F, 0.01F, false}, "pill alpha", true
-        );
-        e.visibleWhen = capsuleOn;
-        entries.push_back(std::move(e));
-      }
+      };
+      addCapsuleEntry(makeEntry(
+          section, "capsules", tr("settings.schema.bar.capsule-fill.label"),
+          tr("settings.schema.bar.capsule-fill.description"), path("capsule_fill"),
+          colorSpecPicker(bar.widgetCapsuleFill), "color pill", true
+      ));
+      addCapsuleEntry(makeEntry(
+          section, "capsules", tr("settings.schema.bar.capsule-foreground.label"),
+          tr("settings.schema.bar.capsule-foreground.description"), path("capsule_foreground"),
+          colorSpecPicker(bar.widgetCapsuleForeground, true), "color foreground pill", true
+      ));
+      addCapsuleEntry(makeEntry(
+          section, "capsules", tr("settings.schema.bar.capsule-border.label"),
+          tr("settings.schema.bar.capsule-border.description"), path("capsule_border"),
+          colorSpecPicker(bar.widgetCapsuleBorder, true), "color pill outline", true
+      ));
+      addCapsuleEntry(makeEntry(
+          section, "capsules", tr("settings.schema.bar.capsule-border-width.label"),
+          tr("settings.schema.bar.capsule-border-width.description"), path("capsule_border_width"),
+          sliderFor(bar.widgetCapsuleBorderWidth, noctalia::config::schema::kBarCapsuleBorderWidthRange, false),
+          "pill outline width", true
+      ));
+      addCapsuleEntry(makeEntry(
+          section, "capsules", tr("settings.schema.bar.capsule-padding.label"),
+          tr("settings.schema.bar.capsule-padding.description"), path("capsule_padding"),
+          SliderSetting{bar.widgetCapsulePadding, 0.0F, 48.0F, 1.0F, false}, "pill inset", true
+      ));
+      addCapsuleEntry(makeEntry(
+          section, "capsules", tr("settings.schema.bar.capsule-opacity.label"),
+          tr("settings.schema.bar.capsule-opacity.description"), path("capsule_opacity"),
+          SliderSetting{bar.widgetCapsuleOpacity, 0.0F, 1.0F, 0.01F, false}, "pill alpha", true
+      ));
       entries.push_back(makeEntry(
           section, "widget-list", tr("settings.schema.bar.start-widgets.label"),
           tr("settings.schema.bar.start-widgets.description"), path("start"), ListSetting{.items = bar.startWidgets},
@@ -369,31 +375,65 @@ namespace settings::registry {
           tr("settings.schema.bar.end-widgets.description"), path("end"), ListSetting{.items = bar.endWidgets}, "right"
       ));
       {
+        std::vector<std::string> clickThroughPath = root;
+        clickThroughPath.emplace_back("dead_zone");
+        clickThroughPath.emplace_back("click_through");
         auto e = makeEntry(
             section, "dead-zone", tr("settings.schema.bar.dead-zone-click-through.label"),
-            tr("settings.schema.bar.dead-zone-click-through.description"),
-            std::vector<std::string>{"bar", bar.name, "dead_zone", "click_through"},
+            tr("settings.schema.bar.dead-zone-click-through.description"), std::move(clickThroughPath),
             ToggleSetting{bar.deadZone.clickThrough}, "bar empty margin dead zone click through pass input region"
         );
         e.visibleWhen = [autoHideOn](const Config& c) { return !autoHideOn(c); };
         entries.push_back(std::move(e));
       }
-      // One row per gesture, from the same closed set widget actions use. An unset row shows the
-      // built-in default as its placeholder, so "empty" never reads as "does nothing".
       for (const auto gesture : noctalia::bar::allGestures()) {
         const std::string key(noctalia::bar::gestureConfigKey(gesture));
-        const auto configured = bar.deadZone.actions.find(key);
+        std::vector<std::string> gesturePath = root;
+        gesturePath.emplace_back("dead_zone");
+        gesturePath.emplace_back("actions");
+        gesturePath.emplace_back(key);
+
+        std::string configured;
+        std::string defaultAction;
+        if (isMonitor) {
+          if (ovr->deadZone.actions.has_value()) {
+            if (const auto it = ovr->deadZone.actions->find(key); it != ovr->deadZone.actions->end()) {
+              configured = it->second;
+            }
+          }
+          const auto inherited = baseBar.deadZone.actions.find(key);
+          defaultAction = inherited != baseBar.deadZone.actions.end() ? inherited->second : deadZoneDefault(gesture);
+        } else {
+          const auto it = baseBar.deadZone.actions.find(key);
+          configured = it != baseBar.deadZone.actions.end() ? it->second : std::string{};
+          defaultAction = deadZoneDefault(gesture);
+        }
         entries.push_back(makeEntry(
             section, "dead-zone", tr(noctalia::bar::gestureLabelKey(gesture)),
-            tr("settings.schema.bar.dead-zone-action.description"),
-            std::vector<std::string>{"bar", bar.name, "dead_zone", "actions", key},
+            tr("settings.schema.bar.dead-zone-action.description"), std::move(gesturePath),
             GestureActionSetting{
                 .gestureKey = key,
-                .configured = configured != bar.deadZone.actions.end() ? configured->second : std::string{},
-                .defaultAction = deadZoneDefault(gesture),
+                .configured = std::move(configured),
+                .defaultAction = std::move(defaultAction),
             },
             "bar empty margin dead zone action command gesture " + key
         ));
+      }
+    }
+
+  } // namespace
+
+  void addBarSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env) {
+    for (const auto& bar : cfg.bars) {
+      addBarPage(entries, cfg, bar, nullptr, env);
+    }
+  }
+
+  void
+  addBarMonitorOverrideSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env) {
+    for (const auto& bar : cfg.bars) {
+      for (const auto& ovr : bar.monitorOverrides) {
+        addBarPage(entries, cfg, bar, &ovr, env);
       }
     }
   }

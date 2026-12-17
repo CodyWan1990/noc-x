@@ -403,6 +403,12 @@ std::unique_ptr<Node> Flex::removeChild(Node* child) {
   return Node::removeChild(child);
 }
 
+void Flex::clearChildren() {
+  m_gapExcludedChildren.clear();
+  m_background = nullptr;
+  Node::clearChildren();
+}
+
 void Flex::ensureBackground() {
   if (m_background != nullptr) {
     return;

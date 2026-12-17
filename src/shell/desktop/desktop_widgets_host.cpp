@@ -529,6 +529,15 @@ void DesktopWidgetsHost::prepareFrame(DesktopWidgetInstance& instance, bool need
     instance.intrinsicHeight = std::max(1.0F, instance.widget->intrinsicHeight());
   }
 
+  if (instance.widget->needsFrameTick()) {
+    instance.surface->requestFrameTick();
+  }
+
+  if (!needsLayout && instance.geometryApplied) {
+    return;
+  }
+  instance.geometryApplied = true;
+
   if (m_displayConnection != nullptr) {
     desktop_widgets::clampStateToOutput(
         *m_displayConnection, instance.state, instance.intrinsicWidth, instance.intrinsicHeight
@@ -572,10 +581,6 @@ void DesktopWidgetsHost::prepareFrame(DesktopWidgetInstance& instance, bool need
     float flipScaleY = 1.0F;
     desktop_widgets::widgetNodeScale(instance.state, flipScaleX, flipScaleY);
     instance.transformNode->setScale(flipScaleX, flipScaleY);
-  }
-
-  if (instance.widget->needsFrameTick()) {
-    instance.surface->requestFrameTick();
   }
 
   if (instance.widget->hasVisibleBackground()) {

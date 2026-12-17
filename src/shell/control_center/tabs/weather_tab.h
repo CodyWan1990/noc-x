@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/animation/animation_manager.h"
+#include "shell/control_center/slide_transition.h"
 #include "shell/control_center/tab.h"
 #include "shell/render/shell_render_styles.h"
 #include "shell/render/weather_effect_rain_simulation.h"
@@ -39,8 +40,6 @@ private:
   void doUpdate(Renderer& renderer) override;
   void sync(Renderer& renderer);
   void beginForecastSlideOut(ForecastView nextView);
-  void beginForecastSlideIn();
-  void applyForecastSlide(float progress, bool slidingIn);
   void cancelForecastSlide();
   void setForecastVisibleRowCount(std::size_t count);
   void syncDailyForecast(Renderer& renderer, const WeatherSnapshot& snapshot);
@@ -100,12 +99,7 @@ private:
   Box* m_scrimNode = nullptr;
   WeatherEffectType m_activeEffect = WeatherEffectType::None;
   ForecastView m_forecastView = ForecastView::Daily;
-  int m_forecastSlideDirection = 0;
-  ForecastView m_pendingForecastView = ForecastView::Daily;
-  bool m_startForecastSlideIn = false;
-  AnimationManager::Id m_forecastSlideAnimId = 0;
-  float m_forecastRowsBaseX = 0.0F;
-  float m_forecastRowsBaseY = 0.0F;
+  control_center::SlideTransition m_forecastSlide;
   float m_shaderTime = 0.0F;
   WeatherEffectRainSimulation m_rainDrops;
   WeatherEffectSnowSimulation m_snowFlakes;

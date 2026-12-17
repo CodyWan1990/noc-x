@@ -776,7 +776,7 @@ void ConfigService::setPluginEnabled(std::string_view pluginId, bool enabled) {
     return;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
 }
 
@@ -835,7 +835,7 @@ void ConfigService::addPluginSource(const PluginSourceConfig& source) {
     kLog.warn("failed to write {}", m_overridesPath);
     return;
   }
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
 }
 
@@ -871,7 +871,7 @@ void ConfigService::removePluginSource(std::string_view name) {
     kLog.warn("failed to write {}", m_overridesPath);
     return;
   }
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
 }
 
@@ -889,7 +889,7 @@ void ConfigService::setThemeMode(ThemeMode mode) {
   }
 
   // Rebuild Config and fan out reload callbacks so ThemeService transitions.
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
 }
 
@@ -946,7 +946,7 @@ bool ConfigService::setThemeColorScheme(PaletteSource source, std::string_view v
     return false;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
   return true;
 }
@@ -969,7 +969,7 @@ void ConfigService::setDockEnabled(bool enabled) {
     return;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
 }
 
@@ -992,7 +992,7 @@ void ConfigService::setPluginsAutoUpdate(PluginAutoUpdateMode mode) {
     return;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
 }
 
@@ -1219,8 +1219,8 @@ std::optional<Config> ConfigService::configForOverrides(const toml::table& overr
   Config parsed;
   noctalia::config::seedBuiltinWidgets(parsed);
 
-  auto mergeResult = noctalia::config::mergeConfigWithIncludes(m_configDir, noctalia::config::systemConfigDirs());
-  toml::table merged = std::move(mergeResult.merged);
+  const auto& mergeResult = baseDiskMerge();
+  toml::table merged = mergeResult.merged;
   if (!mergeResult.firstError.empty()) {
     kLog.warn(
         "skipping config error in effective override comparison: {}",
@@ -1262,12 +1262,12 @@ std::optional<Config> ConfigService::configForOverrides(const toml::table& overr
 }
 
 noctalia::config::schema::Diagnostics ConfigService::diagnosticsForOverrides(const toml::table& overrides) const {
-  auto mergeResult = noctalia::config::mergeConfigWithIncludes(m_configDir, noctalia::config::systemConfigDirs());
-  toml::table merged = std::move(mergeResult.merged);
-  noctalia::config::ConfigOriginIndex origins = std::move(mergeResult.origins);
+  const auto& mergeResult = baseDiskMerge();
+  toml::table merged = mergeResult.merged;
+  noctalia::config::ConfigOriginIndex origins = mergeResult.origins;
   noctalia::config::schema::Diagnostics diagnostics;
   if (!mergeResult.firstError.empty()) {
-    diagnostics.fatalAt(std::move(mergeResult.firstErrorOrigin), "syntax", mergeResult.firstError, "config.syntax");
+    diagnostics.fatalAt(mergeResult.firstErrorOrigin, "syntax", mergeResult.firstError, "config.syntax");
   }
 
   toml::table effectiveOverrides = overrides;
@@ -1468,7 +1468,7 @@ bool ConfigService::createBarOverride(std::string_view name) {
     return false;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
   return true;
 }
@@ -1499,7 +1499,7 @@ bool ConfigService::moveBarOverride(std::string_view name, int direction) {
     return false;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
   return true;
 }
@@ -1593,7 +1593,7 @@ bool ConfigService::createMonitorOverride(std::string_view barName, std::string_
     return false;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
   return true;
 }
@@ -1661,7 +1661,7 @@ bool ConfigService::createDockMonitorOverride(std::string_view match) {
     return false;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
   return true;
 }
@@ -1852,7 +1852,7 @@ bool ConfigService::commitOverrideTable(toml::table next, bool* changed, const O
   if (changed != nullptr) {
     *changed = true;
   }
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
   return true;
 }
@@ -2002,7 +2002,7 @@ bool ConfigService::renameOverrideTable(
     return false;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
   return true;
 }
@@ -2547,7 +2547,7 @@ void ConfigService::applyWallpaperSelection(
     return;
   }
 
-  loadAll();
+  loadAll(false);
   fireReloadCallbacks();
   if (m_wallpaperChangeCallback) {
     m_wallpaperChangeCallback();

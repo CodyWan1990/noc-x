@@ -3,6 +3,7 @@
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
 #include "config/schema/config_schema.h"
+#include "config/schema/config_sections.h"
 #include "config/schema/engine.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
@@ -422,81 +423,14 @@ namespace {
 
   std::optional<toml::table> configSectionTable(const Config& cfg, std::string_view section) {
     namespace schema = noctalia::config::schema;
-
-    if (section == "audio") {
-      return schema::writeTable(cfg.audio, schema::audioSchema());
-    }
-    if (section == "backdrop") {
-      return schema::writeTable(cfg.backdrop, schema::backdropSchema());
-    }
-    if (section == "battery") {
-      return schema::writeTable(cfg.battery, schema::batterySchema());
-    }
-    if (section == "bluetooth") {
-      return schema::writeTable(cfg.bluetooth, schema::bluetoothSchema());
-    }
-    if (section == "brightness") {
-      return schema::writeTable(cfg.brightness, schema::brightnessSchema());
-    }
-    if (section == "calendar") {
-      return schema::writeTable(cfg.calendar, schema::calendarSchema());
-    }
-    if (section == "control_center") {
-      return schema::writeTable(cfg.controlCenter, schema::controlCenterSchema());
-    }
-    if (section == "dock") {
-      return schema::writeTable(cfg.dock, schema::dockSchema());
+    if (const auto* spec = schema::findSection(section); spec != nullptr) {
+      return spec->write(cfg);
     }
     if (section == "desktop_widgets") {
       return schema::writeTable(cfg.desktopWidgets, schema::desktopWidgetsSchema());
     }
-    if (section == "hooks") {
-      return schema::writeTable(cfg.hooks, schema::hooksSchema());
-    }
-    if (section == "hot_corners") {
-      return schema::writeTable(cfg.hotCorners, schema::hotCornersSchema());
-    }
-    if (section == "idle") {
-      return schema::writeTable(cfg.idle, schema::idleSchema());
-    }
-    if (section == "keybinds") {
-      return schema::writeTable(cfg.keybinds, schema::keybindsSchema());
-    }
-    if (section == "location") {
-      return schema::writeTable(cfg.location, schema::locationSchema());
-    }
-    if (section == "lockscreen") {
-      return schema::writeTable(cfg.lockscreen, schema::lockscreenSchema());
-    }
     if (section == "lockscreen_widgets") {
       return schema::writeTable(cfg.lockscreenWidgets, schema::lockscreenWidgetsSchema());
-    }
-    if (section == "nightlight") {
-      return schema::writeTable(cfg.nightlight, schema::nightlightSchema());
-    }
-    if (section == "notification") {
-      return schema::writeTable(cfg.notification, schema::notificationSchema());
-    }
-    if (section == "osd") {
-      return schema::writeTable(cfg.osd, schema::osdSchema());
-    }
-    if (section == "plugins") {
-      return schema::writeTable(cfg.plugins, schema::pluginsSchema());
-    }
-    if (section == "shell") {
-      return schema::writeTable(cfg.shell, schema::shellSchema());
-    }
-    if (section == "system") {
-      return schema::writeTable(cfg.system, schema::systemSchema());
-    }
-    if (section == "theme") {
-      return schema::writeTable(cfg.theme, schema::themeSchema());
-    }
-    if (section == "wallpaper") {
-      return schema::writeTable(cfg.wallpaper, schema::wallpaperSchema());
-    }
-    if (section == "weather") {
-      return schema::writeTable(cfg.weather, schema::weatherSchema());
     }
     return std::nullopt;
   }
@@ -1678,170 +1612,99 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
     }
   }
 
-  if (m_calendarService != nullptr
-      && (m_calendarService->credentialMigrationPending()
-          || m_calendarService->credentialState() != calendar::CredentialState::Ready)) {
-    std::string descriptionKey = "settings.schema.services.calendar-credentials.description-error";
-    switch (m_calendarService->credentialState()) {
-    case calendar::CredentialState::Opening:
-      descriptionKey = "settings.schema.services.calendar-credentials.description-opening";
-      break;
-    case calendar::CredentialState::Unavailable:
-      descriptionKey = "settings.schema.services.calendar-credentials.description-unavailable";
-      break;
-    case calendar::CredentialState::Cancelled:
-      descriptionKey = "settings.schema.services.calendar-credentials.description-cancelled";
-      break;
-    case calendar::CredentialState::DeniedOrLocked:
-      descriptionKey = "settings.schema.services.calendar-credentials.description-locked";
-      break;
-    case calendar::CredentialState::BackendError:
-    case calendar::CredentialState::Ready:
-      break;
-    }
-    if (m_calendarService->credentialMigrationPending()
-        && (m_calendarService->credentialState() == calendar::CredentialState::Opening
-            || m_calendarService->credentialState() == calendar::CredentialState::Ready)) {
-      descriptionKey = "settings.schema.services.calendar-credentials.description-migration";
-    }
-
-    auto it = std::ranges::find_if(m_settingsRegistry, [](const settings::SettingEntry& entry) {
-      return entry.section == settings::SettingsSection::Calendar && entry.group == "general";
+  auto insertPersistenceRetry = [&](settings::SettingsSection section, std::string_view group,
+                                    std::string_view keyPrefix, std::string_view suffix, std::function<void()> action,
+                                    std::string searchText, std::optional<ButtonVariant> variant = std::nullopt,
+                                    settings::SettingVisibility visibleWhen = {}) {
+    auto it = std::ranges::find_if(m_settingsRegistry, [&](const settings::SettingEntry& entry) {
+      return entry.section == section && entry.group == group;
     });
     if (it != m_settingsRegistry.end()) {
       ++it;
     }
-    settings::SettingEntry retry{
-        .section = settings::SettingsSection::Calendar,
-        .group = "general",
-        .title = i18n::tr("settings.schema.services.calendar-credentials.label"),
-        .subtitle = i18n::tr(descriptionKey),
-        .path = {},
-        .control =
-            settings::ButtonSetting{
-                .label = i18n::tr("settings.schema.services.calendar-credentials.button"),
-                .action = [this] { m_calendarService->retryCredentialMigration(); },
-                .glyph = "refresh",
-                .variant = ButtonVariant::Secondary,
-            },
-        .searchText = "calendar credentials keyring secret service retry migration unlock",
+    settings::ButtonSetting btn{
+        .label = i18n::tr(std::string(keyPrefix) + ".button"),
+        .action = std::move(action),
+        .glyph = "refresh",
     };
-    m_settingsRegistry.insert(it, std::move(retry));
+    if (variant.has_value()) {
+      btn.variant = *variant;
+    }
+    m_settingsRegistry.insert(
+        it,
+        settings::SettingEntry{
+            .section = section,
+            .group = std::string(group),
+            .title = i18n::tr(std::string(keyPrefix) + ".label"),
+            .subtitle = i18n::tr(std::string(keyPrefix) + ".description-" + std::string(suffix)),
+            .path = {},
+            .control = std::move(btn),
+            .searchText = std::move(searchText),
+            .visibleWhen = std::move(visibleWhen),
+        }
+    );
+  };
+
+  auto persistenceSuffix = [](auto state, bool migrationPending) -> std::string_view {
+    using S = decltype(state);
+    if (migrationPending && (state == S::Opening || state == S::Ready)) {
+      return "migration";
+    }
+    switch (state) {
+    case S::Opening:
+      return "opening";
+    case S::Unavailable:
+      return "unavailable";
+    case S::Cancelled:
+      return "cancelled";
+    case S::DeniedOrLocked:
+      return "locked";
+    default:
+      if constexpr (requires { S::MissingKey; }) {
+        if (state == S::MissingKey) {
+          return "missing-key";
+        }
+        if (state == S::RecoveryRequired) {
+          return "recovery";
+        }
+      }
+      return "error";
+    }
+  };
+
+  if (m_calendarService != nullptr
+      && (m_calendarService->credentialMigrationPending()
+          || m_calendarService->credentialState() != calendar::CredentialState::Ready)) {
+    insertPersistenceRetry(
+        settings::SettingsSection::Calendar, "general", "settings.schema.services.calendar-credentials",
+        persistenceSuffix(m_calendarService->credentialState(), m_calendarService->credentialMigrationPending()),
+        [this] { m_calendarService->retryCredentialMigration(); },
+        "calendar credentials keyring secret service retry migration unlock", ButtonVariant::Secondary
+    );
   }
 
   if (m_calendarService != nullptr
       && (m_calendarService->cacheMigrationPending()
           || m_calendarService->cachePersistenceState() != CalendarService::CachePersistenceState::Ready)) {
-    std::string descriptionKey = "settings.schema.services.calendar-storage.description-error";
-    switch (m_calendarService->cachePersistenceState()) {
-    case CalendarService::CachePersistenceState::Opening:
-      descriptionKey = "settings.schema.services.calendar-storage.description-opening";
-      break;
-    case CalendarService::CachePersistenceState::Unavailable:
-      descriptionKey = "settings.schema.services.calendar-storage.description-unavailable";
-      break;
-    case CalendarService::CachePersistenceState::Cancelled:
-      descriptionKey = "settings.schema.services.calendar-storage.description-cancelled";
-      break;
-    case CalendarService::CachePersistenceState::DeniedOrLocked:
-      descriptionKey = "settings.schema.services.calendar-storage.description-locked";
-      break;
-    case CalendarService::CachePersistenceState::MissingKey:
-      descriptionKey = "settings.schema.services.calendar-storage.description-missing-key";
-      break;
-    case CalendarService::CachePersistenceState::RecoveryRequired:
-      descriptionKey = "settings.schema.services.calendar-storage.description-recovery";
-      break;
-    case CalendarService::CachePersistenceState::BackendError:
-    case CalendarService::CachePersistenceState::Ready:
-      break;
-    }
-    if (m_calendarService->cacheMigrationPending()
-        && (m_calendarService->cachePersistenceState() == CalendarService::CachePersistenceState::Opening
-            || m_calendarService->cachePersistenceState() == CalendarService::CachePersistenceState::Ready)) {
-      descriptionKey = "settings.schema.services.calendar-storage.description-migration";
-    }
-
-    auto it = std::ranges::find_if(m_settingsRegistry, [](const settings::SettingEntry& entry) {
-      return entry.section == settings::SettingsSection::Calendar && entry.group == "general";
-    });
-    if (it != m_settingsRegistry.end()) {
-      ++it;
-    }
-    settings::SettingEntry retry{
-        .section = settings::SettingsSection::Calendar,
-        .group = "general",
-        .title = i18n::tr("settings.schema.services.calendar-storage.label"),
-        .subtitle = i18n::tr(descriptionKey),
-        .path = {},
-        .control =
-            settings::ButtonSetting{
-                .label = i18n::tr("settings.schema.services.calendar-storage.button"),
-                .action = [this] { m_calendarService->retryCachePersistence(); },
-                .glyph = "refresh",
-                .variant = ButtonVariant::Secondary,
-            },
-        .searchText = "calendar events cache encryption storage keyring retry migration unlock",
-        .visibleWhen = [](const Config& config) { return config.calendar.enabled; },
-    };
-    m_settingsRegistry.insert(it, std::move(retry));
+    insertPersistenceRetry(
+        settings::SettingsSection::Calendar, "general", "settings.schema.services.calendar-storage",
+        persistenceSuffix(m_calendarService->cachePersistenceState(), m_calendarService->cacheMigrationPending()),
+        [this] { m_calendarService->retryCachePersistence(); },
+        "calendar events cache encryption storage keyring retry migration unlock", ButtonVariant::Secondary,
+        [](const Config& config) { return config.calendar.enabled; }
+    );
   }
 
   if (m_clipboardService != nullptr
       && (m_clipboardService->persistenceMigrationPending()
           || m_clipboardService->persistenceState() != ClipboardPersistenceState::Ready)) {
-    std::string descriptionKey = "settings.schema.shell.clipboard-storage.description-error";
-    switch (m_clipboardService->persistenceState()) {
-    case ClipboardPersistenceState::Opening:
-      descriptionKey = "settings.schema.shell.clipboard-storage.description-opening";
-      break;
-    case ClipboardPersistenceState::Unavailable:
-      descriptionKey = "settings.schema.shell.clipboard-storage.description-unavailable";
-      break;
-    case ClipboardPersistenceState::Cancelled:
-      descriptionKey = "settings.schema.shell.clipboard-storage.description-cancelled";
-      break;
-    case ClipboardPersistenceState::DeniedOrLocked:
-      descriptionKey = "settings.schema.shell.clipboard-storage.description-locked";
-      break;
-    case ClipboardPersistenceState::MissingKey:
-      descriptionKey = "settings.schema.shell.clipboard-storage.description-missing-key";
-      break;
-    case ClipboardPersistenceState::RecoveryRequired:
-      descriptionKey = "settings.schema.shell.clipboard-storage.description-recovery";
-      break;
-    case ClipboardPersistenceState::BackendError:
-    case ClipboardPersistenceState::Ready:
-      break;
-    }
-    if (m_clipboardService->persistenceMigrationPending()
-        && (m_clipboardService->persistenceState() == ClipboardPersistenceState::Opening
-            || m_clipboardService->persistenceState() == ClipboardPersistenceState::Ready)) {
-      descriptionKey = "settings.schema.shell.clipboard-storage.description-migration";
-    }
-
-    auto it = std::ranges::find_if(m_settingsRegistry, [](const settings::SettingEntry& entry) {
-      return entry.section == settings::SettingsSection::Shell && entry.group == "clipboard";
-    });
-    if (it != m_settingsRegistry.end()) {
-      ++it;
-    }
-    settings::SettingEntry retry{
-        .section = settings::SettingsSection::Shell,
-        .group = "clipboard",
-        .title = i18n::tr("settings.schema.shell.clipboard-storage.label"),
-        .subtitle = i18n::tr(descriptionKey),
-        .path = {},
-        .control =
-            settings::ButtonSetting{
-                .label = i18n::tr("settings.schema.shell.clipboard-storage.button"),
-                .action = [this] { m_clipboardService->retryPersistence(); },
-                .glyph = "refresh",
-            },
-        .searchText = "clipboard history encryption keyring secret service retry migration unlock",
-        .visibleWhen = [](const Config& config) { return config.shell.clipboardEnabled; },
-    };
-    m_settingsRegistry.insert(it, std::move(retry));
+    insertPersistenceRetry(
+        settings::SettingsSection::Shell, "clipboard", "settings.schema.shell.clipboard-storage",
+        persistenceSuffix(m_clipboardService->persistenceState(), m_clipboardService->persistenceMigrationPending()),
+        [this] { m_clipboardService->retryPersistence(); },
+        "clipboard history encryption keyring secret service retry migration unlock", std::nullopt,
+        [](const Config& config) { return config.shell.clipboardEnabled; }
+    );
   }
 
   if (m_notificationManager != nullptr && !m_notificationManager->historyPersistenceReady()) {

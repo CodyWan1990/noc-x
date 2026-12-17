@@ -23,12 +23,12 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <ranges>
-#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -233,8 +233,25 @@ namespace noctalia::theme {
       }
     }
 
-    const std::regex kBlockRegex(R"(<\*([\s\S]*?)\*>)");
-    const std::regex kExprRegex(R"(\{\{([^}\n]+?)\}\})");
+    bool isLowerIdentChar(char ch) noexcept { return (ch >= 'a' && ch <= 'z') || ch == '_'; }
+    bool isLowerIdentDigitChar(char ch) noexcept {
+      return isLowerIdentChar(ch) || (ch >= '0' && ch <= '9');
+    }
+    bool isHexDigit(char ch) noexcept {
+      return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+    }
+    bool isAllChars(std::string_view sv, bool (*pred)(char) noexcept) noexcept {
+      return !sv.empty() && std::ranges::all_of(sv, pred);
+    }
+    bool parseIntStrict(std::string_view sv, int& out) noexcept {
+      if (sv.empty()) {
+        return false;
+      }
+      const char* begin = sv.data();
+      const char* end = sv.data() + sv.size();
+      auto [ptr, ec] = std::from_chars(begin, end, out);
+      return ec == std::errc{} && ptr == end;
+    }
 
     double linearize(int c) {
       const double n = static_cast<double>(c) / 255.0;
@@ -443,9 +460,12 @@ namespace noctalia::theme {
 
     std::pair<std::string, std::optional<std::string>> parseFilter(std::string filterStr) {
       filterStr = StringUtils::trim(filterStr);
-      std::smatch match;
-      if (std::regex_match(filterStr, match, std::regex(R"(^([a-z_]+)\s*:\s*(.+)$)"))) {
-        return {match[1].str(), StringUtils::trim(match[2].str())};
+      if (const size_t colon = filterStr.find(':'); colon != std::string::npos) {
+        const std::string_view head = StringUtils::trim(std::string_view(filterStr).substr(0, colon));
+        const std::string_view tail = StringUtils::trim(std::string_view(filterStr).substr(colon + 1));
+        if (isAllChars(head, isLowerIdentChar) && !tail.empty()) {
+          return {std::string(head), std::string(tail)};
+        }
       }
       const size_t space = filterStr.find_first_of(" \t");
       if (space == std::string::npos) {
@@ -464,20 +484,24 @@ namespace noctalia::theme {
       throw std::invalid_argument("invalid numeric filter argument");
     }
 
-    std::vector<std::string> splitWords(std::string s) {
-      s = std::regex_replace(s, std::regex(R"(([a-z])([A-Z]))"), "$1_$2");
+    std::vector<std::string> splitWords(std::string_view s) {
       std::vector<std::string> out;
       std::string current;
-      for (char ch : s) {
+      for (size_t i = 0; i < s.size(); ++i) {
+        const char ch = s[i];
         if (std::isalnum(static_cast<unsigned char>(ch))) {
+          if (!current.empty() && current.back() >= 'a' && current.back() <= 'z' && ch >= 'A' && ch <= 'Z') {
+            out.push_back(std::move(current));
+            current.clear();
+          }
           current.push_back(ch);
         } else if (!current.empty()) {
-          out.push_back(current);
+          out.push_back(std::move(current));
           current.clear();
         }
       }
       if (!current.empty()) {
-        out.push_back(current);
+        out.push_back(std::move(current));
       }
       return out;
     }
@@ -486,12 +510,36 @@ namespace noctalia::theme {
       if (!arg) {
         return value;
       }
-      std::smatch match;
-      if (std::regex_match(*arg, match, std::regex(R"REGEX("([^"]*?)"\s*,\s*"([^"]*?)")REGEX"))) {
-        return StringUtils::replaceAll(value, match[1].str(), match[2].str());
-      }
-      if (std::regex_match(*arg, match, std::regex(R"REGEX('([^']*?)'\s*,\s*'([^']*?)')REGEX"))) {
-        return StringUtils::replaceAll(value, match[1].str(), match[2].str());
+      const std::string_view sv = *arg;
+      for (char quote : {'"', '\''}) {
+        if (sv.size() < 5 || sv.front() != quote || sv.back() != quote) {
+          continue;
+        }
+        const size_t endFirst = sv.find(quote, 1);
+        if (endFirst == std::string_view::npos || endFirst + 1 >= sv.size()) {
+          continue;
+        }
+        size_t pos = endFirst + 1;
+        while (pos < sv.size() && std::isspace(static_cast<unsigned char>(sv[pos]))) {
+          ++pos;
+        }
+        if (pos >= sv.size() || sv[pos] != ',') {
+          continue;
+        }
+        ++pos;
+        while (pos < sv.size() && std::isspace(static_cast<unsigned char>(sv[pos]))) {
+          ++pos;
+        }
+        if (pos >= sv.size() || sv[pos] != quote) {
+          continue;
+        }
+        const size_t startSecond = pos + 1;
+        const size_t endSecond = sv.find(quote, startSecond);
+        if (endSecond == sv.size() - 1) {
+          return StringUtils::replaceAll(
+              value, std::string(sv.substr(1, endFirst - 1)), std::string(sv.substr(startSecond, endSecond - startSecond))
+          );
+        }
       }
       return value;
     }
@@ -564,11 +612,35 @@ namespace noctalia::theme {
       if (!arg) {
         return value;
       }
-      std::smatch match;
-      if (!std::regex_search(*arg, match, std::regex(R"(["']?(#[0-9a-fA-F]{6})["']?\s*(?:,\s*(.+))?)"))) {
+      const std::string_view sv = *arg;
+      size_t hashPos = std::string_view::npos;
+      for (size_t i = 0; i + 6 < sv.size(); ++i) {
+        if (sv[i] == '#' && std::ranges::all_of(sv.substr(i + 1, 6), isHexDigit)) {
+          hashPos = i;
+          break;
+        }
+      }
+      if (hashPos == std::string_view::npos) {
         return value;
       }
-      const Color target = Color::fromHex(match[1].str());
+      const Color target = Color::fromHex(sv.substr(hashPos, 7));
+      size_t pos = hashPos + 7;
+      if (pos < sv.size() && (sv[pos] == '"' || sv[pos] == '\'')) {
+        ++pos;
+      }
+      while (pos < sv.size() && std::isspace(static_cast<unsigned char>(sv[pos]))) {
+        ++pos;
+      }
+      std::optional<std::string> amountArg;
+      if (pos < sv.size() && sv[pos] == ',') {
+        ++pos;
+        while (pos < sv.size() && std::isspace(static_cast<unsigned char>(sv[pos]))) {
+          ++pos;
+        }
+        if (pos < sv.size()) {
+          amountArg = std::string(sv.substr(pos));
+        }
+      }
       auto [srcHue, srcSat, srcLight] = value.color.toHsl();
       auto [targetHue, _targetSat, _targetLight] = target.toHsl();
       double diff = targetHue - srcHue;
@@ -579,8 +651,6 @@ namespace noctalia::theme {
       }
       double newHue = srcHue;
       if (name == "blend") {
-        const std::optional<std::string> amountArg =
-            match[2].matched ? std::optional<std::string>(match[2].str()) : std::nullopt;
         const double amount = std::clamp(parseNumber(amountArg), 0.0, 1.0);
         newHue = std::fmod(srcHue + diff * amount + 360.0, 360.0);
       } else if (name == "harmonize") {
@@ -723,34 +793,43 @@ namespace noctalia::theme {
 
       std::vector<Token> tokenize(std::string_view text) const {
         std::vector<Token> tokens;
-        std::string input(text);
         size_t lastEnd = 0;
-        for (auto it = std::sregex_iterator(input.begin(), input.end(), kBlockRegex); it != std::sregex_iterator();
-             ++it) {
-          auto start = static_cast<size_t>(it->position());
-          size_t end = start + static_cast<size_t>(it->length());
-          size_t lineStart = input.rfind('\n', start);
-          lineStart = (lineStart == std::string::npos) ? 0 : (lineStart + 1);
+        size_t searchPos = 0;
+        while (searchPos < text.size()) {
+          const size_t start = text.find("<*", searchPos);
+          if (start == std::string_view::npos) {
+            break;
+          }
+          const size_t close = text.find("*>", start + 2);
+          if (close == std::string_view::npos) {
+            break;
+          }
+          const size_t end = close + 2;
+          size_t lineStart = text.rfind('\n', start);
+          lineStart = (lineStart == std::string_view::npos) ? 0 : (lineStart + 1);
           size_t adjustedStart = start;
           size_t adjustedEnd = end;
-          if (StringUtils::trim(std::string_view(input).substr(lineStart, start - lineStart)).empty()) {
+          if (StringUtils::trim(text.substr(lineStart, start - lineStart)).empty()) {
             size_t afterEnd = end;
-            while (afterEnd < input.size() && (input[afterEnd] == ' ' || input[afterEnd] == '\t')) {
+            while (afterEnd < text.size() && (text[afterEnd] == ' ' || text[afterEnd] == '\t')) {
               ++afterEnd;
             }
-            if (afterEnd == input.size() || input[afterEnd] == '\n') {
+            if (afterEnd == text.size() || text[afterEnd] == '\n') {
               adjustedStart = lineStart;
-              adjustedEnd = afterEnd == input.size() ? afterEnd : afterEnd + 1;
+              adjustedEnd = afterEnd == text.size() ? afterEnd : afterEnd + 1;
             }
           }
           if (adjustedStart > lastEnd) {
-            tokens.emplace_back(input.substr(lastEnd, adjustedStart - lastEnd));
+            tokens.emplace_back(std::string(text.substr(lastEnd, adjustedStart - lastEnd)));
           }
-          tokens.emplace_back(std::make_pair(std::string("block"), StringUtils::trim((*it)[1].str())));
+          tokens.emplace_back(
+              std::make_pair(std::string("block"), std::string(StringUtils::trim(text.substr(start + 2, close - start - 2))))
+          );
           lastEnd = adjustedEnd;
+          searchPos = end;
         }
-        if (lastEnd < input.size()) {
-          tokens.emplace_back(input.substr(lastEnd));
+        if (lastEnd < text.size()) {
+          tokens.emplace_back(std::string(text.substr(lastEnd)));
         }
         return tokens;
       }
@@ -789,20 +868,41 @@ namespace noctalia::theme {
       }
 
       ForNode parseFor(const std::vector<Token>& tokens, size_t& pos) {
-        const auto& cmd = std::get<std::pair<std::string, std::string>>(tokens[pos]).second;
+        const std::string_view cmd = std::get<std::pair<std::string, std::string>>(tokens[pos]).second;
         ++pos;
-        std::smatch match;
-        if (!std::regex_match(cmd, match, std::regex(R"(^for\s+(.+?)\s+in\s+(.+)$)"))) {
+        if (cmd.size() < 8 || !cmd.starts_with("for") || !std::isspace(static_cast<unsigned char>(cmd[3]))) {
+          logError();
+          return {};
+        }
+        size_t varStart = 3;
+        while (varStart < cmd.size() && std::isspace(static_cast<unsigned char>(cmd[varStart]))) {
+          ++varStart;
+        }
+        size_t inPos = std::string_view::npos;
+        for (size_t i = varStart + 1; i + 3 < cmd.size(); ++i) {
+          if (std::isspace(static_cast<unsigned char>(cmd[i])) && cmd[i + 1] == 'i' && cmd[i + 2] == 'n'
+              && std::isspace(static_cast<unsigned char>(cmd[i + 3]))) {
+            inPos = i;
+            break;
+          }
+        }
+        if (inPos == std::string_view::npos) {
+          logError();
+          return {};
+        }
+        const std::string_view varsPart = StringUtils::trim(cmd.substr(varStart, inPos - varStart));
+        const std::string_view iterPart = StringUtils::trim(cmd.substr(inPos + 3));
+        if (varsPart.empty() || iterPart.empty()) {
           logError();
           return {};
         }
         std::vector<std::string> variables;
-        std::stringstream vars(match[1].str());
+        std::stringstream vars((std::string(varsPart)));
         std::string item;
         while (std::getline(vars, item, ',')) {
           variables.push_back(StringUtils::trim(item));
         }
-        const std::string iterable = StringUtils::trim(match[2].str());
+        const std::string iterable(iterPart);
         auto body = parseNodes(tokens, pos, {"endfor"});
         if (pos < tokens.size()) {
           ++pos;
@@ -819,10 +919,9 @@ namespace noctalia::theme {
           negated = true;
           conditionPart = StringUtils::trim(conditionPart.substr(4));
         }
-        std::smatch match;
         std::string conditionExpr = conditionPart;
-        if (std::regex_match(conditionPart, match, std::regex(R"(^\{\{(.+?)\}\}$)"))) {
-          conditionExpr = StringUtils::trim(match[1].str());
+        if (conditionPart.size() > 4 && conditionPart.starts_with("{{") && conditionPart.ends_with("}}")) {
+          conditionExpr = StringUtils::trim(conditionPart.substr(2, conditionPart.size() - 4));
         }
         auto thenBody = parseNodes(tokens, pos, {"else", "endif"});
         std::vector<Node> elseBody;
@@ -1068,14 +1167,26 @@ namespace noctalia::theme {
       }
 
       std::string processColorExpression(const std::string& base, const std::vector<std::string>& filters) {
-        std::smatch match;
-        if (!std::regex_match(base, match, std::regex(R"(^colors\.([a-z_0-9]+)\.([a-z_0-9]+)\.([a-z_0-9]+)$)"))) {
+        const std::string_view sv = base;
+        const size_t d1 = sv.find('.');
+        const size_t d2 = d1 != std::string_view::npos ? sv.find('.', d1 + 1) : std::string_view::npos;
+        const size_t d3 = d2 != std::string_view::npos ? sv.find('.', d2 + 1) : std::string_view::npos;
+        const size_t d4 = d3 != std::string_view::npos ? sv.find('.', d3 + 1) : std::string_view::npos;
+        if (d3 == std::string_view::npos || d4 != std::string_view::npos || sv.substr(0, d1) != "colors") {
           logError();
           return "{{" + base + "}}";
         }
-        const std::string colorName = match[1].str();
-        const std::string mode = match[2].str();
-        const std::string formatType = match[3].str();
+        const std::string_view colorNameSv = sv.substr(d1 + 1, d2 - d1 - 1);
+        const std::string_view modeSv = sv.substr(d2 + 1, d3 - d2 - 1);
+        const std::string_view formatTypeSv = sv.substr(d3 + 1);
+        if (!isAllChars(colorNameSv, isLowerIdentDigitChar) || !isAllChars(modeSv, isLowerIdentDigitChar)
+            || !isAllChars(formatTypeSv, isLowerIdentDigitChar)) {
+          logError();
+          return "{{" + base + "}}";
+        }
+        const std::string colorName(colorNameSv);
+        const std::string mode(modeSv);
+        const std::string formatType(formatTypeSv);
 
         auto modeIt = m_themeData.find(mode == "default" ? m_options.defaultMode : mode);
         if (modeIt == m_themeData.end()) {
@@ -1100,18 +1211,30 @@ namespace noctalia::theme {
             {"error", "error"},     {"neutral", "surface"},     {"neutral_variant", "surface_variant"},
         };
 
-        std::smatch match;
-        if (!std::regex_match(base, match, std::regex(R"(^palettes\.([a-z_]+)\.(_?\d+)\.([a-z_]+)$)"))) {
+        const std::string_view sv = base;
+        const size_t d1 = sv.find('.');
+        const size_t d2 = d1 != std::string_view::npos ? sv.find('.', d1 + 1) : std::string_view::npos;
+        const size_t d3 = d2 != std::string_view::npos ? sv.find('.', d2 + 1) : std::string_view::npos;
+        const size_t d4 = d3 != std::string_view::npos ? sv.find('.', d3 + 1) : std::string_view::npos;
+        if (d3 == std::string_view::npos || d4 != std::string_view::npos || sv.substr(0, d1) != "palettes") {
           logError();
           return "{{" + base + "}}";
         }
-        const std::string family = match[1].str();
-        std::string toneStr = match[2].str();
-        const std::string formatType = match[3].str();
-
-        if (toneStr.starts_with('_')) {
-          toneStr = toneStr.substr(1);
+        const std::string_view familySv = sv.substr(d1 + 1, d2 - d1 - 1);
+        std::string_view toneSv = sv.substr(d2 + 1, d3 - d2 - 1);
+        const std::string_view formatTypeSv = sv.substr(d3 + 1);
+        if (toneSv.starts_with('_')) {
+          toneSv.remove_prefix(1);
         }
+        int tone = 0;
+        if (!isAllChars(familySv, isLowerIdentChar) || !isAllChars(formatTypeSv, isLowerIdentChar)
+            || toneSv.empty() || !std::ranges::all_of(toneSv, [](char c) { return c >= '0' && c <= '9'; })
+            || !parseIntStrict(toneSv, tone)) {
+          logError();
+          return "{{" + base + "}}";
+        }
+        const std::string family(familySv);
+        const std::string formatType(formatTypeSv);
 
         const auto mapped = paletteColorMap.find(family);
         if (mapped == paletteColorMap.end()) {
@@ -1130,14 +1253,6 @@ namespace noctalia::theme {
           return "{{UNKNOWN:" + family + "}}";
         }
 
-        int tone = 0;
-        try {
-          tone = std::stoi(toneStr);
-        } catch (...) {
-          logError();
-          return "{{" + base + "}}";
-        }
-
         material_color_utilities::TonalPalette palette(Color::fromHex(colorIt->second).toArgb());
         RichColor color{Color::fromArgb(palette.get(static_cast<double>(tone))), 1.0};
 
@@ -1145,30 +1260,49 @@ namespace noctalia::theme {
       }
 
       std::string resolveText(std::string_view text, const VariableScope& scope) {
-        std::string input(text);
         std::string output;
+        output.reserve(text.size());
         size_t last = 0;
-        for (auto it = std::sregex_iterator(input.begin(), input.end(), kExprRegex); it != std::sregex_iterator();
-             ++it) {
-          output.append(input, last, static_cast<size_t>(it->position()) - last);
-          const std::string expr = StringUtils::trim((*it)[1].str());
-          output += scopeValueToString(resolveExpressionValue(expr, scope));
-          last = static_cast<size_t>(it->position() + it->length());
+        size_t searchPos = 0;
+        while (searchPos < text.size()) {
+          const size_t open = text.find("{{", searchPos);
+          if (open == std::string_view::npos) {
+            break;
+          }
+          const size_t bodyStart = open + 2;
+          const size_t stop = text.find_first_of("}\n", bodyStart);
+          if (stop == std::string_view::npos) {
+            break;
+          }
+          if (text[stop] == '}' && stop > bodyStart && stop + 1 < text.size() && text[stop + 1] == '}') {
+            output.append(text.substr(last, open - last));
+            const std::string expr(StringUtils::trim(text.substr(bodyStart, stop - bodyStart)));
+            output += scopeValueToString(resolveExpressionValue(expr, scope));
+            last = stop + 2;
+            searchPos = last;
+          } else {
+            searchPos = stop + 1;
+          }
         }
-        output.append(input, last, std::string::npos);
+        output.append(text.substr(last));
         return output;
       }
 
       ScopeArray resolveIterable(const std::string& expr, const VariableScope& scope) {
-        std::smatch match;
-        if (std::regex_match(expr, match, std::regex(R"(^(-?\d+)\.\.(-?\d+)$)"))) {
-          ScopeArray out;
-          const int start = std::stoi(match[1].str());
-          const int end = std::stoi(match[2].str());
-          for (int i = start; i < end; ++i) {
-            out.emplace_back(i);
+        if (const size_t dots = expr.find(".."); dots != std::string::npos) {
+          int start = 0;
+          int end = 0;
+          if (parseIntStrict(std::string_view(expr).substr(0, dots), start)
+              && parseIntStrict(std::string_view(expr).substr(dots + 2), end)) {
+            ScopeArray out;
+            if (end > start) {
+              out.reserve(static_cast<size_t>(end - start));
+            }
+            for (int i = start; i < end; ++i) {
+              out.emplace_back(i);
+            }
+            return out;
           }
-          return out;
         }
         if (expr == "colors") {
           ScopeArray out;

@@ -17,7 +17,9 @@
 
 struct WallpaperEntry {
   std::string name;
+  std::string nameLower;
   std::filesystem::path absPath;
+  std::string normalizedPath;
   bool isDir = false;
   // Cached on the scan worker so date sorting never stats per comparison.
   std::filesystem::file_time_type mtime;

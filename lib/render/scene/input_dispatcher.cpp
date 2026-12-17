@@ -29,6 +29,10 @@ namespace {
     return true;
   }
 
+  InputArea* asInputArea(Node* node) noexcept {
+    return (node != nullptr && node->isInputArea()) ? static_cast<InputArea*>(node) : nullptr;
+  }
+
   bool isTabFocusTarget(const InputArea* area) {
     return area != nullptr && area->enabled() && area->focusable() && area->tabStop() && nodeVisibleInScene(area);
   }
@@ -37,7 +41,7 @@ namespace {
     if (node == nullptr || !node->visible() || node->excludeSubtreeFromTabOrder()) {
       return;
     }
-    if (auto* area = dynamic_cast<InputArea*>(node); isTabFocusTarget(area)) {
+    if (auto* area = asInputArea(node); isTabFocusTarget(area)) {
       out.push_back(area);
     }
     for (const auto& child : node->children()) {
@@ -59,7 +63,7 @@ namespace {
 
   InputArea* inputAreaAcceptingButton(InputArea* area, std::uint32_t button) {
     for (Node* node = area; node != nullptr; node = node->parent()) {
-      auto* candidate = dynamic_cast<InputArea*>(node);
+      auto* candidate = asInputArea(node);
       if (candidate != nullptr && candidate->enabled() && candidate->acceptsButton(button)) {
         return candidate;
       }
@@ -220,7 +224,7 @@ bool InputDispatcher::pointerButton(
     InputArea* verticalArea = nullptr;
     InputArea* horizontalArea = nullptr;
     for (Node* node = target->parent(); node != nullptr; node = node->parent()) {
-      auto* area = dynamic_cast<InputArea*>(node);
+      auto* area = asInputArea(node);
       if (area == nullptr || !area->enabled()) {
         continue;
       }
@@ -340,7 +344,7 @@ bool InputDispatcher::pointerAxis(
 
   bool consumedAny = false;
   for (Node* node = target; node != nullptr; node = node->parent()) {
-    auto* area = dynamic_cast<InputArea*>(node);
+    auto* area = asInputArea(node);
     if (area == nullptr || !area->enabled()) {
       continue;
     }
@@ -610,7 +614,7 @@ InputArea* InputDispatcher::findInputAreaAt(float x, float y) {
   }
 
   for (auto* node = hitNode; node != nullptr; node = node->parent()) {
-    auto* area = dynamic_cast<InputArea*>(node);
+    auto* area = asInputArea(node);
     if (area != nullptr && area->enabled()) {
       return area;
     }

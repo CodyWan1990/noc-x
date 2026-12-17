@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/config_credentials.h"
+#include "config/config_merge.h"
 #include "config/config_migrations.h"
 #include "config/config_types.h"
 #include "config/schema/diagnostics.h"
@@ -56,7 +57,7 @@ public:
   ConfigService& operator=(const ConfigService&) = delete;
 
   const Config& config() const noexcept { return m_config; }
-  std::shared_ptr<const toml::table> configTable() const noexcept { return m_configTable; }
+  std::shared_ptr<const toml::table> configTable() const;
   bool isLockScreenEnabled() const noexcept { return ::isLockScreenEnabled(m_config.lockscreen); }
   bool shouldLockBeforeSuspend() const noexcept { return ::shouldLockBeforeSuspend(m_config.lockscreen); }
   // Which sections changed in the reload currently being dispatched. Valid while
@@ -199,7 +200,8 @@ public:
   static void deepMerge(toml::table& base, const toml::table& overlay);
 
 private:
-  void loadAll();
+  void loadAll(bool reloadDisk = true);
+  const noctalia::config::MergeResult& baseDiskMerge() const;
   void applyPendingWatchReload();
   static Config makeDefaultConfig();
   static void
@@ -255,7 +257,8 @@ private:
   Config m_config;
   ConfigChangeSet m_lastChange;
 
-  std::shared_ptr<const toml::table> m_configTable;
+  mutable std::shared_ptr<const toml::table> m_configTable;
+  mutable std::optional<noctalia::config::MergeResult> m_baseDiskMerge;
 
   // Hand-authored config directory: all *.toml merged alphabetically.
   std::string m_configDir;

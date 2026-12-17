@@ -219,11 +219,16 @@ void DesktopSysmonWidget::onFrameTick(float deltaMs, Renderer& renderer) {
       return;
     }
     if (m_monitor != nullptr) {
+      const auto latestSampleAt = m_monitor->latest().sampledAt;
+      if (latestSampleAt == m_lastSampleAt && latestSampleAt != std::chrono::steady_clock::time_point{}) {
+        return;
+      }
+      m_lastSampleAt = latestSampleAt;
       syncLabel();
       syncGaugeProgress(currentNormalized());
       syncValueColor();
+      requestRedraw();
     }
-    requestRedraw();
     return;
   }
 

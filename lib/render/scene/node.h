@@ -78,6 +78,7 @@ public:
   Node& operator=(const Node&) = delete;
 
   NodeType type() const noexcept { return m_type; }
+  virtual bool isInputArea() const noexcept { return false; }
 
   float x() const noexcept { return m_x; }
   float y() const noexcept { return m_y; }
@@ -138,6 +139,7 @@ public:
   // Insert at a specific vector position to control Flex layout order (not rendering order — use zIndex for that).
   virtual Node* insertChildAt(std::size_t index, std::unique_ptr<Node> child);
   virtual std::unique_ptr<Node> removeChild(Node* child);
+  virtual void clearChildren();
 
   virtual void setAnimationManager(AnimationManager* mgr);
   AnimationManager* animationManager() const noexcept { return m_animationManager; }

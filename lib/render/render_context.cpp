@@ -59,14 +59,17 @@ namespace {
     };
   }
 
-  Mat3 nodeLocalTransform(const Node* node) {
+  Mat3 composeNodeTransform(const Mat3& parent, const Node* node) {
+    const float tx = node->x() + node->translateX();
+    const float ty = node->y() + node->translateY();
+    if (node->rotation() == 0.0F && node->scaleX() == 1.0F && node->scaleY() == 1.0F) {
+      return parent.translated(tx, ty);
+    }
     const float cx = node->transformOriginX();
     const float cy = node->transformOriginY();
-    return Mat3::translation(node->x() + node->translateX(), node->y() + node->translateY())
-        * Mat3::translation(cx, cy)
-        * Mat3::rotation(node->rotation())
-        * Mat3::scale(node->scaleX(), node->scaleY())
-        * Mat3::translation(-cx, -cy);
+    return parent
+        * (Mat3::translation(tx, ty) * Mat3::translation(cx, cy) * Mat3::rotation(node->rotation())
+           * Mat3::scale(node->scaleX(), node->scaleY()) * Mat3::translation(-cx, -cy));
   }
 
 } // namespace
@@ -328,7 +331,7 @@ void RenderContext::renderNode(
     return;
   }
 
-  const Mat3 worldTransform = parentTransform * nodeLocalTransform(node);
+  const Mat3 worldTransform = composeNodeTransform(parentTransform, node);
   const float effectiveOpacity = ignoreNodeOpacity ? parentOpacity : parentOpacity * node->opacity();
   float boundsLeft = 0.0F;
   float boundsTop = 0.0F;
@@ -358,27 +361,32 @@ void RenderContext::renderNode(
   switch (node->type()) {
   case NodeType::Rect: {
     const auto* rect = static_cast<const RectNode*>(node);
-    auto style = rect->style();
-    if (style.outerShadow && m_frameShadow && !style.shadowExclusion) {
-      const auto& inset = style.logicalInset;
+    const auto& srcStyle = rect->style();
+    if (srcStyle.outerShadow && m_frameShadow && !srcStyle.shadowExclusion) {
+      const auto& inset = srcStyle.logicalInset;
       const auto pixels = [renderScale](float n) { return static_cast<int>(std::lround(n * renderScale)); };
-      m_frameShadow->opacity = style.fill.a * effectiveOpacity;
+      m_frameShadow->opacity = srcStyle.fill.a * effectiveOpacity;
       if (m_frameShadow->opacity > 0.0F) {
         m_frameShadow->region = Surface::tessellateShape(
-            pixels(boundsLeft - style.shadowCutoutOffsetX + inset.left),
-            pixels(boundsTop - style.shadowCutoutOffsetY + inset.top),
+            pixels(boundsLeft - srcStyle.shadowCutoutOffsetX + inset.left),
+            pixels(boundsTop - srcStyle.shadowCutoutOffsetY + inset.top),
             pixels(boundsRight - boundsLeft - inset.left - inset.right),
-            pixels(boundsBottom - boundsTop - inset.top - inset.bottom), style.corners, inset, style.radius
+            pixels(boundsBottom - boundsTop - inset.top - inset.bottom), srcStyle.corners, inset, srcStyle.radius
         );
       }
       break;
     }
-    style.fill.a *= effectiveOpacity;
-    style.border.a *= effectiveOpacity;
-    for (auto& stop : style.gradientStops) {
-      stop.color.a *= effectiveOpacity;
+    if (effectiveOpacity == 1.0F) {
+      m_backend->drawRect(sw, sh, node->width(), node->height(), srcStyle, worldTransform);
+    } else {
+      auto style = srcStyle;
+      style.fill.a *= effectiveOpacity;
+      style.border.a *= effectiveOpacity;
+      for (auto& stop : style.gradientStops) {
+        stop.color.a *= effectiveOpacity;
+      }
+      m_backend->drawRect(sw, sh, node->width(), node->height(), style, worldTransform);
     }
-    m_backend->drawRect(sw, sh, node->width(), node->height(), style, worldTransform);
     break;
   }
   case NodeType::Text: {

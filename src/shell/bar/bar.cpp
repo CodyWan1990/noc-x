@@ -3726,7 +3726,6 @@ void Bar::updateWidgets(BarInstance& instance) {
         continue;
       }
       widget->update(renderer);
-      widget->layout(renderer, barAreaW, barAreaH);
     }
   };
 
@@ -3772,15 +3771,6 @@ void Bar::prepareFrame(BarInstance& instance, bool needsUpdate, bool needsLayout
 
   {
     UiPhaseScope layoutPhase(UiPhase::Layout);
-    for (auto& widget : instance.startWidgets) {
-      widget->layout(renderer, barAreaW, barAreaH);
-    }
-    for (auto& widget : instance.centerWidgets) {
-      widget->layout(renderer, barAreaW, barAreaH);
-    }
-    for (auto& widget : instance.endWidgets) {
-      widget->layout(renderer, barAreaW, barAreaH);
-    }
     layoutBarSections(instance, renderer, barAreaW, barAreaH, padding, isVertical);
   }
   // Content that moved or resized under a resting pointer gets its enter/leave now, not on the

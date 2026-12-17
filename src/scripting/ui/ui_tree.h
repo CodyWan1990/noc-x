@@ -1,11 +1,20 @@
 #pragma once
 
+#include <functional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <variant>
 #include <vector>
 
 namespace ui {
+
+  struct UiPropHash {
+    using is_transparent = void;
+    std::size_t operator()(std::string_view s) const noexcept { return std::hash<std::string_view>{}(s); }
+    std::size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+    std::size_t operator()(const char* s) const noexcept { return std::hash<std::string_view>{}(s); }
+  };
 
   // One ui.segmented option: the label shown in the segment, the optional glyph
   // drawn beside it, the optional tooltip (required for a glyph-only option),
@@ -33,7 +42,7 @@ namespace ui {
   struct UiTreeNode {
     std::string type; // "column", "row", "label", "glyph", ...
     std::string key;  // stable identity for keyed reconciliation ("" = positional)
-    std::unordered_map<std::string, UiTreeValue> props;
+    std::unordered_map<std::string, UiTreeValue, UiPropHash, std::equal_to<>> props;
     std::vector<UiTreeNode> children;
 
     bool operator==(const UiTreeNode&) const = default;

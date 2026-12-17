@@ -45,7 +45,9 @@ namespace {
           }
           WallpaperEntry e;
           e.name = entry.path().filename().string();
+          e.nameLower = StringUtils::toLower(e.name);
           e.absPath = entry.path();
+          e.normalizedPath = FileUtils::normalizeWallpaperPath(e.absPath.string());
           e.isDir = false;
           cacheMtime(entry, e);
           out.push_back(std::move(e));
@@ -68,6 +70,7 @@ namespace {
       if (entry.is_directory(typeEc) && !typeEc) {
         WallpaperEntry e;
         e.name = entry.path().filename().string();
+        e.nameLower = StringUtils::toLower(e.name);
         e.absPath = entry.path();
         e.isDir = true;
         out.push_back(std::move(e));
@@ -76,7 +79,9 @@ namespace {
       if (entry.is_regular_file(typeEc) && !typeEc && DirectoryScanner::isImagePath(entry.path())) {
         WallpaperEntry e;
         e.name = entry.path().filename().string();
+        e.nameLower = StringUtils::toLower(e.name);
         e.absPath = entry.path();
+        e.normalizedPath = FileUtils::normalizeWallpaperPath(e.absPath.string());
         e.isDir = false;
         cacheMtime(entry, e);
         out.push_back(std::move(e));

@@ -646,9 +646,7 @@ void SysmonWidget::syncCoreGauge() {
 
 void SysmonWidget::rebuildCoreGauge(std::size_t coreCount) {
   m_coreGauges.clear();
-  while (!m_coreGaugeRow->children().empty()) {
-    m_coreGaugeRow->removeChild(m_coreGaugeRow->children().front().get());
-  }
+  m_coreGaugeRow->clearChildren();
 
   const ColorSpec track = gaugeTrackColor(widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface)));
   m_coreGauges.reserve(coreCount);

@@ -1549,13 +1549,19 @@ void WallpaperPanel::applyFilter() {
     m_visibleEntries.reserve(m_visibleEntries.size() + result->entries.size());
     for (const auto& entry : result->entries) {
       if (!entry.isDir) {
-        const std::string normalized = FileUtils::normalizeWallpaperPath(entry.absPath.string());
+        const std::string& normalized = entry.normalizedPath.empty()
+            ? FileUtils::normalizeWallpaperPath(entry.absPath.string())
+            : entry.normalizedPath;
         if (favoritePaths.contains(normalized)) {
           continue;
         }
       }
-      if (filterActive && !StringUtils::toLower(entry.name).contains(needle)) {
-        continue;
+      if (filterActive) {
+        const bool match = !entry.nameLower.empty() ? entry.nameLower.contains(needle)
+                                                    : StringUtils::toLower(entry.name).contains(needle);
+        if (!match) {
+          continue;
+        }
       }
       m_visibleEntries.push_back(entry);
     }

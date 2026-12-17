@@ -461,99 +461,18 @@ std::unique_ptr<Flex> WeatherTab::create() {
   return tab;
 }
 
-void WeatherTab::cancelForecastSlide() {
-  const bool wasAnimating = m_forecastSlideAnimId != 0;
-  if (wasAnimating && m_forecastColumn != nullptr) {
-    AnimationManager* animations = m_forecastColumn->animationManager();
-    if (animations != nullptr) {
-      animations->cancel(m_forecastSlideAnimId);
-    }
-    m_forecastSlideAnimId = 0;
-  }
-  m_startForecastSlideIn = false;
-  if (wasAnimating && m_forecastRowsContainer != nullptr) {
-    m_forecastRowsContainer->setPosition(m_forecastRowsBaseX, m_forecastRowsBaseY);
-    m_forecastRowsContainer->setOpacity(1.0F);
-  }
-}
-
-void WeatherTab::applyForecastSlide(float progress, bool slidingIn) {
-  if (m_forecastRowsContainer == nullptr || m_forecastColumn == nullptr) {
-    return;
-  }
-
-  const float travel = m_forecastColumn->width();
-  if (travel <= 0.0F) {
-    return;
-  }
-
-  const auto direction = static_cast<float>(m_forecastSlideDirection);
-  const float baseX = m_forecastRowsBaseX;
-  const float baseY = m_forecastRowsBaseY;
-  if (slidingIn) {
-    m_forecastRowsContainer->setPosition(baseX + direction * travel * (1.0F - progress), baseY);
-    m_forecastRowsContainer->setOpacity(0.7F + 0.3F * progress);
-  } else {
-    m_forecastRowsContainer->setPosition(baseX - direction * travel * progress, baseY);
-    m_forecastRowsContainer->setOpacity(1.0F - 0.3F * progress);
-  }
-}
+void WeatherTab::cancelForecastSlide() { m_forecastSlide.cancel(m_forecastColumn, m_forecastRowsContainer); }
 
 void WeatherTab::beginForecastSlideOut(ForecastView nextView) {
   cancelForecastSlide();
-
-  AnimationManager* animations = m_forecastColumn != nullptr ? m_forecastColumn->animationManager() : nullptr;
-  if (animations == nullptr || m_forecastRowsContainer == nullptr) {
+  auto applyView = [this, nextView] {
     m_forecastView = nextView;
     PanelManager::instance().refresh();
-    return;
+  };
+  const int direction = nextView == ForecastView::Hourly ? 1 : -1;
+  if (!m_forecastSlide.beginSlideOut(m_forecastColumn, m_forecastColumn, m_forecastRowsContainer, direction, applyView)) {
+    applyView();
   }
-
-  m_forecastRowsBaseX = m_forecastRowsContainer->x();
-  m_forecastRowsBaseY = m_forecastRowsContainer->y();
-  m_forecastSlideDirection = nextView == ForecastView::Hourly ? 1 : -1;
-  m_pendingForecastView = nextView;
-
-  PanelManager::instance().requestFrameTick();
-  m_forecastSlideAnimId = animations->animate(
-      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
-      [this](float progress) {
-        applyForecastSlide(progress, false);
-        PanelManager::instance().requestRedraw();
-      },
-      [this] {
-        m_forecastSlideAnimId = 0;
-        m_forecastView = m_pendingForecastView;
-        m_startForecastSlideIn = true;
-        PanelManager::instance().refresh();
-      },
-      m_forecastColumn
-  );
-}
-
-void WeatherTab::beginForecastSlideIn() {
-  AnimationManager* animations = m_forecastColumn != nullptr ? m_forecastColumn->animationManager() : nullptr;
-  if (animations == nullptr || m_forecastRowsContainer == nullptr) {
-    return;
-  }
-
-  applyForecastSlide(0.0F, true);
-  PanelManager::instance().requestFrameTick();
-  m_forecastSlideAnimId = animations->animate(
-      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
-      [this](float progress) {
-        applyForecastSlide(progress, true);
-        PanelManager::instance().requestRedraw();
-      },
-      [this] {
-        m_forecastSlideAnimId = 0;
-        if (m_forecastRowsContainer != nullptr) {
-          m_forecastRowsContainer->setPosition(m_forecastRowsBaseX, m_forecastRowsBaseY);
-          m_forecastRowsContainer->setOpacity(1.0F);
-        }
-      },
-      m_forecastColumn
-  );
 }
 
 void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight) {
@@ -561,7 +480,7 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     return;
   }
 
-  const bool slidingOut = m_forecastSlideAnimId != 0 && !m_startForecastSlideIn;
+  const bool slidingOut = m_forecastSlide.slideOutActive();
   const float scale = contentScale();
 
   if (slidingOut) {
@@ -757,14 +676,7 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     );
   }
 
-  if (m_startForecastSlideIn) {
-    m_startForecastSlideIn = false;
-    if (m_forecastRowsContainer != nullptr) {
-      m_forecastRowsBaseX = m_forecastRowsContainer->x();
-      m_forecastRowsBaseY = m_forecastRowsContainer->y();
-    }
-    beginForecastSlideIn();
-  }
+  m_forecastSlide.maybeBeginSlideIn(m_forecastColumn, m_forecastColumn, m_forecastRowsContainer);
 }
 
 void WeatherTab::doUpdate(Renderer& renderer) { sync(renderer); }

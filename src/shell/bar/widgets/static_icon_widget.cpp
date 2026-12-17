@@ -1,4 +1,4 @@
-#include "shell/bar/widgets/launcher_widget.h"
+#include "shell/bar/widgets/static_icon_widget.h"
 
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
@@ -8,12 +8,13 @@
 #include "ui/style.h"
 
 #include <memory>
+#include <utility>
 
-LauncherWidget::LauncherWidget(OutputHandle* /*output*/, Options options)
+StaticIconWidget::StaticIconWidget(OutputHandle* /*output*/, Options options)
     : m_barGlyphId(std::move(options.glyph)),
       m_customImage(widget_custom_image::fromConfig(options.customImage, options.customImageColorize)) {}
 
-void LauncherWidget::create() {
+void StaticIconWidget::create() {
   auto area = ui::inputArea({});
 
   if (m_customImage.enabled()) {
@@ -32,7 +33,7 @@ void LauncherWidget::create() {
   setRoot(std::move(area));
 }
 
-void LauncherWidget::doLayout(Renderer& renderer, float /*containerWidth*/, float /*containerHeight*/) {
+void StaticIconWidget::doLayout(Renderer& renderer, float /*containerWidth*/, float /*containerHeight*/) {
   auto* node = root();
   if (node == nullptr) {
     return;

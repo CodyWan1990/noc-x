@@ -518,7 +518,7 @@ void RectProgram::draw(
   const float quadWidth = width + padding * 2.0F;
   const float quadHeight = height + padding * 2.0F;
   const float rectOrigin = padding;
-  const Mat3 quadTransform = transform * Mat3::translation(-padding, -padding);
+  const Mat3 quadTransform = transform.translated(-padding, -padding);
 
   glUseProgram(m_program.id());
   glUniform2f(m_surfaceSizeLocation, surfaceWidth, surfaceHeight);
@@ -534,19 +534,21 @@ void RectProgram::draw(
     fillMode = 2;
   }
   glUniform1i(m_fillModeLocation, fillMode);
-  glUniform2f(
-      m_gradientDirectionLocation, style.gradientDirection == GradientDirection::Horizontal ? 1.0F : 0.0F,
-      style.gradientDirection == GradientDirection::Vertical ? 1.0F : 0.0F
-  );
-  const auto& stop0 = style.gradientStops[0];
-  const auto& stop1 = style.gradientStops[1];
-  const auto& stop2 = style.gradientStops[2];
-  const auto& stop3 = style.gradientStops[3];
-  glUniform4f(m_gradientStopsLocation, stop0.position, stop1.position, stop2.position, stop3.position);
-  glUniform4f(m_gradientColor0Location, stop0.color.r, stop0.color.g, stop0.color.b, stop0.color.a);
-  glUniform4f(m_gradientColor1Location, stop1.color.r, stop1.color.g, stop1.color.b, stop1.color.a);
-  glUniform4f(m_gradientColor2Location, stop2.color.r, stop2.color.g, stop2.color.b, stop2.color.a);
-  glUniform4f(m_gradientColor3Location, stop3.color.r, stop3.color.g, stop3.color.b, stop3.color.a);
+  if (fillMode == 2) {
+    glUniform2f(
+        m_gradientDirectionLocation, style.gradientDirection == GradientDirection::Horizontal ? 1.0F : 0.0F,
+        style.gradientDirection == GradientDirection::Vertical ? 1.0F : 0.0F
+    );
+    const auto& stop0 = style.gradientStops[0];
+    const auto& stop1 = style.gradientStops[1];
+    const auto& stop2 = style.gradientStops[2];
+    const auto& stop3 = style.gradientStops[3];
+    glUniform4f(m_gradientStopsLocation, stop0.position, stop1.position, stop2.position, stop3.position);
+    glUniform4f(m_gradientColor0Location, stop0.color.r, stop0.color.g, stop0.color.b, stop0.color.a);
+    glUniform4f(m_gradientColor1Location, stop1.color.r, stop1.color.g, stop1.color.b, stop1.color.a);
+    glUniform4f(m_gradientColor2Location, stop2.color.r, stop2.color.g, stop2.color.b, stop2.color.a);
+    glUniform4f(m_gradientColor3Location, stop3.color.r, stop3.color.g, stop3.color.b, stop3.color.a);
+  }
   const auto cornerShapeValue = [](CornerShape shape) { return shape == CornerShape::Concave ? 1.0F : 0.0F; };
   glUniform4f(
       m_cornerShapesLocation, cornerShapeValue(style.corners.tl), cornerShapeValue(style.corners.tr),
@@ -562,24 +564,28 @@ void RectProgram::draw(
   glUniform1i(m_invertFillLocation, style.invertFill ? 1 : 0);
   glUniform1f(m_borderWidthLocation, style.borderWidth);
   glUniform1i(m_outerShadowLocation, style.outerShadow ? 1 : 0);
-  glUniform2f(m_shadowCutoutOffsetLocation, style.shadowCutoutOffsetX, style.shadowCutoutOffsetY);
+  if (style.outerShadow) {
+    glUniform2f(m_shadowCutoutOffsetLocation, style.shadowCutoutOffsetX, style.shadowCutoutOffsetY);
+  }
   glUniform1i(m_shadowExclusionLocation, style.shadowExclusion ? 1 : 0);
-  glUniform2f(m_shadowExclusionOffsetLocation, style.shadowExclusionOffsetX, style.shadowExclusionOffsetY);
-  glUniform2f(m_shadowExclusionSizeLocation, style.shadowExclusionWidth, style.shadowExclusionHeight);
-  glUniform4f(
-      m_shadowExclusionCornerShapesLocation, cornerShapeValue(style.shadowExclusionCorners.tl),
-      cornerShapeValue(style.shadowExclusionCorners.tr), cornerShapeValue(style.shadowExclusionCorners.br),
-      cornerShapeValue(style.shadowExclusionCorners.bl)
-  );
-  glUniform4f(
-      m_shadowExclusionLogicalInsetLocation, style.shadowExclusionLogicalInset.left,
-      style.shadowExclusionLogicalInset.top, style.shadowExclusionLogicalInset.right,
-      style.shadowExclusionLogicalInset.bottom
-  );
-  glUniform4f(
-      m_shadowExclusionRadiiLocation, style.shadowExclusionRadius.tl, style.shadowExclusionRadius.tr,
-      style.shadowExclusionRadius.br, style.shadowExclusionRadius.bl
-  );
+  if (style.shadowExclusion) {
+    glUniform2f(m_shadowExclusionOffsetLocation, style.shadowExclusionOffsetX, style.shadowExclusionOffsetY);
+    glUniform2f(m_shadowExclusionSizeLocation, style.shadowExclusionWidth, style.shadowExclusionHeight);
+    glUniform4f(
+        m_shadowExclusionCornerShapesLocation, cornerShapeValue(style.shadowExclusionCorners.tl),
+        cornerShapeValue(style.shadowExclusionCorners.tr), cornerShapeValue(style.shadowExclusionCorners.br),
+        cornerShapeValue(style.shadowExclusionCorners.bl)
+    );
+    glUniform4f(
+        m_shadowExclusionLogicalInsetLocation, style.shadowExclusionLogicalInset.left,
+        style.shadowExclusionLogicalInset.top, style.shadowExclusionLogicalInset.right,
+        style.shadowExclusionLogicalInset.bottom
+    );
+    glUniform4f(
+        m_shadowExclusionRadiiLocation, style.shadowExclusionRadius.tl, style.shadowExclusionRadius.tr,
+        style.shadowExclusionRadius.br, style.shadowExclusionRadius.bl
+    );
+  }
   glUniformMatrix3fv(m_transformLocation, 1, GL_FALSE, quadTransform.m.data());
   const auto posAttr = static_cast<GLuint>(m_positionLocation);
   glVertexAttribPointer(posAttr, 2, GL_FLOAT, GL_FALSE, 0, vertices.data());

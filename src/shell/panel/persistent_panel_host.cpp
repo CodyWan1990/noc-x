@@ -588,15 +588,15 @@ void PersistentPanelHost::prepareFrame(Instance& instance, bool needsUpdate, boo
     return;
   }
 
-  if (needsUpdate) {
-    UiPhaseScope updatePhase(UiPhase::Update);
-    instance.panel->update(renderer);
-  }
   if (needsLayout) {
     layoutScene(instance, width, height);
     return;
   }
   if (needsUpdate) {
+    {
+      UiPhaseScope updatePhase(UiPhase::Update);
+      instance.panel->update(renderer);
+    }
     if (auto* area = instance.panel->takePendingFocusArea(); area != nullptr) {
       instance.inputDispatcher.setFocus(area);
     }

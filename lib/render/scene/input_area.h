@@ -80,6 +80,8 @@ public:
   InputArea();
   ~InputArea() override;
 
+  bool isInputArea() const noexcept override { return true; }
+
   static std::uint32_t buttonMask(std::uint32_t button) noexcept;
   static std::uint32_t buttonMask(std::initializer_list<std::uint32_t> buttons) noexcept;
 

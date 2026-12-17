@@ -153,15 +153,14 @@ namespace {
       return false;
     }
 
-    try {
-      std::thread([args = std::move(args)] mutable {
-        try {
-          (void)process::runAsync(args);
-        } catch (...) {
-        }
-        releaseDetachedCommandSlot();
-      }).detach();
-    } catch (...) {
+    const bool queued = scripting::ScriptIoPool::instance().post([args = std::move(args)] mutable {
+      try {
+        (void)process::runAsync(args);
+      } catch (...) {
+      }
+      releaseDetachedCommandSlot();
+    });
+    if (!queued) {
       releaseDetachedCommandSlot();
       return false;
     }
@@ -2904,17 +2903,18 @@ bool LuauHost::startAsyncProcessMatch(std::vector<std::string> needles, int call
     return false;
   }
 
-  try {
-    std::thread([hostId = m_hostId, callbackRef, needles = std::move(needles), handler = std::move(handler)] mutable {
-      bool matched = false;
-      try {
-        matched = process::commandLineMatchesAll(needles);
-      } catch (...) {
+  const bool queued = scripting::ScriptIoPool::instance().post(
+      [hostId = m_hostId, callbackRef, needles = std::move(needles), handler = std::move(handler)] mutable {
+        bool matched = false;
+        try {
+          matched = process::commandLineMatchesAll(needles);
+        } catch (...) {
+        }
+        inFlightAsyncProcessMatches().fetch_sub(1, std::memory_order_relaxed);
+        handler(hostId, callbackRef, matched);
       }
-      inFlightAsyncProcessMatches().fetch_sub(1, std::memory_order_relaxed);
-      handler(hostId, callbackRef, matched);
-    }).detach();
-  } catch (...) {
+  );
+  if (!queued) {
     m_asyncProcessMatchCallbackRefs.erase(callbackRef);
     globalInFlight.fetch_sub(1, std::memory_order_relaxed);
     return false;
@@ -2939,22 +2939,23 @@ bool LuauHost::hasColorPickerCallback(int callbackRef) const { return m_colorPic
 
 bool LuauHost::hasSoundLoadCallback(int callbackRef) const { return m_soundLoadCallbacks.contains(callbackRef); }
 
-bool LuauHost::callSoundLoadCallback(
-    int callbackRef, bool ok, const std::string& error, std::chrono::milliseconds budget
-) {
+bool LuauHost::pushAndUnrefCallback(int callbackRef) {
   if (m_thread == nullptr) {
     return false;
   }
-  const auto it = m_soundLoadCallbacks.find(callbackRef);
-  if (it == m_soundLoadCallbacks.end()) {
-    return false;
-  }
-  m_soundLoadCallbacks.erase(it);
-
   lua_getref(m_thread, callbackRef);
   lua_unref(m_thread, callbackRef);
   if (!lua_isfunction(m_thread, -1)) {
     lua_pop(m_thread, 1);
+    return false;
+  }
+  return true;
+}
+
+bool LuauHost::callSoundLoadCallback(
+    int callbackRef, bool ok, const std::string& error, std::chrono::milliseconds budget
+) {
+  if (m_thread == nullptr || m_soundLoadCallbacks.erase(callbackRef) == 0 || !pushAndUnrefCallback(callbackRef)) {
     return false;
   }
 
@@ -2996,19 +2997,7 @@ bool LuauHost::startColorPicker(const Color& initialColor, int callbackRef) {
 bool LuauHost::callColorPickerCallback(
     int callbackRef, const std::optional<std::string>& color, std::chrono::milliseconds budget
 ) {
-  if (m_thread == nullptr) {
-    return false;
-  }
-  const auto it = m_colorPickerCallbackRefs.find(callbackRef);
-  if (it == m_colorPickerCallbackRefs.end()) {
-    return false;
-  }
-  m_colorPickerCallbackRefs.erase(it);
-
-  lua_getref(m_thread, callbackRef);
-  lua_unref(m_thread, callbackRef);
-  if (!lua_isfunction(m_thread, -1)) {
-    lua_pop(m_thread, 1);
+  if (m_thread == nullptr || m_colorPickerCallbackRefs.erase(callbackRef) == 0 || !pushAndUnrefCallback(callbackRef)) {
     return false;
   }
 
@@ -3069,19 +3058,7 @@ bool LuauHost::startAsyncDownload(std::string url, std::string destPath, int cal
 bool LuauHost::callAsyncHttpCallback(
     int callbackRef, bool ok, int status, const std::string& body, std::chrono::milliseconds budget
 ) {
-  if (m_thread == nullptr) {
-    return false;
-  }
-  const auto it = m_asyncHttpCallbackRefs.find(callbackRef);
-  if (it == m_asyncHttpCallbackRefs.end()) {
-    return false;
-  }
-  m_asyncHttpCallbackRefs.erase(it);
-
-  lua_getref(m_thread, callbackRef);
-  lua_unref(m_thread, callbackRef);
-  if (!lua_isfunction(m_thread, -1)) {
-    lua_pop(m_thread, 1);
+  if (m_thread == nullptr || m_asyncHttpCallbackRefs.erase(callbackRef) == 0 || !pushAndUnrefCallback(callbackRef)) {
     return false;
   }
 
@@ -3094,19 +3071,7 @@ bool LuauHost::callAsyncHttpCallback(
 }
 
 bool LuauHost::callAsyncDownloadCallback(int callbackRef, bool ok, std::chrono::milliseconds budget) {
-  if (m_thread == nullptr) {
-    return false;
-  }
-  const auto it = m_asyncHttpCallbackRefs.find(callbackRef);
-  if (it == m_asyncHttpCallbackRefs.end()) {
-    return false;
-  }
-  m_asyncHttpCallbackRefs.erase(it);
-
-  lua_getref(m_thread, callbackRef);
-  lua_unref(m_thread, callbackRef);
-  if (!lua_isfunction(m_thread, -1)) {
-    lua_pop(m_thread, 1);
+  if (m_thread == nullptr || m_asyncHttpCallbackRefs.erase(callbackRef) == 0 || !pushAndUnrefCallback(callbackRef)) {
     return false;
   }
 

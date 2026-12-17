@@ -603,22 +603,37 @@ namespace shell::dock {
       const int density = static_cast<int>(
           std::ceil(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale()) / iSize)
       );
+      struct CachedIconShadow {
+        LoadedImageFile icon;
+        LoadedImageFile mask;
+      };
+      static std::unordered_map<std::string, CachedIconShadow> s_iconShadowCache;
+      const CachedIconShadow* cachedShadow = nullptr;
       if (cfg.iconShadow && !source.has_value() && !iconPath.empty()) {
         const int target =
             static_cast<int>(std::round(static_cast<float>(iconDecodeTarget) * std::max(1.0F, renderer.renderScale())));
-        if (auto loaded = loadImageFile(iconPath, target); loaded) {
-          source = std::move(*loaded);
+        const std::string cacheKey = std::format("{}|{}|{}|{}", iconPath, target, cfg.iconSize, density);
+        if (auto it = s_iconShadowCache.find(cacheKey); it != s_iconShadowCache.end()) {
+          cachedShadow = &it->second;
+        } else if (auto loaded = loadImageFile(iconPath, target); loaded) {
+          if (s_iconShadowCache.size() >= 128) {
+            s_iconShadowCache.clear();
+          }
+          auto mask = makeIconShadow(*loaded, cfg.iconSize, density);
+          cachedShadow = &s_iconShadowCache.emplace(cacheKey, CachedIconShadow{std::move(*loaded), std::move(mask)})
+                              .first->second;
         }
       }
+      const LoadedImageFile* rawIcon = cachedShadow != nullptr ? &cachedShadow->icon : (source ? &*source : nullptr);
       auto iconImg = ui::image({
           .width = iSize,
           .height = iSize,
-          .configure = [&renderer, &source, iconPath, iconOptions = dockIconSourceOptions(cfg),
+          .configure = [&renderer, rawIcon, iconPath, iconOptions = dockIconSourceOptions(cfg),
                         &shell = deps.model.config.config().shell, &cfg](Image& image) {
             image.setAppIconColorization(effectiveShellAppIconColorizationTint(shell, cfg.colorizeIcons));
-            if (source) {
+            if (rawIcon != nullptr) {
               image.setSourceRaw(
-                  renderer, source->rgba.data(), source->rgba.size(), source->width, source->height, 0,
+                  renderer, rawIcon->rgba.data(), rawIcon->rgba.size(), rawIcon->width, rawIcon->height, 0,
                   PixmapFormat::RGBA, true
               );
             } else if (!iconPath.empty()) {
@@ -641,8 +656,14 @@ namespace shell::dock {
 
       if (iconImg->hasImage()) {
         item.iconImage = iconImg.get();
-        if (cfg.iconShadow && source) {
-          const auto mask = makeIconShadow(*source, cfg.iconSize, density);
+        if (cfg.iconShadow && rawIcon != nullptr) {
+          std::optional<LoadedImageFile> ownedMask;
+          const LoadedImageFile* maskPtr = cachedShadow != nullptr ? &cachedShadow->mask : nullptr;
+          if (maskPtr == nullptr) {
+            ownedMask = makeIconShadow(*rawIcon, cfg.iconSize, density);
+            maskPtr = &*ownedMask;
+          }
+          const auto& mask = *maskPtr;
           const auto shadowStyle = surface_shadow::maskStyle(deps.model.config.config().shell.shadow);
           constexpr auto padding = surface_shadow::kMaskPadding;
           auto group = ui::node({.x = kCellPad, .y = kCellPad, .width = iSize, .height = iSize});

@@ -23,7 +23,6 @@ class Input;
 class Label;
 class LauncherResultAdapter;
 class LauncherAppGridAdapter;
-class LauncherSectionsAdapter;
 class Renderer;
 class Segmented;
 class ScrollView;
@@ -130,8 +129,6 @@ private:
   void animateResultsTransition();
   bool shouldUseAppGrid() const;
   bool supportsResultGrid() const;
-  bool shouldUseLauncherSections() const;
-  void rebuildLauncherSections();
   void selectResult(std::size_t index, bool scrollToSelection);
   void refreshLauncherAppIconColorization();
   void updateLauncherGridMetrics(Renderer& renderer);
@@ -163,7 +160,6 @@ private:
   Button* m_launcherGridButton = nullptr;
   Button* m_launcherPowerButton = nullptr;
   VirtualGridView* m_grid = nullptr;
-  VirtualListView* m_launcherSections = nullptr;
   ScrollView* m_detailScroll = nullptr;
   Label* m_detailSubtitle = nullptr;
   Label* m_detailBody = nullptr;
@@ -171,7 +167,6 @@ private:
   bool m_anyProviderLoading = false;
   std::unique_ptr<LauncherResultAdapter> m_listAdapter;
   std::unique_ptr<LauncherAppGridAdapter> m_gridAdapter;
-  std::unique_ptr<LauncherSectionsAdapter> m_launcherSectionsAdapter;
 
   std::string m_query;
   std::string m_openContext;

@@ -294,6 +294,7 @@ private:
   // Pushes the callback `name` resolves to and reports whether it is callable.
   // Exactly one value is left on the stack either way, so callers pop one.
   bool pushCallback(const char* name);
+  bool pushAndUnrefCallback(int callbackRef);
   // Collapse identical repeated call failures into one line plus a suppressed count.
   void logCallFailure(std::string_view name, std::string_view error);
   bool callGlobalInternal(const char* name, int args, std::chrono::milliseconds budget);

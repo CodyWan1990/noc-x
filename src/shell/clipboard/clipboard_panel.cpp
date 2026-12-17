@@ -1201,9 +1201,7 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
 
   updatePreviewActions();
 
-  while (!m_previewContent->children().empty()) {
-    m_previewContent->removeChild(m_previewContent->children().front().get());
-  }
+  m_previewContent->clearChildren();
   m_previewImage = nullptr;
   m_previewPlaceholder = nullptr;
 

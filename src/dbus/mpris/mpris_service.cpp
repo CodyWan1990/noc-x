@@ -3,6 +3,7 @@
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "core/timer_manager.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/session_bus.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
@@ -68,136 +69,42 @@ namespace {
   }
 
   std::string get_string_from_variant(const std::map<std::string, sdbus::Variant>& values, std::string_view key) {
-    const auto it = values.find(std::string{key});
-    if (it == values.end()) {
-      return {};
-    }
-
-    try {
-      return it->second.get<std::string>();
-    } catch (const sdbus::Error&) {
-      return {};
-    }
+    return noctalia::dbus::propOr<std::string>(values, key);
   }
 
   std::string get_object_path_from_variant(const std::map<std::string, sdbus::Variant>& values, std::string_view key) {
-    const auto it = values.find(std::string{key});
-    if (it == values.end()) {
-      return {};
-    }
-
-    try {
-      return it->second.get<sdbus::ObjectPath>();
-    } catch (const sdbus::Error&) {
-      try {
-        return it->second.get<std::string>();
-      } catch (const sdbus::Error&) {
-        return {};
-      }
-    }
+    return noctalia::dbus::propObjectPathOr(values, key);
   }
 
   std::vector<std::string>
   get_string_array_from_variant(const std::map<std::string, sdbus::Variant>& values, std::string_view key) {
-    const auto it = values.find(std::string{key});
-    if (it == values.end()) {
-      return {};
-    }
-
-    try {
-      return it->second.get<std::vector<std::string>>();
-    } catch (const sdbus::Error&) {
-      return {};
-    }
+    return noctalia::dbus::propOr<std::vector<std::string>>(values, key);
   }
 
   int64_t get_int64_from_variant(const std::map<std::string, sdbus::Variant>& values, std::string_view key) {
-    const auto it = values.find(std::string{key});
-    if (it == values.end()) {
-      return 0;
-    }
-
-    try {
-      return it->second.get<int64_t>();
-    } catch (const sdbus::Error&) {
-      try {
-        const auto value = it->second.get<uint64_t>();
-        return value > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ? std::numeric_limits<int64_t>::max()
-                                                                                  : static_cast<int64_t>(value);
-      } catch (const sdbus::Error&) {
-        try {
-          return static_cast<int64_t>(it->second.get<int32_t>());
-        } catch (const sdbus::Error&) {
-          try {
-            return static_cast<int64_t>(it->second.get<uint32_t>());
-          } catch (const sdbus::Error&) {
-            return 0;
-          }
-        }
-      }
-    }
+    return noctalia::dbus::propInt64Or(values, key);
   }
 
   std::string get_string_from_props(const std::map<std::string, sdbus::Variant>& props, const char* key) {
-    auto it = props.find(key);
-    if (it == props.end()) {
-      return {};
-    }
-    try {
-      return it->second.get<std::string>();
-    } catch (const sdbus::Error&) {
-      return {};
-    }
+    return noctalia::dbus::propOr<std::string>(props, key);
   }
 
   std::string
   get_string_from_props_or(const std::map<std::string, sdbus::Variant>& props, const char* key, const char* fallback) {
-    auto it = props.find(key);
-    if (it == props.end()) {
-      return fallback;
-    }
-    try {
-      return it->second.get<std::string>();
-    } catch (const sdbus::Error&) {
-      return fallback;
-    }
+    return noctalia::dbus::propOr<std::string>(props, key, std::string(fallback));
   }
 
   bool get_bool_from_props(const std::map<std::string, sdbus::Variant>& props, const char* key) {
-    auto it = props.find(key);
-    if (it == props.end()) {
-      return false;
-    }
-    try {
-      return it->second.get<bool>();
-    } catch (const sdbus::Error&) {
-      return false;
-    }
+    return noctalia::dbus::propOr<bool>(props, key, false);
   }
 
   double get_double_from_props(const std::map<std::string, sdbus::Variant>& props, const char* key, double fallback) {
-    auto it = props.find(key);
-    if (it == props.end()) {
-      return fallback;
-    }
-    try {
-      return it->second.get<double>();
-    } catch (const sdbus::Error&) {
-      return fallback;
-    }
+    return noctalia::dbus::propOr<double>(props, key, fallback);
   }
 
   std::map<std::string, sdbus::Variant>
   get_variant_map_from_props(const std::map<std::string, sdbus::Variant>& props, const char* key) {
-    auto it = props.find(key);
-    if (it == props.end()) {
-      return {};
-    }
-    try {
-      return it->second.get<std::map<std::string, sdbus::Variant>>();
-    } catch (const sdbus::Error&) {
-      return {};
-    }
+    return noctalia::dbus::propOr<std::map<std::string, sdbus::Variant>>(props, key);
   }
 
   [[maybe_unused]] std::string primary_artist(const std::vector<std::string>& artists) {

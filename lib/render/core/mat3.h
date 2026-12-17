@@ -35,11 +35,39 @@ struct Mat3 {
     return out;
   }
 
+  bool isTranslationOnly() const noexcept {
+    return m[0] == 1.0F && m[1] == 0.0F && m[2] == 0.0F && m[3] == 0.0F && m[4] == 1.0F && m[5] == 0.0F
+        && m[8] == 1.0F;
+  }
+
+  Mat3 translated(float tx, float ty) const noexcept {
+    Mat3 out = *this;
+    if (tx == 0.0F && ty == 0.0F) {
+      return out;
+    }
+    if (isTranslationOnly()) {
+      out.m[6] += tx;
+      out.m[7] += ty;
+      return out;
+    }
+    out.m[6] = m[0] * tx + m[3] * ty + m[6];
+    out.m[7] = m[1] * tx + m[4] * ty + m[7];
+    out.m[8] = m[2] * tx + m[5] * ty + m[8];
+    return out;
+  }
+
   Vec2 transformPoint(float x, float y) const {
     return {
         .x = m[0] * x + m[3] * y + m[6],
         .y = m[1] * x + m[4] * y + m[7],
     };
+  }
+
+  Vec2 inverseTransformPoint(float x, float y) const {
+    if (isTranslationOnly()) {
+      return {.x = x - m[6], .y = y - m[7]};
+    }
+    return inverse().transformPoint(x, y);
   }
 
   Mat3 operator*(const Mat3& other) const {

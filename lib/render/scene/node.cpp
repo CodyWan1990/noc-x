@@ -11,13 +11,27 @@
 namespace {
 
   Mat3 localTransform(const Node* node) {
+    const float tx = node->x() + node->translateX();
+    const float ty = node->y() + node->translateY();
+    if (node->rotation() == 0.0F && node->scaleX() == 1.0F && node->scaleY() == 1.0F) {
+      return Mat3::translation(tx, ty);
+    }
     const float cx = node->width() * 0.5F;
     const float cy = node->height() * 0.5F;
-    return Mat3::translation(node->x() + node->translateX(), node->y() + node->translateY())
+    return Mat3::translation(tx, ty)
         * Mat3::translation(cx, cy)
         * Mat3::rotation(node->rotation())
         * Mat3::scale(node->scaleX(), node->scaleY())
         * Mat3::translation(-cx, -cy);
+  }
+
+  Mat3 composeNodeTransform(const Mat3& parent, const Node* node) {
+    const float tx = node->x() + node->translateX();
+    const float ty = node->y() + node->translateY();
+    if (node->rotation() == 0.0F && node->scaleX() == 1.0F && node->scaleY() == 1.0F) {
+      return parent.translated(tx, ty);
+    }
+    return parent * localTransform(node);
   }
 
   Mat3 computeWorldTransform(const Node* node) {
@@ -398,6 +412,21 @@ std::unique_ptr<Node> Node::removeChild(Node* child) {
   return removed;
 }
 
+void Node::clearChildren() {
+  uiAssertSceneMutationAllowed("Node::clearChildren");
+  if (m_children.empty()) {
+    return;
+  }
+  auto oldChildren = std::move(m_children);
+  m_children.clear();
+  for (auto& child : oldChildren) {
+    if (child != nullptr) {
+      child->m_parent = nullptr;
+    }
+  }
+  markLayoutDirty();
+}
+
 void Node::markPaintDirty() { propagatePaintDirty(); }
 
 void Node::markLayoutDirty() {
@@ -454,8 +483,8 @@ Node* Node::hitTestImpl(Node* node, float px, float py, bool allowOverflow, cons
     return nullptr;
   }
 
-  const Mat3 worldTransform = parentTransform * localTransform(node);
-  const Vec2 local = worldTransform.inverse().transformPoint(px, py);
+  const Mat3 worldTransform = composeNodeTransform(parentTransform, node);
+  const Vec2 local = worldTransform.inverseTransformPoint(px, py);
   const bool inside = node->containsLocalPoint(local.x, local.y, true);
 
   if ((!allowOverflow || node->m_clipChildren) && !inside) {
@@ -527,6 +556,13 @@ bool Node::mapFromScene(const Node* node, float sceneX, float sceneY, float& out
 void Node::transformedBounds(
     const Node* node, const Mat3& world, float& outLeft, float& outTop, float& outRight, float& outBottom
 ) {
+  if (world.isTranslationOnly()) {
+    outLeft = world.m[6];
+    outTop = world.m[7];
+    outRight = outLeft + node->width();
+    outBottom = outTop + node->height();
+    return;
+  }
   const Vec2 corners[] = {
       world.transformPoint(0.0F, 0.0F),
       world.transformPoint(node->width(), 0.0F),

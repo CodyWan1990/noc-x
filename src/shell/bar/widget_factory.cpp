@@ -13,14 +13,8 @@
 #include "shell/bar/widgets/bluetooth_widget_definition.h"
 #include "shell/bar/widgets/brightness_widget.h"
 #include "shell/bar/widgets/brightness_widget_definition.h"
-#include "shell/bar/widgets/clipboard_widget.h"
-#include "shell/bar/widgets/clipboard_widget_definition.h"
 #include "shell/bar/widgets/clock_widget.h"
 #include "shell/bar/widgets/clock_widget_definition.h"
-#include "shell/bar/widgets/color_picker_widget.h"
-#include "shell/bar/widgets/color_picker_widget_definition.h"
-#include "shell/bar/widgets/control_center_widget.h"
-#include "shell/bar/widgets/control_center_widget_definition.h"
 #include "shell/bar/widgets/custom_button_widget.h"
 #include "shell/bar/widgets/custom_button_widget_definition.h"
 #ifndef NDEBUG
@@ -33,8 +27,6 @@
 #include "shell/bar/widgets/idle_inhibitor_widget.h"
 #include "shell/bar/widgets/keyboard_layout_widget.h"
 #include "shell/bar/widgets/keyboard_layout_widget_definition.h"
-#include "shell/bar/widgets/launcher_widget.h"
-#include "shell/bar/widgets/launcher_widget_definition.h"
 #include "shell/bar/widgets/lock_keys_widget.h"
 #include "shell/bar/widgets/lock_keys_widget_definition.h"
 #include "shell/bar/widgets/media_widget.h"
@@ -50,12 +42,9 @@
 #include "shell/bar/widgets/privacy_widget_definition.h"
 #include "shell/bar/widgets/screenshot_widget.h"
 #include "shell/bar/widgets/screenshot_widget_definition.h"
-#include "shell/bar/widgets/session_widget.h"
-#include "shell/bar/widgets/session_widget_definition.h"
-#include "shell/bar/widgets/settings_widget.h"
-#include "shell/bar/widgets/settings_widget_definition.h"
 #include "shell/bar/widgets/spacer_widget.h"
 #include "shell/bar/widgets/spacer_widget_definition.h"
+#include "shell/bar/widgets/static_icon_widget.h"
 #include "shell/bar/widgets/sysmon_widget.h"
 #include "shell/bar/widgets/sysmon_widget_definition.h"
 #include "shell/bar/widgets/taskbar_widget.h"
@@ -68,8 +57,6 @@
 #include "shell/bar/widgets/tray_widget_definition.h"
 #include "shell/bar/widgets/volume_widget.h"
 #include "shell/bar/widgets/volume_widget_definition.h"
-#include "shell/bar/widgets/wallpaper_widget.h"
-#include "shell/bar/widgets/wallpaper_widget_definition.h"
 #include "shell/bar/widgets/weather_widget.h"
 #include "shell/bar/widgets/weather_widget_definition.h"
 #include "shell/bar/widgets/workspaces_widget.h"
@@ -191,7 +178,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
             if (!f.m_config.shell.clipboardEnabled) {
               return std::unique_ptr<Widget>{};
             }
-            return createWidget<ClipboardWidget>(
+            return createWidget<StaticIconWidget>(
                 context.contentScale, context.output,
                 clipboardWidgetDefinition().resolve(context.config, context.settingContext)
             );
@@ -206,13 +193,13 @@ std::unique_ptr<Widget> WidgetFactory::create(
             if (f.m_screenshots == nullptr || !f.m_screenshots->available()) {
               return std::unique_ptr<Widget>{};
             }
-            return createWidget<ColorPickerWidget>(
+            return createWidget<StaticIconWidget>(
                 context.contentScale, context.output,
                 colorPickerWidgetDefinition().resolve(context.config, context.settingContext)
             );
           }},
       {"control-center", [](const WidgetFactory&, const BuiltinWidgetContext& context) {
-            return createWidget<ControlCenterWidget>(
+            return createWidget<StaticIconWidget>(
                 context.contentScale, context.output,
                 controlCenterWidgetDefinition().resolve(context.config, context.settingContext)
             );
@@ -235,7 +222,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
             );
           }},
       {"launcher", [](const WidgetFactory&, const BuiltinWidgetContext& context) {
-            return createWidget<LauncherWidget>(
+            return createWidget<StaticIconWidget>(
                 context.contentScale, context.output,
                 launcherWidgetDefinition().resolve(context.config, context.settingContext)
             );
@@ -291,13 +278,13 @@ std::unique_ptr<Widget> WidgetFactory::create(
             );
           }},
       {"session", [](const WidgetFactory&, const BuiltinWidgetContext& context) {
-            return createWidget<SessionWidget>(
+            return createWidget<StaticIconWidget>(
                 context.contentScale, context.output,
                 sessionWidgetDefinition().resolve(context.config, context.settingContext)
             );
           }},
       {"settings", [](const WidgetFactory&, const BuiltinWidgetContext& context) {
-            return createWidget<SettingsWidget>(
+            return createWidget<StaticIconWidget>(
                 context.contentScale, context.output,
                 settingsWidgetDefinition().resolve(context.config, context.settingContext)
             );
@@ -358,7 +345,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
             );
           }},
       {"wallpaper", [](const WidgetFactory&, const BuiltinWidgetContext& context) {
-            return createWidget<WallpaperWidget>(
+            return createWidget<StaticIconWidget>(
                 context.contentScale, context.output,
                 wallpaperWidgetDefinition().resolve(context.config, context.settingContext)
             );

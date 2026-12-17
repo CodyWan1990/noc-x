@@ -1001,9 +1001,7 @@ void NetworkTab::rebuildVpnFields() {
   }
   m_vpnFieldsDirty = false;
   m_vpnInputs.clear();
-  while (!m_vpnFields->children().empty()) {
-    m_vpnFields->removeChild(m_vpnFields->children().front().get());
-  }
+  m_vpnFields->clearChildren();
   for (const auto& field : m_pendingVpnFields) {
     Input* input = nullptr;
     m_vpnFields->addChild(
@@ -1515,9 +1513,7 @@ void NetworkTab::rebuildApList(Renderer& renderer) {
   m_cellularRows.clear();
   m_apRows.clear();
 
-  while (!m_list->children().empty()) {
-    m_list->removeChild(m_list->children().front().get());
-  }
+  m_list->clearChildren();
 
   if (!networkAvailable()) {
     m_list->addChild(

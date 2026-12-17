@@ -506,43 +506,7 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
   return tab;
 }
 
-void ScreenTimeTab::cancelRangeSlide() {
-  const bool wasAnimating = m_rangeSlideAnimId != 0;
-  if (wasAnimating && m_root != nullptr) {
-    AnimationManager* animations = m_root->animationManager();
-    if (animations != nullptr) {
-      animations->cancel(m_rangeSlideAnimId);
-    }
-    m_rangeSlideAnimId = 0;
-  }
-  m_startRangeSlideIn = false;
-  if (wasAnimating && m_scroll != nullptr) {
-    m_scroll->setPosition(m_scrollBaseX, m_scrollBaseY);
-    m_scroll->setOpacity(1.0F);
-  }
-}
-
-void ScreenTimeTab::applyRangeSlide(float progress, bool slidingIn) {
-  if (m_scroll == nullptr || m_root == nullptr) {
-    return;
-  }
-
-  const float travel = m_root->width();
-  if (travel <= 0.0F) {
-    return;
-  }
-
-  const auto direction = static_cast<float>(m_rangeSlideDirection);
-  const float baseX = m_scrollBaseX;
-  const float baseY = m_scrollBaseY;
-  if (slidingIn) {
-    m_scroll->setPosition(baseX + direction * travel * (1.0F - progress), baseY);
-    m_scroll->setOpacity(0.7F + 0.3F * progress);
-  } else {
-    m_scroll->setPosition(baseX - direction * travel * progress, baseY);
-    m_scroll->setOpacity(1.0F - 0.3F * progress);
-  }
-}
+void ScreenTimeTab::cancelRangeSlide() { m_rangeSlide.cancel(m_root, m_scroll); }
 
 void ScreenTimeTab::beginRangeSlideOut(int nextRangeDays) {
   if (nextRangeDays == m_rangeDays && m_detailDayKey.empty()) {
@@ -551,59 +515,14 @@ void ScreenTimeTab::beginRangeSlideOut(int nextRangeDays) {
 
   m_detailDayKey.clear();
   cancelRangeSlide();
-
-  AnimationManager* animations = m_root != nullptr ? m_root->animationManager() : nullptr;
-  if (animations == nullptr || m_scroll == nullptr) {
+  auto applyRange = [this, nextRangeDays] {
     m_rangeDays = nextRangeDays;
     PanelManager::instance().refresh();
-    return;
+  };
+  const int direction = nextRangeDays > m_rangeDays ? 1 : -1;
+  if (!m_rangeSlide.beginSlideOut(m_root, m_root, m_scroll, direction, applyRange)) {
+    applyRange();
   }
-
-  m_scrollBaseX = m_scroll->x();
-  m_scrollBaseY = m_scroll->y();
-  m_rangeSlideDirection = nextRangeDays > m_rangeDays ? 1 : -1;
-  m_pendingRangeDays = nextRangeDays;
-
-  PanelManager::instance().requestFrameTick();
-  m_rangeSlideAnimId = animations->animate(
-      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
-      [this](float progress) {
-        applyRangeSlide(progress, false);
-        PanelManager::instance().requestRedraw();
-      },
-      [this] {
-        m_rangeSlideAnimId = 0;
-        m_rangeDays = m_pendingRangeDays;
-        m_startRangeSlideIn = true;
-        PanelManager::instance().refresh();
-      },
-      m_root
-  );
-}
-
-void ScreenTimeTab::beginRangeSlideIn() {
-  AnimationManager* animations = m_root != nullptr ? m_root->animationManager() : nullptr;
-  if (animations == nullptr || m_scroll == nullptr) {
-    return;
-  }
-
-  applyRangeSlide(0.0F, true);
-  PanelManager::instance().requestFrameTick();
-  m_rangeSlideAnimId = animations->animate(
-      0.0F, 1.0F, static_cast<float>(Style::animFast), Easing::EaseOutCubic,
-      [this](float progress) {
-        applyRangeSlide(progress, true);
-        PanelManager::instance().requestRedraw();
-      },
-      [this] {
-        m_rangeSlideAnimId = 0;
-        if (m_scroll != nullptr) {
-          m_scroll->setPosition(m_scrollBaseX, m_scrollBaseY);
-          m_scroll->setOpacity(1.0F);
-        }
-      },
-      m_root
-  );
 }
 
 void ScreenTimeTab::onClose() {
@@ -672,7 +591,7 @@ void ScreenTimeTab::doLayout(Renderer& renderer, float contentWidth, float bodyH
     return;
   }
 
-  const bool slidingOut = m_rangeSlideAnimId != 0 && !m_startRangeSlideIn;
+  const bool slidingOut = m_rangeSlide.slideOutActive();
   if (slidingOut) {
     m_root->layout(renderer);
     return;
@@ -686,14 +605,7 @@ void ScreenTimeTab::doLayout(Renderer& renderer, float contentWidth, float bodyH
   layoutAppRows(renderer);
   syncDayLabelHover();
 
-  if (m_startRangeSlideIn) {
-    m_startRangeSlideIn = false;
-    if (m_scroll != nullptr) {
-      m_scrollBaseX = m_scroll->x();
-      m_scrollBaseY = m_scroll->y();
-    }
-    beginRangeSlideIn();
-  }
+  m_rangeSlide.maybeBeginSlideIn(m_root, m_root, m_scroll);
 }
 
 void ScreenTimeTab::doUpdate(Renderer& renderer) {
@@ -710,7 +622,7 @@ void ScreenTimeTab::doUpdate(Renderer& renderer) {
     }
   }
 
-  const bool slidingOut = m_rangeSlideAnimId != 0 && !m_startRangeSlideIn;
+  const bool slidingOut = m_rangeSlide.slideOutActive();
   if (slidingOut) {
     return;
   }

@@ -115,8 +115,28 @@ private:
 
     bool operator==(const CacheKey& other) const noexcept;
   };
+  struct CacheKeyView {
+    std::string_view text;
+    const TextFont& font;
+    std::uint32_t sizeBits = 0;
+    std::uint32_t colorRgba = 0;
+    std::uint32_t maxWidthBits = 0;
+    std::uint32_t scaleBits = 0;
+    std::uint16_t maxLines = 0;
+    TextAlign align = TextAlign::Start;
+    TextEllipsize ellipsize = TextEllipsize::End;
+    bool useMarkup = false;
+  };
   struct CacheKeyHash {
+    using is_transparent = void;
     std::size_t operator()(const CacheKey& k) const noexcept;
+    std::size_t operator()(const CacheKeyView& k) const noexcept;
+  };
+  struct CacheKeyEqual {
+    using is_transparent = void;
+    bool operator()(const CacheKey& a, const CacheKey& b) const noexcept;
+    bool operator()(const CacheKey& a, const CacheKeyView& b) const noexcept;
+    bool operator()(const CacheKeyView& a, const CacheKey& b) const noexcept;
   };
 
   // Color-independent key used to cache logical TextMetrics. measure() is
@@ -135,8 +155,27 @@ private:
 
     bool operator==(const MetricsKey& other) const noexcept;
   };
+  struct MetricsKeyView {
+    std::string_view text;
+    const TextFont& font;
+    std::uint32_t sizeBits = 0;
+    std::uint32_t maxWidthBits = 0;
+    std::uint32_t scaleBits = 0;
+    std::uint16_t maxLines = 0;
+    TextAlign align = TextAlign::Start;
+    TextEllipsize ellipsize = TextEllipsize::End;
+    bool useMarkup = false;
+  };
   struct MetricsKeyHash {
+    using is_transparent = void;
     std::size_t operator()(const MetricsKey& k) const noexcept;
+    std::size_t operator()(const MetricsKeyView& k) const noexcept;
+  };
+  struct MetricsKeyEqual {
+    using is_transparent = void;
+    bool operator()(const MetricsKey& a, const MetricsKey& b) const noexcept;
+    bool operator()(const MetricsKey& a, const MetricsKeyView& b) const noexcept;
+    bool operator()(const MetricsKeyView& a, const MetricsKey& b) const noexcept;
   };
 
   // Color- and text-independent key for measureFont(), which derives font
@@ -152,8 +191,21 @@ private:
     std::uint32_t scaleBits = 0;
     bool operator==(const FontMetricsKey& other) const noexcept;
   };
+  struct FontMetricsKeyView {
+    const TextFont& font;
+    std::uint32_t sizeBits = 0;
+    std::uint32_t scaleBits = 0;
+  };
   struct FontMetricsKeyHash {
+    using is_transparent = void;
     std::size_t operator()(const FontMetricsKey& k) const noexcept;
+    std::size_t operator()(const FontMetricsKeyView& k) const noexcept;
+  };
+  struct FontMetricsKeyEqual {
+    using is_transparent = void;
+    bool operator()(const FontMetricsKey& a, const FontMetricsKey& b) const noexcept;
+    bool operator()(const FontMetricsKey& a, const FontMetricsKeyView& b) const noexcept;
+    bool operator()(const FontMetricsKeyView& a, const FontMetricsKey& b) const noexcept;
   };
 
   // LruList is a list of pointers into map keys; we break the otherwise
@@ -184,9 +236,9 @@ private:
     LruList::iterator lruIt;
   };
 
-  using CacheMap = std::unordered_map<CacheKey, CacheEntry, CacheKeyHash>;
-  using MetricsMap = std::unordered_map<MetricsKey, TextMetrics, MetricsKeyHash>;
-  using FontMetricsMap = std::unordered_map<FontMetricsKey, TextMetrics, FontMetricsKeyHash>;
+  using CacheMap = std::unordered_map<CacheKey, CacheEntry, CacheKeyHash, CacheKeyEqual>;
+  using MetricsMap = std::unordered_map<MetricsKey, TextMetrics, MetricsKeyHash, MetricsKeyEqual>;
+  using FontMetricsMap = std::unordered_map<FontMetricsKey, TextMetrics, FontMetricsKeyHash, FontMetricsKeyEqual>;
 
   // Font description for `font` at a raster pixel size; an empty family resolves to
   // the active family. Caller owns it (pango_font_description_free).

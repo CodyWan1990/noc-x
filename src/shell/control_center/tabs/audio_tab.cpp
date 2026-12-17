@@ -857,124 +857,6 @@ namespace {
     return entries;
   }
 
-  class AudioDeviceRow : public Flex {
-  public:
-    explicit AudioDeviceRow(float scale, std::function<void()> onSelect) : m_onSelect(std::move(onSelect)) {
-      setDirection(FlexDirection::Horizontal);
-      setAlign(FlexAlign::Center);
-      setGap(Style::spaceSm * scale);
-      setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
-      setMinHeight(Style::controlHeightLg * scale);
-      setStyleRadius(Style::radiusMd, scale);
-      setFill(colorSpecFromRole(ColorRole::Surface));
-      clearBorder();
-
-      addChild(
-          ui::radioButton({
-              .out = &m_radio,
-              .onChange = [this](bool) {
-                if (m_onSelect) {
-                  m_onSelect();
-                }
-              },
-          })
-      );
-
-      addChild(
-          ui::label({
-              .out = &m_title,
-              .fontSize = Style::fontSizeBody * scale,
-              .fontWeight = FontWeight::Bold,
-              .color = colorSpecFromRole(ColorRole::OnSurface),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::Middle,
-              .flexGrow = 1.0F,
-          })
-      );
-
-      m_detail = nullptr;
-
-      auto area = ui::inputArea({});
-      area->setPropagateEvents(true);
-      area->setOnEnter([this](const InputArea::PointerData&) { applyState(); });
-      area->setOnLeave([this] { applyState(); });
-      area->setOnPress([this](const InputArea::PointerData&) { applyState(); });
-      area->setOnClick([this](const InputArea::PointerData&) {
-        if (m_onSelect) {
-          m_onSelect();
-        }
-      });
-      m_inputArea = static_cast<InputArea*>(addChild(std::move(area)));
-
-      applyState();
-      m_paletteConn = paletteChanged().connect([this] { applyState(); });
-    }
-
-    void setDevice(const AudioNode& node) {
-      m_radio->setChecked(node.isDefault);
-      if (m_title != nullptr) {
-        m_title->setText(audioDeviceLabel(node));
-      }
-    }
-
-    void doLayout(Renderer& renderer) override {
-      if (m_radio == nullptr || m_title == nullptr || m_inputArea == nullptr) {
-        return;
-      }
-
-      m_radio->layout(renderer);
-
-      const float textMaxWidth = std::max(0.0F, width() - paddingLeft() - paddingRight() - gap() - m_radio->width());
-      m_title->setMaxWidth(textMaxWidth);
-
-      m_inputArea->setVisible(false);
-      Flex::doLayout(renderer);
-      m_inputArea->setVisible(true);
-      m_inputArea->setPosition(0.0F, 0.0F);
-      m_inputArea->setSize(width(), height());
-
-      applyState();
-    }
-
-    LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override {
-      return measureByLayout(renderer, constraints);
-    }
-
-    void doArrange(Renderer& renderer, const LayoutRect& rect) override { arrangeByLayout(renderer, rect); }
-
-  private:
-    void applyState() {
-      if (pressed()) {
-        setFill(colorSpecFromRole(ColorRole::Primary));
-        setBorder(colorSpecFromRole(ColorRole::Primary), Style::borderWidth);
-        if (m_title != nullptr) {
-          m_title->setColor(colorSpecFromRole(ColorRole::OnPrimary));
-        }
-        return;
-      }
-
-      setFill(colorSpecFromRole(ColorRole::Surface));
-      if (hovered()) {
-        setBorder(colorSpecFromRole(ColorRole::Primary), Style::borderWidth);
-      } else {
-        clearBorder();
-      }
-      if (m_title != nullptr) {
-        m_title->setColor(colorSpecFromRole(ColorRole::OnSurface));
-      }
-    }
-
-    bool hovered() const noexcept { return m_inputArea != nullptr && m_inputArea->hovered(); }
-    bool pressed() const noexcept { return m_inputArea != nullptr && m_inputArea->pressed(); }
-
-    std::function<void()> m_onSelect;
-    RadioButton* m_radio = nullptr;
-    Label* m_title = nullptr;
-    Label* m_detail = nullptr;
-    InputArea* m_inputArea = nullptr;
-    Signal<>::ScopedConnection m_paletteConn;
-  };
-
   class ProgramVolumeRow : public Flex {
   public:
     void setIconColorization(std::optional<ColorSpec> tint) { m_icon->setAppIconColorization(tint); }
@@ -2203,9 +2085,7 @@ void AudioTab::rebuildProgramVolumes(Renderer& renderer) {
     return;
   }
 
-  while (!m_programList->children().empty()) {
-    m_programList->removeChild(m_programList->children().front().get());
-  }
+  m_programList->clearChildren();
   m_programRows.clear();
 
   if (m_audio == nullptr) {
