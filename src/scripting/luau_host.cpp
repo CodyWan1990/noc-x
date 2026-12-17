@@ -261,6 +261,24 @@ namespace {
     lua_setfield(L, -2, key);
   }
 
+  std::string_view checkStringView(lua_State* L, int index) {
+    size_t len = 0;
+    const char* s = luaL_checklstring(L, index, &len);
+    return {s, len};
+  }
+
+  int pushNilError(lua_State* L, const char* msg) {
+    lua_pushnil(L);
+    lua_pushstring(L, msg);
+    return 2;
+  }
+
+  int pushFalseError(lua_State* L, const char* msg) {
+    lua_pushboolean(L, 0);
+    lua_pushstring(L, msg);
+    return 2;
+  }
+
   void pushNightLightState(lua_State* L, const scripting::ScriptNightLightState& state) {
     lua_createtable(L, 0, 10);
     setTableBool(L, "enabled", state.enabled);
@@ -1322,20 +1340,15 @@ namespace {
   }
 
   int luau_readFile(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushnil(L);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushNilError(L, "no host");
     }
-    const BudgetCrossingScope budgetScope(host, "readFile", std::string_view(path, len));
-    std::ifstream file(resolveHostPath(host, std::string_view(path, len)), std::ios::binary);
+    const BudgetCrossingScope budgetScope(host, "readFile", path);
+    std::ifstream file(resolveHostPath(host, path), std::ios::binary);
     if (!file) {
-      lua_pushnil(L);
-      lua_pushstring(L, "cannot open file");
-      return 2;
+      return pushNilError(L, "cannot open file");
     }
     std::ostringstream ss;
     ss << file.rdbuf();
@@ -1345,8 +1358,7 @@ namespace {
   }
 
   int luau_readFileAsync(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
     auto* host = hostForState(L);
     if (host == nullptr) {
@@ -1355,7 +1367,7 @@ namespace {
     }
 
     const int callbackRef = lua_ref(L, 2);
-    const bool accepted = host->startAsyncFileRead(resolveHostPath(host, std::string_view(path, len)), callbackRef);
+    const bool accepted = host->startAsyncFileRead(resolveHostPath(host, path), callbackRef);
     if (!accepted) {
       lua_unref(L, callbackRef);
     }
@@ -1364,49 +1376,38 @@ namespace {
   }
 
   int luau_loadFont(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushnil(L);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushNilError(L, "no host");
     }
-    const BudgetCrossingScope budgetScope(host, "loadFont", std::string_view(path, len));
-    const std::string family = text::registerFontFile(resolveHostPath(host, std::string_view(path, len)));
+    const BudgetCrossingScope budgetScope(host, "loadFont", path);
+    const std::string family = text::registerFontFile(resolveHostPath(host, path));
     if (family.empty()) {
-      lua_pushnil(L);
-      lua_pushstring(L, "failed to load font");
-      return 2;
+      return pushNilError(L, "failed to load font");
     }
     lua_pushlstring(L, family.data(), family.size());
     return 1;
   }
 
   int luau_writeFile(lua_State* L) {
-    size_t pathLen = 0;
-    const char* path = luaL_checklstring(L, 1, &pathLen);
-    size_t dataLen = 0;
-    const char* data = luaL_checklstring(L, 2, &dataLen);
+    const std::string_view path = checkStringView(L, 1);
+    const std::string_view data = checkStringView(L, 2);
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushFalseError(L, "no host");
     }
-    const BudgetCrossingScope budgetScope(host, "writeFile", std::string_view(path, pathLen));
+    const BudgetCrossingScope budgetScope(host, "writeFile", path);
     // New files are owner-only from creation; replacing a file keeps its existing mode.
-    const std::filesystem::path target = resolveHostPath(host, std::string_view(path, pathLen));
+    const std::filesystem::path target = resolveHostPath(host, path);
     const int fd = ::open(target.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (fd < 0) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, "cannot open file for writing");
-      return 2;
+      return pushFalseError(L, "cannot open file for writing");
     }
     bool ok = true;
     size_t written = 0;
-    while (written < dataLen) {
-      const ssize_t n = ::write(fd, data + written, dataLen - written);
+    while (written < data.size()) {
+      const ssize_t n = ::write(fd, data.data() + written, data.size() - written);
       if (n < 0) {
         if (errno == EINTR) {
           continue;
@@ -1424,100 +1425,73 @@ namespace {
   }
 
   int luau_mkdirAll(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushFalseError(L, "no host");
     }
-    const BudgetCrossingScope budgetScope(host, "mkdirAll", std::string_view(path, len));
-    const std::filesystem::path dir = resolveHostPath(host, std::string_view(path, len));
+    const BudgetCrossingScope budgetScope(host, "mkdirAll", path);
+    const std::filesystem::path dir = resolveHostPath(host, path);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     if (ec) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, ec.message().c_str());
-      return 2;
+      return pushFalseError(L, ec.message().c_str());
     }
     if (!std::filesystem::is_directory(dir, ec)) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, "path exists and is not a directory");
-      return 2;
+      return pushFalseError(L, "path exists and is not a directory");
     }
     lua_pushboolean(L, 1);
     return 1;
   }
 
   int luau_removeFile(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushFalseError(L, "no host");
     }
-    const BudgetCrossingScope budgetScope(host, "removeFile", std::string_view(path, len));
-    const std::filesystem::path file = resolveHostPath(host, std::string_view(path, len));
+    const BudgetCrossingScope budgetScope(host, "removeFile", path);
+    const std::filesystem::path file = resolveHostPath(host, path);
     std::error_code ec;
     if (std::filesystem::is_directory(file, ec)) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, "is a directory");
-      return 2;
+      return pushFalseError(L, "is a directory");
     }
     if (!std::filesystem::remove(file, ec)) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, ec ? ec.message().c_str() : "no such file");
-      return 2;
+      return pushFalseError(L, ec ? ec.message().c_str() : "no such file");
     }
     lua_pushboolean(L, 1);
     return 1;
   }
 
   int luau_renameFile(lua_State* L) {
-    size_t fromLen = 0;
-    const char* from = luaL_checklstring(L, 1, &fromLen);
-    size_t toLen = 0;
-    const char* to = luaL_checklstring(L, 2, &toLen);
+    const std::string_view from = checkStringView(L, 1);
+    const std::string_view to = checkStringView(L, 2);
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushFalseError(L, "no host");
     }
-    const BudgetCrossingScope budgetScope(host, "renameFile", std::string_view(from, fromLen));
+    const BudgetCrossingScope budgetScope(host, "renameFile", from);
     std::error_code ec;
-    std::filesystem::rename(
-        resolveHostPath(host, std::string_view(from, fromLen)), resolveHostPath(host, std::string_view(to, toLen)), ec
-    );
+    std::filesystem::rename(resolveHostPath(host, from), resolveHostPath(host, to), ec);
     if (ec) {
-      lua_pushboolean(L, 0);
-      lua_pushstring(L, ec.message().c_str());
-      return 2;
+      return pushFalseError(L, ec.message().c_str());
     }
     lua_pushboolean(L, 1);
     return 1;
   }
 
   int luau_fileInfo(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushnil(L);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushNilError(L, "no host");
     }
-    const BudgetCrossingScope budgetScope(host, "fileInfo", std::string_view(path, len));
-    const std::filesystem::path target = resolveHostPath(host, std::string_view(path, len));
+    const BudgetCrossingScope budgetScope(host, "fileInfo", path);
+    const std::filesystem::path target = resolveHostPath(host, path);
     std::error_code ec;
     const auto status = std::filesystem::status(target, ec);
     if (ec || !std::filesystem::exists(status)) {
-      lua_pushnil(L);
-      lua_pushstring(L, "no such path");
-      return 2;
+      return pushNilError(L, "no such path");
     }
     const bool isDir = std::filesystem::is_directory(status);
     double size = 0.0;
@@ -1534,45 +1508,36 @@ namespace {
       mtime = std::chrono::duration<double>(sysTime.time_since_epoch()).count();
     }
     lua_createtable(L, 0, 3);
-    lua_pushnumber(L, size);
-    lua_setfield(L, -2, "size");
-    lua_pushnumber(L, mtime);
-    lua_setfield(L, -2, "mtime");
-    lua_pushboolean(L, isDir ? 1 : 0);
-    lua_setfield(L, -2, "isDir");
+    setTableNumber(L, "size", size);
+    setTableNumber(L, "mtime", mtime);
+    setTableBool(L, "isDir", isDir);
     return 1;
   }
 
   int luau_fileExists(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host == nullptr) {
       lua_pushboolean(L, 0);
       return 1;
     }
-    const BudgetCrossingScope budgetScope(host, "fileExists", std::string_view(path, len));
+    const BudgetCrossingScope budgetScope(host, "fileExists", path);
     std::error_code ec;
-    lua_pushboolean(L, std::filesystem::exists(resolveHostPath(host, std::string_view(path, len)), ec) ? 1 : 0);
+    lua_pushboolean(L, std::filesystem::exists(resolveHostPath(host, path), ec) ? 1 : 0);
     return 1;
   }
 
   int luau_listDir(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushnil(L);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushNilError(L, "no host");
     }
-    const BudgetCrossingScope budgetScope(host, "listDir", std::string_view(path, len));
-    const std::filesystem::path dir = resolveHostPath(host, std::string_view(path, len));
+    const BudgetCrossingScope budgetScope(host, "listDir", path);
+    const std::filesystem::path dir = resolveHostPath(host, path);
     std::error_code ec;
     if (!std::filesystem::is_directory(dir, ec)) {
-      lua_pushnil(L);
-      lua_pushstring(L, "not a directory");
-      return 2;
+      return pushNilError(L, "not a directory");
     }
     lua_createtable(L, 0, 0);
     int index = 1;
@@ -1601,15 +1566,11 @@ namespace {
   int luau_pluginDataDir(lua_State* L) {
     auto* host = hostForState(L);
     if (host == nullptr) {
-      lua_pushnil(L);
-      lua_pushstring(L, "no host");
-      return 2;
+      return pushNilError(L, "no host");
     }
     const std::string dir = scripting::plugin_paths::pluginDataDir(host->pluginId());
     if (dir.empty()) {
-      lua_pushnil(L);
-      lua_pushstring(L, "no state directory");
-      return 2;
+      return pushNilError(L, "no state directory");
     }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
@@ -1618,9 +1579,7 @@ namespace {
       std::filesystem::permissions(dir, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, ec);
     }
     if (ec) {
-      lua_pushnil(L);
-      lua_pushstring(L, ec.message().c_str());
-      return 2;
+      return pushNilError(L, ec.message().c_str());
     }
     lua_pushlstring(L, dir.data(), dir.size());
     return 1;

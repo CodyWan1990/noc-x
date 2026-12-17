@@ -544,163 +544,85 @@ namespace ui {
     // layout never reflows, so scripts can drive them per frame for slides, marquees, and reveals.
     // `clip` is intentionally not here: only Flex-backed containers expose a scriptable clip-children
     // flag. Label resets clipping on text changes, and Image/Scroll enable it themselves.
-    const std::unordered_set<std::string> kCompositingProps = {"translateX", "translateY", "scale",
-                                                               "scaleX",     "scaleY",     "rotation"};
+    const std::unordered_set<std::string_view> kCompositingProps = {
+        "translateX", "translateY", "scale", "scaleX", "scaleY", "rotation",
+    };
 
     // Known prop keys per control type — an unknown prop is a loud skip, not a
     // silent no-op, so typos in plugin code surface immediately.
-    const std::unordered_set<std::string>& knownProps(const std::string& type) {
-      static const std::unordered_set<std::string> kCommon = {"width", "height", "flexGrow", "opacity", "visible"};
-      static const std::unordered_set<std::string> kFlex = {
+    const std::unordered_set<std::string_view>& knownProps(std::string_view type) {
+      using PropSet = std::unordered_set<std::string_view>;
+      static const PropSet kCommon = {"width", "height", "flexGrow", "opacity", "visible"};
+      static const PropSet kFlex = {
           "width",       "height",   "flexGrow",  "opacity", "visible", "gap",     "padding",
           "paddingH",    "paddingV", "align",     "justify", "fill",    "radius",  "border",
-          "borderWidth", "minWidth", "minHeight", "onClick", "onHover", "tooltip", "clip"
+          "borderWidth", "minWidth", "minHeight", "onClick", "onHover", "tooltip", "clip",
       };
-      static const std::unordered_set<std::string> kBox = {"width",   "height",  "flexGrow", "opacity",     "visible",
-                                                           "fill",    "radius",  "border",   "borderWidth", "softness",
-                                                           "onClick", "onHover", "tooltip"};
-      static const std::unordered_set<std::string> kLabel = {"width",      "height",   "flexGrow", "opacity",
-                                                             "visible",    "text",     "fontSize", "color",
-                                                             "fontWeight", "maxWidth", "maxLines", "textAlign",
-                                                             "fontFamily", "baseline", "shadow"};
-      static const std::unordered_set<std::string> kFillLabel = {"width",       "height",   "flexGrow",  "opacity",
-                                                                 "visible",     "text",     "fontSize",  "color",
-                                                                 "fontWeight",  "maxWidth", "textAlign", "fontFamily",
-                                                                 "baseline",    "shadow",   "fillColor", "fillRanges",
-                                                                 "fillProgress"};
-      static const std::unordered_set<std::string> kGlyph = {"width",   "height", "flexGrow", "opacity",
-                                                             "visible", "name",   "size",     "color"};
-      static const std::unordered_set<std::string> kImage = {"width",   "height",  "flexGrow", "opacity", "visible",
-                                                             "path",    "radius",  "fit",      "border",  "borderWidth",
-                                                             "onClick", "onHover", "tooltip"};
-      static const std::unordered_set<std::string> kPixelStream = {
-          "width",        "height",        "flexGrow",      "opacity",       "visible",     "path",
-          "radius",       "fit",           "onPointerMove", "onPointerDown", "onPointerUp", "onPointerCancel",
-          "onRightClick", "onMiddleClick", "onScroll",      "onTextInput",   "onKeyEvent",
-      };
-      static const std::unordered_set<std::string> kColorPicker = {
-          "width",  "flexGrow", "opacity", "visible",  "value",       "alpha",
-          "inputs", "swatches", "enabled", "onChange", "onChangeEnd",
-      };
-      static const std::unordered_set<std::string> kSeparator = {"width",   "height",  "flexGrow",
-                                                                 "opacity", "visible", "thickness",
-                                                                 "color",   "spacing", "orientation"};
-      static const std::unordered_set<std::string> kProgress = {"width",   "height",   "flexGrow",   "opacity",
-                                                                "visible", "progress", "fill",       "track",
-                                                                "radius",  "marker",   "markerColor"};
-      static const std::unordered_set<std::string> kRing = {"width",    "height", "flexGrow", "opacity",  "visible",
-                                                            "progress", "fill",   "track",    "thickness"};
-      static const std::unordered_set<std::string> kButton = {"width",       "height",  "flexGrow",     "opacity",
-                                                              "visible",     "text",    "glyph",        "fontSize",
-                                                              "glyphSize",   "variant", "contentAlign", "enabled",
-                                                              "selected",    "onClick", "onRightClick", "tooltip",
-                                                              "controlSize", "onHover"};
-      static const std::unordered_set<std::string> kGraph = {
-          "width", "height", "flexGrow",  "opacity",     "visible",       "values",        "values2",
-          "color", "color2", "lineWidth", "fillOpacity", "onPointerMove", "onPointerLeave"
-      };
-      static const std::unordered_set<std::string> kInput = {"width",       "height",   "flexGrow",    "opacity",
-                                                             "visible",     "value",    "placeholder", "fontSize",
-                                                             "enabled",     "password", "multiline",   "focus",
-                                                             "onChange",    "onSubmit", "controlSize", "submitOnEnter",
-                                                             "frameVisible"};
-      static const std::unordered_set<std::string> kMarkdown = {"width",   "height",  "flexGrow",
-                                                                "opacity", "visible", "text"};
-      static const std::unordered_set<std::string> kSelect = {"width",       "height",   "flexGrow",      "opacity",
-                                                              "visible",     "options",  "selectedIndex", "enabled",
-                                                              "placeholder", "onChange", "controlSize"};
-      static const std::unordered_set<std::string> kSegmented = {"width",         "height",  "flexGrow",
-                                                                 "opacity",       "visible", "options",
-                                                                 "selectedIndex", "enabled", "onChange"};
-      static const std::unordered_set<std::string> kSlider = {"width",      "height",  "flexGrow", "opacity",
-                                                              "visible",    "min",     "max",      "step",
-                                                              "value",      "enabled", "onChange", "onDragEnd",
-                                                              "controlSize"};
-      static const std::unordered_set<std::string> kToggle = {"width",   "height",  "flexGrow", "opacity",
-                                                              "visible", "checked", "enabled",  "onChange"};
-      static const std::unordered_set<std::string> kScroll = {
-          "width",   "height",        "flexGrow", "opacity",           "visible",  "fill",     "radius",
-          "border",  "borderWidth",   "gap",      "padding",           "paddingH", "paddingV", "align",
-          "justify", "stickToBottom", "onScroll", "scrollToBottomRev", "revealKey"
-      };
-      static const std::unordered_set<std::string> kDragSource = {
-          "width",           "height",         "flexGrow",   "opacity",  "visible", "gap",     "padding",
-          "paddingH",        "paddingV",       "align",      "justify",  "fill",    "radius",  "border",
-          "borderWidth",     "minWidth",       "minHeight",  "dragType", "payload", "enabled", "tooltip",
-          "previewAncestor", "liftFromLayout", "grabCursor", "onClick",  "clip"
-      };
-      static const std::unordered_set<std::string> kDropZone = {
-          "width",       "height",       "flexGrow",  "opacity", "visible",   "gap",    "padding",
-          "paddingH",    "paddingV",     "align",     "justify", "fill",      "radius", "border",
-          "borderWidth", "minWidth",     "minHeight", "accepts", "value",     "onDrop", "direction",
-          "enabled",     "expandOnDrag", "hitSlop",   "clip",    "dropOffset"
+      static const std::unordered_map<std::string_view, PropSet> kByType = {
+          {"box",
+           {"width", "height", "flexGrow", "opacity", "visible", "fill", "radius", "border", "borderWidth", "softness",
+            "onClick", "onHover", "tooltip"}},
+          {"label",
+           {"width", "height", "flexGrow", "opacity", "visible", "text", "fontSize", "color", "fontWeight", "maxWidth",
+            "maxLines", "textAlign", "fontFamily", "baseline", "shadow"}},
+          {"fill_label",
+           {"width", "height", "flexGrow", "opacity", "visible", "text", "fontSize", "color", "fontWeight", "maxWidth",
+            "textAlign", "fontFamily", "baseline", "shadow", "fillColor", "fillRanges", "fillProgress"}},
+          {"glyph", {"width", "height", "flexGrow", "opacity", "visible", "name", "size", "color"}},
+          {"image",
+           {"width", "height", "flexGrow", "opacity", "visible", "path", "radius", "fit", "border", "borderWidth",
+            "onClick", "onHover", "tooltip"}},
+          {"pixel_stream",
+           {"width", "height", "flexGrow", "opacity", "visible", "path", "radius", "fit", "onPointerMove",
+            "onPointerDown", "onPointerUp", "onPointerCancel", "onRightClick", "onMiddleClick", "onScroll",
+            "onTextInput", "onKeyEvent"}},
+          {"color_picker",
+           {"width", "flexGrow", "opacity", "visible", "value", "alpha", "inputs", "swatches", "enabled", "onChange",
+            "onChangeEnd"}},
+          {"separator",
+           {"width", "height", "flexGrow", "opacity", "visible", "thickness", "color", "spacing", "orientation"}},
+          {"progress",
+           {"width", "height", "flexGrow", "opacity", "visible", "progress", "fill", "track", "radius", "marker",
+            "markerColor"}},
+          {"ring", {"width", "height", "flexGrow", "opacity", "visible", "progress", "fill", "track", "thickness"}},
+          {"button",
+           {"width", "height", "flexGrow", "opacity", "visible", "text", "glyph", "fontSize", "glyphSize", "variant",
+            "contentAlign", "enabled", "selected", "onClick", "onRightClick", "tooltip", "controlSize", "onHover"}},
+          {"graph",
+           {"width", "height", "flexGrow", "opacity", "visible", "values", "values2", "color", "color2", "lineWidth",
+            "fillOpacity", "onPointerMove", "onPointerLeave"}},
+          {"input",
+           {"width", "height", "flexGrow", "opacity", "visible", "value", "placeholder", "fontSize", "enabled",
+            "password", "multiline", "focus", "onChange", "onSubmit", "controlSize", "submitOnEnter", "frameVisible"}},
+          {"markdown", {"width", "height", "flexGrow", "opacity", "visible", "text"}},
+          {"select",
+           {"width", "height", "flexGrow", "opacity", "visible", "options", "selectedIndex", "enabled", "placeholder",
+            "onChange", "controlSize"}},
+          {"segmented",
+           {"width", "height", "flexGrow", "opacity", "visible", "options", "selectedIndex", "enabled", "onChange"}},
+          {"slider",
+           {"width", "height", "flexGrow", "opacity", "visible", "min", "max", "step", "value", "enabled", "onChange",
+            "onDragEnd", "controlSize"}},
+          {"toggle", {"width", "height", "flexGrow", "opacity", "visible", "checked", "enabled", "onChange"}},
+          {"scroll",
+           {"width", "height", "flexGrow", "opacity", "visible", "fill", "radius", "border", "borderWidth", "gap",
+            "padding", "paddingH", "paddingV", "align", "justify", "stickToBottom", "onScroll", "scrollToBottomRev",
+            "revealKey"}},
+          {"drag_source",
+           {"width", "height", "flexGrow", "opacity", "visible", "gap", "padding", "paddingH", "paddingV", "align",
+            "justify", "fill", "radius", "border", "borderWidth", "minWidth", "minHeight", "dragType", "payload",
+            "enabled", "tooltip", "previewAncestor", "liftFromLayout", "grabCursor", "onClick", "clip"}},
+          {"drop_zone",
+           {"width", "height", "flexGrow", "opacity", "visible", "gap", "padding", "paddingH", "paddingV", "align",
+            "justify", "fill", "radius", "border", "borderWidth", "minWidth", "minHeight", "accepts", "value", "onDrop",
+            "direction", "enabled", "expandOnDrag", "hitSlop", "clip", "dropOffset"}},
       };
 
       if (type == "column" || type == "row") {
         return kFlex;
       }
-      if (type == "box") {
-        return kBox;
-      }
-      if (type == "label") {
-        return kLabel;
-      }
-      if (type == "fill_label") {
-        return kFillLabel;
-      }
-      if (type == "glyph") {
-        return kGlyph;
-      }
-      if (type == "image") {
-        return kImage;
-      }
-      if (type == "pixel_stream") {
-        return kPixelStream;
-      }
-      if (type == "color_picker") {
-        return kColorPicker;
-      }
-      if (type == "separator") {
-        return kSeparator;
-      }
-      if (type == "progress") {
-        return kProgress;
-      }
-      if (type == "ring") {
-        return kRing;
-      }
-      if (type == "button") {
-        return kButton;
-      }
-      if (type == "graph") {
-        return kGraph;
-      }
-      if (type == "input") {
-        return kInput;
-      }
-      if (type == "markdown") {
-        return kMarkdown;
-      }
-      if (type == "select") {
-        return kSelect;
-      }
-      if (type == "segmented") {
-        return kSegmented;
-      }
-      if (type == "slider") {
-        return kSlider;
-      }
-      if (type == "toggle") {
-        return kToggle;
-      }
-      if (type == "scroll") {
-        return kScroll;
-      }
-      if (type == "drag_source") {
-        return kDragSource;
-      }
-      if (type == "drop_zone") {
-        return kDropZone;
+      if (const auto it = kByType.find(type); it != kByType.end()) {
+        return it->second;
       }
       return kCommon;
     }

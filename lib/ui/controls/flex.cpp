@@ -115,9 +115,7 @@ namespace {
 
 } // namespace
 
-Flex::Flex() {
-  m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
-}
+Flex::Flex() = default;
 
 void Flex::setSize(float width, float height) {
   if (!m_sizingFromLayout && !arrangingByLayout()) {
@@ -428,6 +426,7 @@ void Flex::ensureBackground() {
   m_background->setZIndex(-1);
   m_background->setParticipatesInLayout(false);
   m_background->setFrameSize(width(), height());
+  m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
   applyPalette();
 }
 
