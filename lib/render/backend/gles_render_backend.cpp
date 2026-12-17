@@ -493,19 +493,26 @@ int GlesRenderBackend::maxTextureSize() {
   return m_maxTextureSize;
 }
 
-void GlesRenderBackend::drawFullscreenQuad(const ShaderProgram& program) {
-  const GLint posAttr = glGetAttribLocation(program.id(), "a_position");
+GLuint GlesRenderBackend::ensureUnitQuadVbo() {
+  if (m_unitQuadVbo == 0) {
+    static constexpr GLfloat kUnitQuad[12] = {
+        0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
+    };
+    glGenBuffers(1, &m_unitQuadVbo);
+    if (m_unitQuadVbo != 0) {
+      glBindBuffer(GL_ARRAY_BUFFER, m_unitQuadVbo);
+      glBufferData(GL_ARRAY_BUFFER, sizeof(kUnitQuad), kUnitQuad, GL_STATIC_DRAW);
+      glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+  }
+  return m_unitQuadVbo;
+}
+
+void GlesRenderBackend::drawFullscreenQuad(GLint posAttr) {
   if (posAttr < 0) {
     return;
   }
-
-  static constexpr float kQuad[] = {
-      0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
-  };
-  glVertexAttribPointer(static_cast<GLuint>(posAttr), 2, GL_FLOAT, GL_FALSE, 0, kQuad);
-  glEnableVertexAttribArray(static_cast<GLuint>(posAttr));
-  glDrawArrays(GL_TRIANGLES, 0, 6);
-  glDisableVertexAttribArray(static_cast<GLuint>(posAttr));
+  drawUnitQuad(posAttr, ensureUnitQuadVbo());
 }
 
 void GlesRenderBackend::setScissor(RenderScissor scissor) {
@@ -540,7 +547,7 @@ void GlesRenderBackend::drawRect(
     const Mat3& transform
 ) {
   m_rectProgram.ensureInitialized();
-  m_rectProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform);
+  m_rectProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform, ensureUnitQuadVbo());
 }
 
 void GlesRenderBackend::drawImage(const RenderImageDraw& draw) {
@@ -576,7 +583,7 @@ void GlesRenderBackend::drawSpinner(
     float surfaceWidth, float surfaceHeight, float width, float height, const SpinnerStyle& style, const Mat3& transform
 ) {
   m_spinnerProgram.ensureInitialized();
-  m_spinnerProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform);
+  m_spinnerProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform, ensureUnitQuadVbo());
 }
 
 void GlesRenderBackend::drawFullscreenTexture(TextureId texture, bool flipY) {
@@ -589,19 +596,16 @@ void GlesRenderBackend::drawFullscreenTexture(TextureId texture, bool flipY) {
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texture.value()));
 
-  const GLint textureLoc = glGetUniformLocation(m_fullscreenTextureProgram.id(), "u_texture");
-  const GLint flipLoc = glGetUniformLocation(m_fullscreenTextureProgram.id(), "u_flipY");
-  glUniform1i(textureLoc, 0);
-  glUniform1f(flipLoc, flipY ? 1.0F : 0.0F);
-  drawFullscreenQuad(m_fullscreenTextureProgram);
+  glUniform1i(m_fullscreenTextureSamplerLoc, 0);
+  glUniform1f(m_fullscreenTextureFlipLoc, flipY ? 1.0F : 0.0F);
+  drawFullscreenQuad(m_fullscreenTexturePosLoc);
 }
 
 void GlesRenderBackend::drawFullscreenTint(Color color) {
   ensureFullscreenTintProgram();
   glUseProgram(m_fullscreenTintProgram.id());
-  const GLint colorLoc = glGetUniformLocation(m_fullscreenTintProgram.id(), "u_color");
-  glUniform4f(colorLoc, color.r, color.g, color.b, color.a);
-  drawFullscreenQuad(m_fullscreenTintProgram);
+  glUniform4f(m_fullscreenTintColorLoc, color.r, color.g, color.b, color.a);
+  drawFullscreenQuad(m_fullscreenTintPosLoc);
 }
 
 void GlesRenderBackend::drawFramebufferBlur(
@@ -612,41 +616,61 @@ void GlesRenderBackend::drawFramebufferBlur(
   }
 
   m_blurProgram.ensureInitialized();
-  m_blurProgram.draw(sourceTexture, width, height, directionX, directionY, radius);
+  m_blurProgram.draw(sourceTexture, width, height, directionX, directionY, radius, ensureUnitQuadVbo());
 }
 
 void GlesRenderBackend::ensureFullscreenTextureProgram() {
   if (!m_fullscreenTextureProgram.isValid()) {
     m_fullscreenTextureProgram.create(kFullscreenVertexShader, kFullscreenTextureFragmentShader);
+    m_fullscreenTexturePosLoc = glGetAttribLocation(m_fullscreenTextureProgram.id(), "a_position");
+    m_fullscreenTextureSamplerLoc = glGetUniformLocation(m_fullscreenTextureProgram.id(), "u_texture");
+    m_fullscreenTextureFlipLoc = glGetUniformLocation(m_fullscreenTextureProgram.id(), "u_flipY");
   }
 }
 
 void GlesRenderBackend::ensureFullscreenTintProgram() {
   if (!m_fullscreenTintProgram.isValid()) {
     m_fullscreenTintProgram.create(kFullscreenVertexShader, kFullscreenTintFragmentShader);
+    m_fullscreenTintPosLoc = glGetAttribLocation(m_fullscreenTintProgram.id(), "a_position");
+    m_fullscreenTintColorLoc = glGetUniformLocation(m_fullscreenTintProgram.id(), "u_color");
   }
 }
 
 void GlesRenderBackend::destroyGpuObjects() {
+  if (m_unitQuadVbo != 0) {
+    glDeleteBuffers(1, &m_unitQuadVbo);
+    m_unitQuadVbo = 0;
+  }
   m_rectProgram.destroy();
   m_imageProgram.destroy();
   m_glyphProgram.destroy();
   m_spinnerProgram.destroy();
   m_blurProgram.destroy();
   m_fullscreenTextureProgram.destroy();
+  m_fullscreenTexturePosLoc = -1;
+  m_fullscreenTextureSamplerLoc = -1;
+  m_fullscreenTextureFlipLoc = -1;
   m_fullscreenTintProgram.destroy();
+  m_fullscreenTintPosLoc = -1;
+  m_fullscreenTintColorLoc = -1;
   destroyExtensions();
   m_textureManager.cleanup();
 }
 
 void GlesRenderBackend::abandonGpuObjects() noexcept {
+  m_unitQuadVbo = 0;
   m_rectProgram.abandon();
   m_imageProgram.abandon();
   m_glyphProgram.abandon();
   m_spinnerProgram.abandon();
   m_blurProgram.abandon();
   m_fullscreenTextureProgram.abandon();
+  m_fullscreenTexturePosLoc = -1;
+  m_fullscreenTextureSamplerLoc = -1;
+  m_fullscreenTextureFlipLoc = -1;
   m_fullscreenTintProgram.abandon();
+  m_fullscreenTintPosLoc = -1;
+  m_fullscreenTintColorLoc = -1;
   abandonExtensions();
 }
 

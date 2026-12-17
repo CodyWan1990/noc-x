@@ -504,15 +504,11 @@ void RectProgram::abandon() noexcept { m_program.abandon(); }
 
 void RectProgram::draw(
     float surfaceWidth, float surfaceHeight, float width, float height, const RoundedRectStyle& style,
-    const Mat3& transform
+    const Mat3& transform, GLuint unitQuadVbo
 ) const {
   if (!m_program.isValid() || width <= 0.0F || height <= 0.0F) {
     return;
   }
-
-  const std::array<GLfloat, 12> vertices = {
-      0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
-  };
 
   const float padding = std::max(style.borderWidth + style.softness + 2.0F, 2.0F);
   const float quadWidth = width + padding * 2.0F;
@@ -587,9 +583,5 @@ void RectProgram::draw(
     );
   }
   glUniformMatrix3fv(m_transformLocation, 1, GL_FALSE, quadTransform.m.data());
-  const auto posAttr = static_cast<GLuint>(m_positionLocation);
-  glVertexAttribPointer(posAttr, 2, GL_FLOAT, GL_FALSE, 0, vertices.data());
-  glEnableVertexAttribArray(posAttr);
-  glDrawArrays(GL_TRIANGLES, 0, 6);
-  glDisableVertexAttribArray(posAttr);
+  drawUnitQuad(m_positionLocation, unitQuadVbo);
 }

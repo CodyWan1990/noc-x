@@ -63,7 +63,8 @@ public:
   TextureManager& textureManager() override { return m_textureManager; }
 
 private:
-  void drawFullscreenQuad(const ShaderProgram& program);
+  GLuint ensureUnitQuadVbo();
+  void drawFullscreenQuad(GLint posAttr);
   void ensureFullscreenTextureProgram();
   void ensureFullscreenTintProgram();
   void destroyGpuObjects();
@@ -87,5 +88,11 @@ private:
   SpinnerProgram m_spinnerProgram;
   BlurProgram m_blurProgram;
   ShaderProgram m_fullscreenTextureProgram;
+  GLint m_fullscreenTexturePosLoc = -1;
+  GLint m_fullscreenTextureSamplerLoc = -1;
+  GLint m_fullscreenTextureFlipLoc = -1;
   ShaderProgram m_fullscreenTintProgram;
+  GLint m_fullscreenTintPosLoc = -1;
+  GLint m_fullscreenTintColorLoc = -1;
+  GLuint m_unitQuadVbo = 0;
 };

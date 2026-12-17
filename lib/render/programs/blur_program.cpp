@@ -70,15 +70,12 @@ void BlurProgram::destroy() { m_program.destroy(); }
 void BlurProgram::abandon() noexcept { m_program.abandon(); }
 
 void BlurProgram::draw(
-    TextureId srcTex, std::uint32_t width, std::uint32_t height, float dirX, float dirY, float radius
+    TextureId srcTex, std::uint32_t width, std::uint32_t height, float dirX, float dirY, float radius,
+    GLuint unitQuadVbo
 ) const {
   if (!m_program.isValid() || srcTex == 0) {
     return;
   }
-
-  static constexpr float kQuad[] = {
-      0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
-  };
 
   glUseProgram(m_program.id());
 
@@ -90,11 +87,7 @@ void BlurProgram::draw(
   glUniform2f(m_directionLoc, dirX, dirY);
   glUniform1f(m_radiusLoc, radius);
 
-  auto posAttr = static_cast<GLuint>(m_posLoc);
-  glVertexAttribPointer(posAttr, 2, GL_FLOAT, GL_FALSE, 0, kQuad);
-  glEnableVertexAttribArray(posAttr);
-  glDrawArrays(GL_TRIANGLES, 0, 6);
-  glDisableVertexAttribArray(posAttr);
+  drawUnitQuad(m_posLoc, unitQuadVbo);
 
   glActiveTexture(GL_TEXTURE0);
 }

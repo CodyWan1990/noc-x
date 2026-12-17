@@ -2015,7 +2015,6 @@ void AudioTab::rebuildProgramVolumes(Renderer& renderer) {
   const float scale = contentScale();
   const float sliderMax = sliderMaxPercent() / 100.0F;
   const float sliderMaxAbs = std::abs(sliderMax - m_lastProgramSliderMax);
-  const std::vector<MprisPlayerInfo> players = allMprisPlayers(m_mpris);
 
   auto identityKey = [](const std::vector<AudioNode>& devices) -> std::string {
     std::string key;
@@ -2062,6 +2061,7 @@ void AudioTab::rebuildProgramVolumes(Renderer& renderer) {
         i18n::tr("control-center.audio.no-application-audio-body"), scale
     );
   } else {
+    const std::vector<MprisPlayerInfo> players = allMprisPlayers(m_mpris);
     for (const auto& sink : sortedDevices(state.programOutputs)) {
       const MprisPlayerInfo* player = findMatchingPlayer(players, sink, sink.applicationName);
       auto row = std::make_unique<ProgramVolumeRow>(

@@ -24,7 +24,6 @@
 #include "display_connection.h"
 #include "scripting/plugin_manifest.h"
 #include "scripting/plugin_registry.h"
-#include "shell/bar/widgets/idle_inhibitor_widget.h"
 #include "shell/bar/widgets/keyboard_layout_widget.h"
 #include "shell/bar/widgets/keyboard_layout_widget_definition.h"
 #include "shell/bar/widgets/lock_keys_widget.h"
@@ -33,11 +32,9 @@
 #include "shell/bar/widgets/media_widget_definition.h"
 #include "shell/bar/widgets/network_widget.h"
 #include "shell/bar/widgets/network_widget_definition.h"
-#include "shell/bar/widgets/nightlight_widget.h"
 #include "shell/bar/widgets/notification_widget.h"
 #include "shell/bar/widgets/notification_widget_definition.h"
 #include "shell/bar/widgets/plugin_widget.h"
-#include "shell/bar/widgets/power_profile_widget.h"
 #include "shell/bar/widgets/privacy_widget.h"
 #include "shell/bar/widgets/privacy_widget_definition.h"
 #include "shell/bar/widgets/screenshot_widget.h"
@@ -45,6 +42,7 @@
 #include "shell/bar/widgets/spacer_widget.h"
 #include "shell/bar/widgets/spacer_widget_definition.h"
 #include "shell/bar/widgets/static_icon_widget.h"
+#include "shell/bar/widgets/status_glyph_widget.h"
 #include "shell/bar/widgets/sysmon_widget.h"
 #include "shell/bar/widgets/sysmon_widget_definition.h"
 #include "shell/bar/widgets/taskbar_widget.h"
@@ -52,7 +50,6 @@
 #include "shell/bar/widgets/test_widget.h"
 #include "shell/bar/widgets/text_widget.h"
 #include "shell/bar/widgets/text_widget_definition.h"
-#include "shell/bar/widgets/theme_mode_widget.h"
 #include "shell/bar/widgets/tray_widget.h"
 #include "shell/bar/widgets/tray_widget_definition.h"
 #include "shell/bar/widgets/volume_widget.h"
@@ -74,10 +71,13 @@
 namespace {
   constexpr Logger kLog("shell");
 
-  template <typename T, typename... Args> std::unique_ptr<Widget> createWidget(float contentScale, Args&&... args) {
-    auto widget = std::make_unique<T>(std::forward<Args>(args)...);
+  std::unique_ptr<Widget> scaleWidget(float contentScale, std::unique_ptr<Widget> widget) {
     widget->setContentScale(contentScale);
     return widget;
+  }
+
+  template <typename T, typename... Args> std::unique_ptr<Widget> createWidget(float contentScale, Args&&... args) {
+    return scaleWidget(contentScale, std::make_unique<T>(std::forward<Args>(args)...));
   }
 
 } // namespace
@@ -172,7 +172,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
             );
           }},
       {"caffeine", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
-            return createWidget<IdleInhibitorWidget>(context.contentScale, f.m_idleInhibitor);
+            return scaleWidget(context.contentScale, makeIdleInhibitorWidget(f.m_idleInhibitor));
           }},
       {"clipboard", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
             if (!f.m_config.shell.clipboardEnabled) {
@@ -249,7 +249,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
             );
           }},
       {"nightlight", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
-            return createWidget<NightLightWidget>(context.contentScale, f.m_nightLight);
+            return scaleWidget(context.contentScale, makeNightLightWidget(f.m_nightLight));
           }},
       {"notifications", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
             return createWidget<NotificationWidget>(
@@ -258,7 +258,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
             );
           }},
       {"power_profile", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
-            return createWidget<PowerProfileWidget>(context.contentScale, f.m_powerProfiles);
+            return scaleWidget(context.contentScale, makePowerProfileWidget(f.m_powerProfiles));
           }},
       {"privacy", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
             return createWidget<PrivacyWidget>(
@@ -324,7 +324,7 @@ std::unique_ptr<Widget> WidgetFactory::create(
             );
           }},
       {"theme_mode", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
-            return createWidget<ThemeModeWidget>(context.contentScale, f.m_themeService);
+            return scaleWidget(context.contentScale, makeThemeModeWidget(f.m_themeService));
           }},
       {"tray", [](const WidgetFactory& f, const BuiltinWidgetContext& context) {
             return createWidget<TrayWidget>(
