@@ -310,6 +310,7 @@ static GLuint gl_average_texture_color(struct gl_data *gd, struct gl_texture *im
 	GLuint result_texture = _gl_average_texture_color(
 	    img->texture, img->auxiliary_texture[0], img->auxiliary_texture[1],
 	    gd->temp_fbo, img->width, img->height);
+	gd->temp_fbo_tex = 0;
 
 	// Cleanup vertex attributes
 	glDisableVertexAttribArray(vert_coord_loc);
@@ -429,7 +430,7 @@ gl_blit_inner(struct gl_data *gd, GLuint target_fbo, int nrects, GLfloat *coord,
 		default: assert(false);
 		}
 	}
-	gl_check_err();
+	gl_check_err_debug();
 
 	// log_trace("Draw: %d, %d, %d, %d -> %d, %d (%d, %d) z %d\n",
 	//          x, y, width, height, dx, dy, ptex->width, ptex->height, z);
@@ -454,11 +455,6 @@ gl_blit_inner(struct gl_data *gd, GLuint target_fbo, int nrects, GLfloat *coord,
 	glDisableVertexAttribArray(vert_coord_loc);
 	glDisableVertexAttribArray(vert_in_texcoord_loc);
 
-	// Invalidate buffer data
-	glBufferData(GL_ARRAY_BUFFER, vert_attribs->stride * nrects * 4, NULL, GL_STREAM_DRAW);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, (long)sizeof(*indices) * nrects * 6, NULL,
-	             GL_STREAM_DRAW);
-
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 	glBindVertexArray(0);
@@ -474,7 +470,7 @@ gl_blit_inner(struct gl_data *gd, GLuint target_fbo, int nrects, GLfloat *coord,
 
 	glUseProgram(0);
 
-	gl_check_err();
+	gl_check_err_debug();
 }
 
 void gl_mask_rects_to_coords(ivec2 origin, int nrects, const rect_t *rects, vec2 scale,
@@ -529,6 +525,7 @@ static inline void gl_y_flip_texture(int nrects, GLfloat *coord, GLint texture_h
 /// shader, and uniforms.
 static int
 gl_lower_blit_args(struct gl_data *gd, ivec2 origin, const struct backend_blit_args *args,
+                   GLfloat *stack_coord, GLuint *stack_indices, int stack_capacity,
                    GLfloat **coord, GLuint **indices, struct gl_shader **shader,
                    struct gl_uniform_value *uniforms) {
 	auto img = (struct gl_texture *)args->source_image;
@@ -539,8 +536,13 @@ gl_lower_blit_args(struct gl_data *gd, ivec2 origin, const struct backend_blit_a
 		// Nothing to paint
 		return 0;
 	}
-	*coord = ccalloc(nrects * 16, GLfloat);
-	*indices = ccalloc(nrects * 6, GLuint);
+	if (nrects <= stack_capacity) {
+		*coord = stack_coord;
+		*indices = stack_indices;
+	} else {
+		*coord = ccalloc(nrects * 16, GLfloat);
+		*indices = ccalloc(nrects * 6, GLuint);
+	}
 	gl_mask_rects_to_coords(origin, nrects, rects, args->scale, *coord, *indices);
 	if (!img->y_inverted) {
 		gl_y_flip_texture(nrects, *coord, img->height);
@@ -624,12 +626,14 @@ bool gl_blit(backend_t *base, ivec2 origin, image_handle target_,
 		return false;
 	}
 
+	GLfloat stack_coord[16 * 16];
+	GLuint stack_indices[16 * 6];
 	GLfloat *coord;
 	GLuint *indices;
 	struct gl_shader *shader;
 	struct gl_uniform_value uniforms[NUMBER_OF_UNIFORMS] = {};
-	int nrects =
-	    gl_lower_blit_args(gd, origin, args, &coord, &indices, &shader, uniforms);
+	int nrects = gl_lower_blit_args(gd, origin, args, stack_coord, stack_indices, 16,
+	                                &coord, &indices, &shader, uniforms);
 	if (nrects == 0) {
 		return true;
 	}
@@ -645,8 +649,10 @@ bool gl_blit(backend_t *base, ivec2 origin, image_handle target_,
 	gl_blit_inner(gd, fbo, nrects, coord, indices, &gl_blit_vertex_attribs, shader,
 	              NUMBER_OF_UNIFORMS, uniforms);
 
-	free(indices);
-	free(coord);
+	if (indices != stack_indices) {
+		free(indices);
+		free(coord);
+	}
 	return true;
 }
 
@@ -671,7 +677,7 @@ static bool gl_copy_area_blit_fbo(struct gl_data *gd, ivec2 origin, image_handle
 		    GL_COLOR_BUFFER_BIT, GL_NEAREST);
 		// clang-format on
 	}
-	gl_check_err();
+	gl_check_err_debug();
 	return true;
 }
 
@@ -689,8 +695,10 @@ static bool gl_copy_area_draw(struct gl_data *gd, ivec2 origin,
 		return true;
 	}
 
-	auto coord = ccalloc(16 * nrects, GLfloat);
-	auto indices = ccalloc(6 * nrects, GLuint);
+	GLfloat stack_coord[16 * 16];
+	GLuint stack_indices[16 * 6];
+	GLfloat *coord = nrects <= 16 ? stack_coord : ccalloc(16 * nrects, GLfloat);
+	GLuint *indices = nrects <= 16 ? stack_indices : ccalloc(6 * nrects, GLuint);
 	gl_mask_rects_to_coords(origin, nrects, rects, SCALE_IDENTITY, coord, indices);
 	if (!target->y_inverted) {
 		gl_y_flip_target(nrects, coord, target->height);
@@ -704,8 +712,10 @@ static bool gl_copy_area_draw(struct gl_data *gd, ivec2 origin,
 	glBlendFunc(GL_ONE, GL_ZERO);
 	gl_blit_inner(gd, fbo, nrects, coord, indices, &gl_blit_vertex_attribs, shader,
 	              ARR_SIZE(uniforms), uniforms);
-	free(indices);
-	free(coord);
+	if (indices != stack_indices) {
+		free(indices);
+		free(coord);
+	}
 	return true;
 }
 
@@ -801,10 +811,13 @@ xcb_pixmap_t gl_release_image(backend_t *base, image_handle image) {
 	}
 	assert(inner->user_data == NULL);
 
+	if (gd->temp_fbo_tex == inner->texture) {
+		gd->temp_fbo_tex = 0;
+	}
 	glDeleteTextures(1, &inner->texture);
 	glDeleteTextures(2, inner->auxiliary_texture);
 	free(inner);
-	gl_check_err();
+	gl_check_err_debug();
 	return pixmap;
 }
 
@@ -1320,8 +1333,10 @@ bool gl_apply_alpha(backend_t *base, image_handle target, double alpha, const re
 	int nrects;
 	const rect_t *rect = pixman_region32_rectangles(reg_op, &nrects);
 
-	auto coord = ccalloc(nrects * 16, GLfloat);
-	auto indices = ccalloc(nrects * 6, GLuint);
+	GLfloat stack_coord[16 * 16];
+	GLuint stack_indices[16 * 6];
+	GLfloat *coord = nrects <= 16 ? stack_coord : ccalloc(nrects * 16, GLfloat);
+	GLuint *indices = nrects <= 16 ? stack_indices : ccalloc(nrects * 6, GLuint);
 
 	struct gl_uniform_value uniforms[] = {
 	    [UNIFORM_COLOR_LOC] = {.type = GL_FLOAT_VEC4, .f4 = {0, 0, 0, 0}},
@@ -1329,10 +1344,12 @@ bool gl_apply_alpha(backend_t *base, image_handle target, double alpha, const re
 	gl_mask_rects_to_coords_simple(nrects, rect, coord, indices);
 	gl_blit_inner(gd, gd->temp_fbo, nrects, coord, indices, &vertex_attribs,
 	              &gd->fill_shader, ARR_SIZE(uniforms), uniforms);
-	free(indices);
-	free(coord);
+	if (indices != stack_indices) {
+		free(indices);
+		free(coord);
+	}
 
-	gl_check_err();
+	gl_check_err_debug();
 	glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 	return true;
@@ -1352,7 +1369,7 @@ bool gl_last_render_time(backend_t *base, struct timespec *ts) {
 	                      GL_QUERY_RESULT, &time);
 	ts->tv_sec = (long)(time / 1000000000);
 	ts->tv_nsec = (long)(time % 1000000000);
-	gl_check_err();
+	gl_check_err_debug();
 	return true;
 }
 

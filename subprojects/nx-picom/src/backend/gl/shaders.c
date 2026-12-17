@@ -159,29 +159,39 @@ const char blit_shader_glsl[] = GLSL(330,
 	}
 
 	vec4 default_post_processing(vec4 c) {
-		vec4 border_color = texture(tex, vec2(0.0, 0.5));
 		if (invert_color) {
 			c = vec4(c.aaa - c.rgb, c.a);
-			border_color = vec4(border_color.aaa - border_color.rgb, border_color.a);
 		}
 		c = c * tint;
-		border_color = border_color * tint;
 
-		vec3 rgb_brightness = texelFetch(brightness, ivec2(0, 0), 0).rgb;
-		// Ref: https://en.wikipedia.org/wiki/Relative_luminance
-		float brightness = rgb_brightness.r * 0.21 +
-		                   rgb_brightness.g * 0.72 +
-		                   rgb_brightness.b * 0.07;
-		if (brightness > max_brightness) {
-			c.rgb = c.rgb * (max_brightness / brightness);
-			border_color.rgb = border_color.rgb * (max_brightness / brightness);
+		float brightness_scale = 1.0f;
+		if (max_brightness < 1.0f) {
+			vec3 rgb_brightness = texelFetch(brightness, ivec2(0, 0), 0).rgb;
+			// Ref: https://en.wikipedia.org/wiki/Relative_luminance
+			float luma = rgb_brightness.r * 0.21 +
+			             rgb_brightness.g * 0.72 +
+			             rgb_brightness.b * 0.07;
+			if (luma > max_brightness) {
+				brightness_scale = max_brightness / luma;
+				c.rgb = c.rgb * brightness_scale;
+			}
 		}
 
 		if (corner_radius != 0) {
-			// Rim color is the color of the outer rim of the window, if there is no
-			// border, it's the color of the window itself, otherwise it's the border.
-			// Using mix() to avoid a branch here.
-			vec4 rim_color = mix(c, border_color, clamp(border_width, 0.0f, 1.0f));
+			vec4 border_color = c;
+			vec4 rim_color = c;
+			if (border_width > 0.0f) {
+				border_color = texture(tex, vec2(0.0, 0.5));
+				if (invert_color) {
+					border_color = vec4(border_color.aaa - border_color.rgb, border_color.a);
+				}
+				border_color = border_color * tint;
+				border_color.rgb = border_color.rgb * brightness_scale;
+				// Rim color is the color of the outer rim of the window, if there is no
+				// border, it's the color of the window itself, otherwise it's the border.
+				// Using mix() to avoid a branch here.
+				rim_color = mix(c, border_color, clamp(border_width, 0.0f, 1.0f));
+			}
 
 			vec2 outer_size = effective_size;
 			vec2 inner_size = outer_size - vec2(corner_radius) * 2.0f;
@@ -197,7 +207,7 @@ const char blit_shader_glsl[] = GLSL(330,
 			// Add a small number to sdf.y to avoid 0/0
 			if (rect_distance > 0.0f) {
 				c = (1.0f - clamp(rect_distance, 0.0f, sdf.y) / (sdf.y + 1e-8)) * rim_color;
-			} else {
+			} else if (border_width > 0.0f) {
 				float factor = clamp(rect_distance + border_width, 0.0f, sdf.y) / (sdf.y + 1e-8);
 				c = (1.0f - factor) * c + factor * border_color;
 			}

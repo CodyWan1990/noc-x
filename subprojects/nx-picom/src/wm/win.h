@@ -210,6 +210,8 @@ struct win {
 	/// The value of _COMPTON_SHADOW attribute of the window. Below 0 for
 	/// none.
 	long long prop_shadow;
+	/// Cached value of _NET_WM_BYPASS_COMPOSITOR == 1
+	bool prop_bypass_compositor;
 
 	struct c2_window_state c2_state;
 

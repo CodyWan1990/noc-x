@@ -96,6 +96,7 @@ struct gl_data {
 	struct gl_shader brightness_shader;
 	struct gl_shader fill_shader;
 	GLuint temp_fbo;
+	GLuint temp_fbo_tex;
 	GLuint frame_timing[2];
 	int current_frame_timing;
 	struct gl_shader copy_area_prog;
@@ -196,10 +197,15 @@ static inline GLuint gl_bind_image_to_fbo(struct gl_data *gd, image_handle image
 		return 0;
 	}
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, gd->temp_fbo);
-	glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
-	                       image->texture, 0);
-	CHECK(gl_check_fb_complete(GL_DRAW_FRAMEBUFFER));
-	glDrawBuffer(GL_COLOR_ATTACHMENT0);
+	if (gd->temp_fbo_tex != image->texture) {
+		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+		                       image->texture, 0);
+		glDrawBuffer(GL_COLOR_ATTACHMENT0);
+		gd->temp_fbo_tex = image->texture;
+#ifndef NDEBUG
+		CHECK(gl_check_fb_complete(GL_DRAW_FRAMEBUFFER));
+#endif
+	}
 	return gd->temp_fbo;
 }
 
@@ -275,6 +281,11 @@ static inline void gl_clear_err(void) {
 }
 
 #define gl_check_err() gl_check_err_(__func__, __LINE__)
+#ifdef NDEBUG
+#define gl_check_err_debug() ((void)0)
+#else
+#define gl_check_err_debug() gl_check_err()
+#endif
 
 /**
  * Check for GL framebuffer completeness.

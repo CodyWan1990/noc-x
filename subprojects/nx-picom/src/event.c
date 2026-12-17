@@ -558,7 +558,6 @@ static inline void ev_property_notify(session_t *ps, xcb_property_notify_event_t
 		return;
 	}
 
-	ps->pending_updates = true;
 	auto cursor = wm_find(ps->wm, ev->window);
 	if (cursor == NULL) {
 		if (wm_is_consistent(ps->wm)) {
@@ -575,6 +574,7 @@ static inline void ev_property_notify(session_t *ps, xcb_property_notify_event_t
 		          ev_window_name(ps, ev->window),
 		          ev->state == XCB_PROPERTY_DELETE ? "deleted" : "set");
 		wm_set_has_wm_state(ps->wm, cursor, ev->state != XCB_PROPERTY_DELETE);
+		ps->pending_updates = true;
 	}
 
 	if (toplevel_cursor == NULL) {
@@ -589,6 +589,8 @@ static inline void ev_property_notify(session_t *ps, xcb_property_notify_event_t
 	if (cursor != client_cursor && cursor != toplevel_cursor) {
 		return;
 	}
+
+	ps->pending_updates = true;
 
 	if (ev->atom == ps->atoms->a_NET_WM_BYPASS_COMPOSITOR) {
 		// Unnecessary until we remove the queue_redraw in ev_handle

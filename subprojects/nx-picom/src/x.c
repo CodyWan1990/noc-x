@@ -749,7 +749,9 @@ bool x_fetch_region(struct x_connection *c, xcb_xfixes_region_t r, pixman_region
 	}
 
 	int nrect = xcb_xfixes_fetch_region_rectangles_length(xr);
-	auto b = ccalloc(nrect, pixman_box32_t);
+	pixman_box32_t stack_boxes[32];
+	pixman_box32_t *b =
+	    (size_t)nrect <= ARR_SIZE(stack_boxes) ? stack_boxes : ccalloc(nrect, pixman_box32_t);
 	xcb_rectangle_t *xrect = xcb_xfixes_fetch_region_rectangles(xr);
 	for (int i = 0; i < nrect; i++) {
 		b[i] = (pixman_box32_t){.x1 = xrect[i].x,
@@ -758,7 +760,9 @@ bool x_fetch_region(struct x_connection *c, xcb_xfixes_region_t r, pixman_region
 		                        .y2 = xrect[i].y + xrect[i].height};
 	}
 	bool ret = pixman_region32_init_rects(res, b, nrect);
-	free(b);
+	if (b != stack_boxes) {
+		free(b);
+	}
 	free(xr);
 	return ret;
 }

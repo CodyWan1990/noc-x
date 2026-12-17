@@ -134,6 +134,18 @@ static inline void command_blur_damage(region_t *damage, region_t *scratch_regio
 
 	// We need to expand the damage region underneath the blur. Because blur
 	// "diffuses" the changes from below.
+	if (!pixman_region32_not_empty(damage) ||
+	    !pixman_region32_not_empty(&cmd2->target_mask)) {
+		return;
+	}
+	const rect_t *dmg_ext = pixman_region32_extents(damage);
+	const rect_t *blur_ext = pixman_region32_extents(&cmd2->target_mask);
+	if (dmg_ext->x2 + blur_size.width <= blur_ext->x1 ||
+	    dmg_ext->x1 - blur_size.width >= blur_ext->x2 ||
+	    dmg_ext->y2 + blur_size.height <= blur_ext->y1 ||
+	    dmg_ext->y1 - blur_size.height >= blur_ext->y2) {
+		return;
+	}
 	pixman_region32_copy(scratch_region, damage);
 	resize_region_in_place(scratch_region, blur_size.width, blur_size.height);
 	pixman_region32_intersect(scratch_region, scratch_region, &cmd2->target_mask);
@@ -367,11 +379,13 @@ void commands_cull_with_damage(struct layout *layout, const region_t *damage,
 			break;
 		case BACKEND_COMMAND_BLUR:
 			// To render blur, the layers below must render pixels surrounding
-			// the blurred area in this layer.
-			pixman_region32_copy(&tmp, &scratch_region);
-			pixman_region32_intersect(&tmp, &tmp, &cmd->target_mask);
-			resize_region_in_place(&tmp, blur_size.width, blur_size.height);
-			pixman_region32_union(&scratch_region, &scratch_region, &tmp);
+			// the blurred area in this layer. culled_mask[i] is already
+			// scratch_region ∩ cmd->target_mask.
+			if (pixman_region32_not_empty(&culled_mask[i])) {
+				resize_region_inner(&culled_mask[i], &tmp, blur_size.width,
+				                    blur_size.height);
+				pixman_region32_union(&scratch_region, &scratch_region, &tmp);
+			}
 			cmd->blur.target_mask = &culled_mask[i];
 			break;
 		case BACKEND_COMMAND_INVALID: assert(false);

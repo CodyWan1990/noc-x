@@ -113,9 +113,11 @@ gl_kernel_blur(double opacity, struct gl_blur_context *bctx,
 			glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
 			                       GL_TEXTURE_2D, bctx->blur_textures[!curr], 0);
 			glDrawBuffer(GL_COLOR_ATTACHMENT0);
+#ifndef NDEBUG
 			if (!gl_check_fb_complete(GL_FRAMEBUFFER)) {
 				return false;
 			}
+#endif
 
 			glUniform1f(UNIFORM_OPACITY_LOC, 1.0F);
 		} else {
@@ -344,39 +346,52 @@ bool gl_blur(struct backend_base *base, ivec2 origin, image_handle target_,
 	bool ret = false;
 
 	// Remainder: regions are in Xorg coordinates
-	auto reg_blur_resized =
-	    resize_region(args->target_mask, bctx->resize_width, bctx->resize_height);
 	const rect_t *extent = pixman_region32_extents(args->target_mask);
 	int width = extent->x2 - extent->x1, height = extent->y2 - extent->y1;
 	if (width == 0 || height == 0) {
 		return true;
 	}
 
-	int nrects, nrects_resized;
-	const rect_t *rects = pixman_region32_rectangles(args->target_mask, &nrects),
-	             *rects_resized =
-	                 pixman_region32_rectangles(&reg_blur_resized, &nrects_resized);
-	if (!nrects || !nrects_resized) {
+	int nrects;
+	const rect_t *rects = pixman_region32_rectangles(args->target_mask, &nrects);
+	if (!nrects) {
+		return true;
+	}
+
+	auto reg_blur_resized =
+	    resize_region(args->target_mask, bctx->resize_width, bctx->resize_height);
+	int nrects_resized;
+	const rect_t *rects_resized =
+	    pixman_region32_rectangles(&reg_blur_resized, &nrects_resized);
+	if (!nrects_resized) {
+		pixman_region32_fini(&reg_blur_resized);
 		return true;
 	}
 
 	uint64_t root_size = (uint64_t)gd->back_image.height * (uint64_t)gd->back_image.width;
 	if (!gl_blur_context_preallocate_textures(
 	        bctx, (ivec2){source->width, source->height}, root_size)) {
+		pixman_region32_fini(&reg_blur_resized);
 		return false;
 	}
 
 	// Original region for the final compositing step from blur result to target.
-	auto coord = ccalloc(nrects * 16, GLfloat);
-	auto indices = ccalloc(nrects * 6, GLuint);
+	GLfloat stack_coord[16 * 16];
+	GLuint stack_indices[16 * 6];
+	GLfloat *coord = nrects <= 16 ? stack_coord : ccalloc(nrects * 16, GLfloat);
+	GLuint *indices = nrects <= 16 ? stack_indices : ccalloc(nrects * 6, GLuint);
 	gl_mask_rects_to_coords(origin, nrects, rects, SCALE_IDENTITY, coord, indices);
 	if (!target->y_inverted) {
 		gl_y_flip_target(nrects, coord, target->height);
 	}
 
 	// Resize region for sampling from source texture, and for blur passes
-	auto coord_resized = ccalloc(nrects_resized * 16, GLfloat);
-	auto indices_resized = ccalloc(nrects_resized * 6, GLuint);
+	GLfloat stack_coord_resized[16 * 16];
+	GLuint stack_indices_resized[16 * 6];
+	GLfloat *coord_resized =
+	    nrects_resized <= 16 ? stack_coord_resized : ccalloc(nrects_resized * 16, GLfloat);
+	GLuint *indices_resized =
+	    nrects_resized <= 16 ? stack_indices_resized : ccalloc(nrects_resized * 6, GLuint);
 	gl_mask_rects_to_coords(origin, nrects_resized, rects_resized, SCALE_IDENTITY,
 	                        coord_resized, indices_resized);
 	pixman_region32_fini(&reg_blur_resized);
@@ -432,32 +447,22 @@ bool gl_blur(struct backend_base *base, ivec2 origin, image_handle target_,
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, 0);
 
-	// Invalidate buffer data
-	glBindBuffer(GL_ARRAY_BUFFER, gd->buffer_objects[0]);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gd->buffer_objects[1]);
-	glBufferData(GL_ARRAY_BUFFER, (long)sizeof(*coord) * nrects * 16, NULL, GL_STREAM_DRAW);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, (long)sizeof(*indices) * nrects * 6, NULL,
-	             GL_STREAM_DRAW);
-	glBindBuffer(GL_ARRAY_BUFFER, gd->buffer_objects[2]);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gd->buffer_objects[3]);
-	glBufferData(GL_ARRAY_BUFFER, (long)sizeof(*coord_resized) * nrects_resized * 16,
-	             NULL, GL_STREAM_DRAW);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-	             (long)sizeof(*indices_resized) * nrects_resized * 6, NULL,
-	             GL_STREAM_DRAW);
-
 	// Cleanup vertex array states
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 	glBindVertexArray(0);
 	glUseProgram(0);
 
-	free(indices);
-	free(coord);
-	free(indices_resized);
-	free(coord_resized);
+	if (indices != stack_indices) {
+		free(indices);
+		free(coord);
+	}
+	if (indices_resized != stack_indices_resized) {
+		free(indices_resized);
+		free(coord_resized);
+	}
 
-	gl_check_err();
+	gl_check_err_debug();
 	return ret;
 }
 

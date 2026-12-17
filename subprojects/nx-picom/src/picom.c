@@ -1580,22 +1580,21 @@ static void draw_callback_impl(EV_P_ session_t *ps, int revents attr_unused) {
 	int64_t draw_callback_enter_us;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 
-	// Fading step calculation
-	auto now_ms = timespec_ms(now);
-	int64_t delta_ms = 0L;
-	if (ps->fade_time) {
-		assert(now_ms >= ps->fade_time);
-		delta_ms = now_ms - ps->fade_time;
-	}
-	ps->fade_time = now_ms;
-
+	// Fading step calculation (microsecond precision to avoid 1ms jitter on high-refresh displays)
 	draw_callback_enter_us = (now.tv_sec * 1000000LL + now.tv_nsec / 1000);
+	int64_t delta_us = 0L;
+	if (ps->fade_time) {
+		assert(draw_callback_enter_us >= ps->fade_time);
+		delta_us = draw_callback_enter_us - ps->fade_time;
+	}
+	ps->fade_time = draw_callback_enter_us;
+
 	if (ps->next_render != 0) {
 		log_trace("Schedule delay: %" PRIi64 " us",
 		          draw_callback_enter_us - (int64_t)ps->next_render);
 	}
 
-	handle_pending_updates(ps, (double)delta_ms / 1000.0);
+	handle_pending_updates(ps, (double)delta_us / 1000000.0);
 
 	int64_t after_handle_pending_updates_us;
 	clock_gettime(CLOCK_MONOTONIC, &now);
@@ -1729,7 +1728,8 @@ static void draw_callback_impl(EV_P_ session_t *ps, int revents attr_unused) {
 		bool succeeded = renderer_render(
 		    ps->renderer, ps->backend_data, ps->root_image, &ps->root_image_extent,
 		    ps->layout_manager, ps->command_builder, ps->backend_blur_context,
-		    render_start_us, ps->sync_fence, ps->o.use_damage, ps->o.monitor_repaint,
+		    render_start_us, ps->sync_fence,
+		    ps->o.use_damage, ps->o.monitor_repaint,
 		    ps->o.force_win_blend, ps->o.blur_background_frame,
 		    ps->o.inactive_dim_fixed, ps->o.max_brightness,
 		    ps->o.crop_shadow_to_monitor ? &ps->monitors : NULL,

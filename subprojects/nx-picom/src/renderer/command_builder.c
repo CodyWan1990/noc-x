@@ -178,13 +178,23 @@ command_for_shadow(struct layer *layer, struct backend_command *cmd,
 	cmd->source = BACKEND_COMMAND_SOURCE_SHADOW;
 	cmd->shader_info = NULL;
 	pixman_region32_clear(&cmd->target_mask);
-	pixman_region32_union_rect(&cmd->target_mask, &cmd->target_mask,
-	                           layer->shadow.origin.x, layer->shadow.origin.y,
-	                           (unsigned)shadow_size_scaled.width,
-	                           (unsigned)shadow_size_scaled.height);
 	log_trace("Calculate shadow for %#010x (%s)", win_id(w), w->name);
-	log_region(TRACE, &cmd->target_mask);
 	if (pixman_region32_not_empty(&w->nx_shadow_region)) {
+		int radius_x = (layer->shadow.size.width - layer->window.size.width) / 2;
+		int radius_y = (layer->shadow.size.height - layer->window.size.height) / 2;
+		region_t shadow_bounds;
+		pixman_region32_init_rect(&shadow_bounds, layer->shadow.origin.x,
+		                          layer->shadow.origin.y,
+		                          (unsigned)shadow_size_scaled.width,
+		                          (unsigned)shadow_size_scaled.height);
+		resize_region_inner(&w->nx_shadow_region, &cmd->target_mask, radius_x, radius_y);
+		pixman_region32_translate(&cmd->target_mask,
+		                          layer->shadow.origin.x + radius_x,
+		                          layer->shadow.origin.y + radius_y);
+		region_scale(&cmd->target_mask, layer->shadow.origin, layer->shadow_scale);
+		pixman_region32_intersect(&cmd->target_mask, &cmd->target_mask, &shadow_bounds);
+		pixman_region32_fini(&shadow_bounds);
+
 		region_t body;
 		pixman_region32_init(&body);
 		pixman_region32_copy(&body, &w->nx_shadow_region);
@@ -192,27 +202,34 @@ command_for_shadow(struct layer *layer, struct backend_command *cmd,
 		region_scale(&body, layer->window.origin, layer->scale);
 		pixman_region32_subtract(&cmd->target_mask, &cmd->target_mask, &body);
 		pixman_region32_fini(&body);
-	} else if (!layer->options.full_shadow) {
-		// We need to not draw under the window
-		// From this command up, until the next WINDOW_START
-		// should be blits for the current window.
-		for (auto j = cmd + 1; j != end; j++) {
-			assert(j->op == BACKEND_COMMAND_BLIT);
-			assert(j->source == BACKEND_COMMAND_SOURCE_WINDOW ||
-			       j->source == BACKEND_COMMAND_SOURCE_WINDOW_SAVED);
-			if (j->blit.corner_radius == 0) {
-				pixman_region32_subtract(
-				    &cmd->target_mask, &cmd->target_mask, &j->target_mask);
-			} else {
-				region_t mask_without_corners;
-				pixman_region32_init(&mask_without_corners);
-				pixman_region32_copy(&mask_without_corners, &j->target_mask);
-				win_remove_region_corners(layer->window.size, layer->scale,
-				                          (int)layer->options.corner_radius,
-				                          j->origin, &mask_without_corners);
-				pixman_region32_subtract(&cmd->target_mask, &cmd->target_mask,
-				                         &mask_without_corners);
-				pixman_region32_fini(&mask_without_corners);
+	} else {
+		pixman_region32_union_rect(&cmd->target_mask, &cmd->target_mask,
+		                           layer->shadow.origin.x, layer->shadow.origin.y,
+		                           (unsigned)shadow_size_scaled.width,
+		                           (unsigned)shadow_size_scaled.height);
+		log_region(TRACE, &cmd->target_mask);
+		if (!layer->options.full_shadow) {
+			// We need to not draw under the window
+			// From this command up, until the next WINDOW_START
+			// should be blits for the current window.
+			for (auto j = cmd + 1; j != end; j++) {
+				assert(j->op == BACKEND_COMMAND_BLIT);
+				assert(j->source == BACKEND_COMMAND_SOURCE_WINDOW ||
+				       j->source == BACKEND_COMMAND_SOURCE_WINDOW_SAVED);
+				if (j->blit.corner_radius == 0) {
+					pixman_region32_subtract(
+					    &cmd->target_mask, &cmd->target_mask, &j->target_mask);
+				} else {
+					region_t mask_without_corners;
+					pixman_region32_init(&mask_without_corners);
+					pixman_region32_copy(&mask_without_corners, &j->target_mask);
+					win_remove_region_corners(layer->window.size, layer->scale,
+					                          (int)layer->options.corner_radius,
+					                          j->origin, &mask_without_corners);
+					pixman_region32_subtract(&cmd->target_mask, &cmd->target_mask,
+					                         &mask_without_corners);
+					pixman_region32_fini(&mask_without_corners);
+				}
 			}
 		}
 	}
@@ -485,11 +502,27 @@ void command_builder_build(struct command_builder *cb, struct layout *layout,
 	layout->commands = list->commands;
 
 	auto cmd = &layout->commands[ncmds - 1];
+	bool has_transparent_clipping = false;
+	bool has_clip_shadow_above = false;
 	dynarr_foreach_rev(layout->layers, layer) {
 		auto last = cmd;
-		auto frame_region = win_get_region_frame_local_by_val(layer->win);
-		pixman_region32_translate(&frame_region, layer->window.origin.x,
-		                          layer->window.origin.y);
+		has_transparent_clipping =
+		    has_transparent_clipping || layer->options.transparent_clipping;
+		has_clip_shadow_above =
+		    has_clip_shadow_above || layer->options.clip_shadow_above;
+
+		bool need_frame_region =
+		    (layer->win->frame_opacity < 1) ||
+		    (blur_frame && layer->options.blur_background && layer->blur_opacity != 0 &&
+		     win_calc_mode_raw(layer->win) == WMODE_FRAME_TRANS);
+		region_t frame_region;
+		if (need_frame_region) {
+			frame_region = win_get_region_frame_local_by_val(layer->win);
+			pixman_region32_translate(&frame_region, layer->window.origin.x,
+			                          layer->window.origin.y);
+		} else {
+			pixman_region32_init(&frame_region);
+		}
 
 		// Add window body
 		cmd -= commands_for_window_body(layer, cmd, &frame_region, inactive_dim_fixed,
@@ -549,6 +582,10 @@ void command_builder_build(struct command_builder *cb, struct layout *layout,
 
 	layout->number_of_commands = ncmds;
 
-	command_builder_apply_transparent_clipping(layout, &cb->scratch_region);
-	command_builder_apply_shadow_clipping(layout, &cb->scratch_region);
+	if (has_transparent_clipping) {
+		command_builder_apply_transparent_clipping(layout, &cb->scratch_region);
+	}
+	if (has_clip_shadow_above) {
+		command_builder_apply_shadow_clipping(layout, &cb->scratch_region);
+	}
 }

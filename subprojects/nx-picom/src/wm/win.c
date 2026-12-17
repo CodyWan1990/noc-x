@@ -246,7 +246,22 @@ bool win_update_opacity_prop(struct x_connection *c, struct atom *atoms, struct 
 // alternative
 //             way to do all this.
 
-static void win_update_nx_region(session_t *ps, struct win *w, xcb_atom_t atom) {
+static bool win_update_prop_bypass_compositor(struct x_connection *c,
+                                              const struct atom *atoms, struct win *w) {
+	bool old = w->prop_bypass_compositor;
+	bool ret = false;
+	auto wid = win_client_id(w, /*fallback_to_self=*/true);
+	auto prop =
+	    x_get_prop(c, wid, atoms->a_NET_WM_BYPASS_COMPOSITOR, 1L, XCB_ATOM_CARDINAL, 32);
+	if (prop.nitems && *prop.c32 == 1) {
+		ret = true;
+	}
+	free_winprop(&prop);
+	w->prop_bypass_compositor = ret;
+	return ret != old;
+}
+
+static bool win_update_nx_region(session_t *ps, struct win *w, xcb_atom_t atom) {
 	bool shadow = atom == ps->atoms->a_NX_PICOM_SHADOW_REGION;
 	region_t *region = shadow ? &w->nx_shadow_region : &w->nx_blur_region;
 	// Shadow rectangles are prefixed by the effective opacity on a 0–65535 scale.
@@ -254,27 +269,73 @@ static void win_update_nx_region(session_t *ps, struct win *w, xcb_atom_t atom) 
 	auto cookie = xcb_get_property(ps->c.c, false, win_id(w), atom,
 	                               XCB_ATOM_CARDINAL, 0, 4096 * 4 + header);
 	auto reply = xcb_get_property_reply(ps->c.c, cookie, NULL);
+	bool old_has_blur = w->has_nx_blur_region;
 	if (!shadow) {
 		w->has_nx_blur_region = reply && reply->type != XCB_NONE;
 	}
-	pixman_region32_clear(region);
+
+	region_t new_region;
+	pixman_region32_init(&new_region);
 	if (reply && reply->type == XCB_ATOM_CARDINAL && reply->format == 32 &&
 	    !reply->bytes_after && reply->value_len % 4 == header) {
 		const int32_t *v = xcb_get_property_value(reply);
 		if (shadow) {
 			w->shadow_opacity = clamp(v[0] / 65535.0, 0.0, 1.0);
 		}
-		for (uint32_t i = header; i < reply->value_len; i += 4) {
-			if (v[i] < -65535 || v[i] > 65535 || v[i + 1] < -65535 || v[i + 1] > 65535 ||
-			    v[i + 2] <= 0 || v[i + 2] > 65535 || v[i + 3] <= 0 || v[i + 3] > 65535) {
-				continue;
+		uint32_t max_rects = (reply->value_len - header) / 4;
+		if (max_rects > 0) {
+			pixman_box32_t stack_boxes[32];
+			pixman_box32_t *boxes =
+			    max_rects <= ARR_SIZE(stack_boxes)
+			        ? stack_boxes
+			        : ccalloc(max_rects, pixman_box32_t);
+			int nboxes = 0;
+			for (uint32_t i = header; i < reply->value_len; i += 4) {
+				if (v[i] < -65535 || v[i] > 65535 || v[i + 1] < -65535 ||
+				    v[i + 1] > 65535 || v[i + 2] <= 0 || v[i + 2] > 65535 ||
+				    v[i + 3] <= 0 || v[i + 3] > 65535) {
+					continue;
+				}
+				boxes[nboxes++] = (pixman_box32_t){
+				    .x1 = v[i],
+				    .y1 = v[i + 1],
+				    .x2 = v[i] + v[i + 2],
+				    .y2 = v[i + 1] + v[i + 3],
+				};
 			}
-			pixman_region32_union_rect(region, region,
-			                           v[i], v[i + 1], (unsigned)v[i + 2], (unsigned)v[i + 3]);
+			if (nboxes > 0) {
+				pixman_region32_init_rects(&new_region, boxes, nboxes);
+			}
+			if (boxes != stack_boxes) {
+				free(boxes);
+			}
 		}
 	}
 	free(reply);
-	pixman_region32_union(&w->damaged, &w->damaged, &w->bounding_shape);
+
+	bool region_changed = !pixman_region32_equal(region, &new_region);
+	if (!shadow) {
+		if (region_changed || old_has_blur != w->has_nx_blur_region) {
+			const region_t *old_eff = old_has_blur ? region : &w->bounding_shape;
+			const region_t *new_eff =
+			    w->has_nx_blur_region ? &new_region : &w->bounding_shape;
+			region_t scratch;
+			pixman_region32_init(&scratch);
+			region_symmetric_difference_local(&w->damaged, &scratch, old_eff, new_eff);
+			pixman_region32_fini(&scratch);
+		}
+	} else if (region_changed) {
+		pixman_region32_union(&w->damaged, &w->damaged, region);
+		pixman_region32_union(&w->damaged, &w->damaged, &new_region);
+	}
+
+	if (region_changed) {
+		pixman_region32_fini(region);
+		*region = new_region;
+	} else {
+		pixman_region32_fini(&new_region);
+	}
+	return region_changed;
 }
 
 /// Fetch new window properties from the X server, and run appropriate updates.
@@ -319,8 +380,9 @@ static void win_update_properties(session_t *ps, struct win *w) {
 	if (ps->o.shell_shadows &&
 	    win_fetch_and_unset_property_stale(w, ps->atoms->a_NX_PICOM_SHADOW_REGION) &&
 	    w->class_instance && strcmp(w->class_instance, "noctalia") == 0) {
-		win_update_nx_region(ps, w, ps->atoms->a_NX_PICOM_SHADOW_REGION);
-		win_release_shadow(ps->backend_data, w);
+		if (win_update_nx_region(ps, w, ps->atoms->a_NX_PICOM_SHADOW_REGION)) {
+			win_release_shadow(ps->backend_data, w);
+		}
 		win_set_flags(w, WIN_FLAGS_FACTOR_CHANGED);
 	}
 
@@ -338,6 +400,12 @@ static void win_update_properties(session_t *ps, struct win *w) {
 
 	if (win_fetch_and_unset_property_stale(w, ps->atoms->a_NET_WM_STATE)) {
 		if (win_update_prop_fullscreen(&ps->c, ps->atoms, w)) {
+			win_set_flags(w, WIN_FLAGS_FACTOR_CHANGED);
+		}
+	}
+
+	if (win_fetch_and_unset_property_stale(w, ps->atoms->a_NET_WM_BYPASS_COMPOSITOR)) {
+		if (win_update_prop_bypass_compositor(&ps->c, ps->atoms, w)) {
 			win_set_flags(w, WIN_FLAGS_FACTOR_CHANGED);
 		}
 	}
@@ -1207,6 +1275,7 @@ void win_on_client_update(session_t *ps, struct win *w) {
 	win_update_name(&ps->c, ps->atoms, w);
 	win_update_class(&ps->c, ps->atoms, w);
 	win_update_role(&ps->c, ps->atoms, w);
+	win_update_prop_bypass_compositor(&ps->c, ps->atoms, w);
 	c2_window_state_mark_dirty_for_client_change(ps->c2_state, &w->c2_state);
 
 	// Update everything related to conditions
@@ -1359,13 +1428,13 @@ struct win *win_maybe_allocate(session_t *ps, struct wm_ref *cursor,
 	win_set_flags(new, WIN_FLAGS_SIZE_STALE | WIN_FLAGS_POSITION_STALE |
 	                       WIN_FLAGS_PROPERTY_STALE | WIN_FLAGS_FACTOR_CHANGED);
 	xcb_atom_t init_stale_props[] = {
-	    ps->atoms->a_NET_WM_WINDOW_TYPE, ps->atoms->a_NET_WM_WINDOW_OPACITY,
-	    ps->atoms->a_NET_FRAME_EXTENTS,  ps->atoms->aWM_NAME,
-	    ps->atoms->a_NET_WM_NAME,        ps->atoms->aWM_CLASS,
-	    ps->atoms->aWM_WINDOW_ROLE,      ps->atoms->a_COMPTON_SHADOW,
-	    ps->atoms->aWM_CLIENT_LEADER,    ps->atoms->aWM_TRANSIENT_FOR,
-	    ps->atoms->a_NET_WM_STATE,       ps->atoms->a_NX_PICOM_BLUR_REGION,
-	    ps->atoms->a_NX_PICOM_SHADOW_REGION,
+	    ps->atoms->a_NET_WM_WINDOW_TYPE,     ps->atoms->a_NET_WM_WINDOW_OPACITY,
+	    ps->atoms->a_NET_FRAME_EXTENTS,      ps->atoms->aWM_NAME,
+	    ps->atoms->a_NET_WM_NAME,            ps->atoms->aWM_CLASS,
+	    ps->atoms->aWM_WINDOW_ROLE,          ps->atoms->a_COMPTON_SHADOW,
+	    ps->atoms->aWM_CLIENT_LEADER,        ps->atoms->aWM_TRANSIENT_FOR,
+	    ps->atoms->a_NET_WM_STATE,           ps->atoms->a_NET_WM_BYPASS_COMPOSITOR,
+	    ps->atoms->a_NX_PICOM_BLUR_REGION,   ps->atoms->a_NX_PICOM_SHADOW_REGION,
 	};
 	win_set_properties_stale(new, init_stale_props, ARR_SIZE(init_stale_props));
 	c2_window_state_init(ps->c2_state, &new->c2_state);
@@ -1760,28 +1829,40 @@ bool win_process_animation_and_state_change(struct session *ps, struct win *w, d
 	// receive damage events or reacquire an image. In this case we can skip its
 	// animation. For mapped windows, we need to provisionally start animation,
 	// because its first damage event might come a bit late.
-	bool will_never_render =
-	    (!w->ever_damaged || w->win_image == NULL) && w->state != WSTATE_MAPPED;
-	auto win_ctx = win_script_context_prepare(ps, w);
-
 	bool size_changed = win_size_changed(w->previous.g, w->g);
 	bool position_changed = win_position_changed(w->previous.g, w->g);
-
 	auto old_state = w->previous.state;
+	double blur_opacity = win_get_blur_opacity(w);
+
+	if (w->running_animation_instance == NULL && old_state == w->state &&
+	    !size_changed && !position_changed && w->previous.opacity == w->opacity &&
+	    w->previous.blur_opacity == blur_opacity &&
+	    color_eq(w->previous.shadow_color, w->options.shadow_color)) {
+		return false;
+	}
+
+	bool will_never_render =
+	    (!w->ever_damaged || w->win_image == NULL) && w->state != WSTATE_MAPPED;
+
+	if (!ps->redirected || will_never_render) {
+		bool state_changed = old_state != w->state ||
+		                     w->previous.opacity != w->opacity ||
+		                     size_changed || position_changed;
+		w->previous.state = w->state;
+		w->previous.opacity = w->opacity;
+		w->previous.g = w->g;
+		w->previous.shadow_color = w->options.shadow_color;
+		w->previous.blur_opacity = blur_opacity;
+		return state_changed || (w->running_animation_instance != NULL);
+	}
+
+	auto win_ctx = win_script_context_prepare(ps, w);
 
 	w->previous.state = w->state;
 	w->previous.opacity = w->opacity;
 	w->previous.g = w->g;
 	w->previous.shadow_color = w->options.shadow_color;
-	w->previous.blur_opacity = win_get_blur_opacity(w);
-
-	if (!ps->redirected || will_never_render) {
-		// This window won't be rendered, so we don't need to run the animations.
-		bool state_changed = old_state != w->state ||
-		                     win_ctx.opacity_before != win_ctx.opacity ||
-		                     size_changed || position_changed;
-		return state_changed || (w->running_animation_instance != NULL);
-	}
+	w->previous.blur_opacity = blur_opacity;
 
 	// Try to determine the right animation trigger based on state changes. Note there
 	// is some complications here. X automatically unmaps windows before destroying
@@ -2235,20 +2316,7 @@ void win_update_is_fullscreen(const session_t *ps, struct win *w) {
 
 /**
  * Check if a window has BYPASS_COMPOSITOR property set
- *
- * TODO(yshui) cache this property
  */
-bool win_is_bypassing_compositor(const session_t *ps, const struct win *w) {
-	bool ret = false;
-	auto wid = win_client_id(w, /*fallback_to_self=*/true);
-
-	auto prop = x_get_prop(&ps->c, wid, ps->atoms->a_NET_WM_BYPASS_COMPOSITOR, 1L,
-	                       XCB_ATOM_CARDINAL, 32);
-
-	if (prop.nitems && *prop.c32 == 1) {
-		ret = true;
-	}
-
-	free_winprop(&prop);
-	return ret;
+bool win_is_bypassing_compositor(const session_t *ps attr_unused, const struct win *w) {
+	return w->prop_bypass_compositor;
 }

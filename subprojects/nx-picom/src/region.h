@@ -99,7 +99,15 @@ resize_region_inner(const region_t *region, region_t *output, int dx, int dy) {
 	int nrects;
 	int nnewrects = 0;
 	const rect_t *rects = pixman_region32_rectangles((region_t *)region, &nrects);
-	rect_t *newrects = calloc((size_t)nrects, sizeof(rect_t));
+	if (nrects == 0) {
+		pixman_region32_clear(output);
+		return;
+	}
+	rect_t stack_rects[32];
+	rect_t *newrects =
+	    (size_t)nrects <= (sizeof(stack_rects) / sizeof(stack_rects[0]))
+	        ? stack_rects
+	        : calloc((size_t)nrects, sizeof(rect_t));
 	for (int i = 0; i < nrects; i++) {
 		int x1 = rects[i].x1 - dx;
 		int y1 = rects[i].y1 - dy;
@@ -117,7 +125,9 @@ resize_region_inner(const region_t *region, region_t *output, int dx, int dy) {
 	pixman_region32_fini(output);
 	pixman_region32_init_rects(output, newrects, nnewrects);
 
-	free(newrects);
+	if (newrects != stack_rects) {
+		free(newrects);
+	}
 }
 
 static inline region_t resize_region(const region_t *region, int dx, int dy) {
@@ -192,6 +202,9 @@ static inline void region_scale(region_t *region, ivec2 origin, vec2 scale) {
 static inline void
 region_symmetric_difference_local(region_t *result, region_t *scratch,
                                   const region_t *region1, const region_t *region2) {
+	if (pixman_region32_equal((region_t *)region1, (region_t *)region2)) {
+		return;
+	}
 	pixman_region32_copy(scratch, region1);
 	pixman_region32_subtract(scratch, scratch, region2);
 	pixman_region32_union(result, result, scratch);
