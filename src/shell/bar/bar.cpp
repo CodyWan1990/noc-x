@@ -1591,6 +1591,16 @@ void Bar::onSecondTick() {
     if (!minuteChanged && !instanceWantsSecondTicks(*inst)) {
       continue;
     }
+    auto markTickDirty = [minuteChanged](std::vector<std::unique_ptr<Widget>>& widgets) {
+      for (auto& widget : widgets) {
+        if (minuteChanged || widget->wantsSecondTicks()) {
+          widget->markUpdateDirty();
+        }
+      }
+    };
+    markTickDirty(inst->startWidgets);
+    markTickDirty(inst->centerWidgets);
+    markTickDirty(inst->endWidgets);
     inst->surface->requestUpdate();
   }
 }
@@ -1849,6 +1859,11 @@ void Bar::applyPendingWorkspaceReveal() {
 void Bar::refresh() {
   for (auto& inst : m_instances) {
     if (inst->surface != nullptr) {
+      for (auto* section : {&inst->startWidgets, &inst->centerWidgets, &inst->endWidgets}) {
+        for (auto& widget : *section) {
+          widget->markUpdateDirty();
+        }
+      }
       inst->surface->requestUpdate();
       if (inst->animations.hasActive() || instanceNeedsFrameTick(*inst)) {
         inst->surface->requestRedraw();
@@ -3722,7 +3737,7 @@ void Bar::updateWidgets(BarInstance& instance) {
 
   auto updateSection = [&](std::vector<std::unique_ptr<Widget>>& widgets) {
     for (auto& widget : widgets) {
-      if (widget->root() == nullptr) {
+      if (widget->root() == nullptr || !widget->consumeUpdateDirty()) {
         continue;
       }
       widget->update(renderer);

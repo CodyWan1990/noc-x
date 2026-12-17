@@ -386,6 +386,7 @@ void Widget::setFrameTickRequestCallback(FrameTickRequestCallback callback) {
 void Widget::setPanelToggleCallback(PanelToggleCallback callback) { m_panelToggleCallback = std::move(callback); }
 
 void Widget::requestUpdate() {
+  m_updateDirty = true;
   if (m_updateCallback) {
     m_updateCallback();
   }

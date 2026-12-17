@@ -103,6 +103,12 @@ public:
 
   void setAnimationManager(AnimationManager* mgr) noexcept;
   void setUpdateCallback(UpdateCallback callback);
+  void markUpdateDirty() noexcept { m_updateDirty = true; }
+  bool consumeUpdateDirty() noexcept {
+    const bool dirty = m_updateDirty;
+    m_updateDirty = false;
+    return dirty;
+  }
   void setRedrawCallback(RedrawCallback callback);
   void setFrameTickRequestCallback(FrameTickRequestCallback callback);
   void setPanelToggleCallback(PanelToggleCallback callback);
@@ -271,4 +277,5 @@ private:
   float m_peekDelayMs = 0.0F;
   bool m_peekExpanded = false;
   float m_peekProgress = 0.0F;
+  bool m_updateDirty = true;
 };

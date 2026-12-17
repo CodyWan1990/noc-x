@@ -4,6 +4,7 @@
 #include "i18n/i18n.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "shell/sysmon_metrics.h"
 #include "shell/visuals/graph.h"
 #include "system/format_units.h"
 #include "system/system_monitor_service.h"
@@ -58,55 +59,22 @@ namespace {
     return compact.empty() ? raw : compact;
   }
 
-  // The gauge track is a dimmed version of the gauge fill so it inherits the
-  // fill's readability against whatever sits behind it (e.g. a custom capsule).
-  ColorSpec gaugeTrackColor(const ColorSpec& fill) {
-    ColorSpec track = fill;
-    track.alpha *= 0.3F;
-    return track;
-  }
+  using noctalia::sysmon::gaugeTrackColor;
+  using noctalia::sysmon::gradientFactor;
+  using noctalia::sysmon::kBytesPerMb;
+  using noctalia::sysmon::kGraphLineWidth;
+  using noctalia::sysmon::netRxFromStats;
+  using noctalia::sysmon::netTxFromStats;
 
-  constexpr float kGraphLineWidth = 0.75F;
   constexpr auto kSamplePublishSlack = std::chrono::milliseconds(20);
   constexpr auto kSampleRetryDelay = std::chrono::milliseconds(25);
   constexpr auto kInitialSampleRetryDelay = std::chrono::milliseconds(250);
-  constexpr double kBytesPerMb = 1000.0 * 1000.0;
-  constexpr double kFreqFallbackCeilingMhz = 5000.0;
   constexpr float kCoreGaugeGap = 1.0F;
 
   std::chrono::steady_clock::duration historyInterval(const SystemMonitorService* monitor) {
     return monitor != nullptr ? monitor->historySampleInterval()
                               : std::chrono::steady_clock::duration{std::chrono::seconds(1)};
   }
-
-  double gradientFactor(double value, double activityThreshold, double criticalThreshold) {
-    // Tint the value sits at right when it first crosses the activity threshold, so "active" is
-    // immediately visible rather than fading in from nothing.
-    constexpr double kActivityOnset = 0.25;
-    const double clampedValue = std::max(value, 0.0);
-    const double clampedCritical = std::max(criticalThreshold, 0.0);
-    if (clampedCritical <= 0.0 || clampedValue <= 0.0) {
-      return 0.0;
-    }
-
-    const double clampedActivity = std::clamp(activityThreshold, 0.0, clampedCritical);
-    // Below the activity threshold: stay at the default color.
-    if (clampedValue <= clampedActivity) {
-      return 0.0;
-    }
-    // At or above the critical threshold: full highlight.
-    if (clampedValue >= clampedCritical) {
-      return 1.0;
-    }
-    // Between the two: jump to the onset tint, then ramp the rest of the way to full.
-    const double t = (clampedValue - clampedActivity) / (clampedCritical - clampedActivity);
-    return kActivityOnset + (1.0 - kActivityOnset) * t;
-  }
-
-  bool needsCpuTemp(SysmonStat stat) { return stat == SysmonStat::CpuTemp; }
-  bool needsGpuTemp(SysmonStat stat) { return stat == SysmonStat::GpuTemp; }
-  bool needsGpuUsage(SysmonStat stat) { return stat == SysmonStat::GpuUsage; }
-  bool needsGpuVram(SysmonStat stat) { return stat == SysmonStat::GpuVram || stat == SysmonStat::GpuVramUsed; }
 
   bool isDiskStat(SysmonStat stat) {
     return stat == SysmonStat::DiskUsedPct
@@ -121,28 +89,6 @@ namespace {
       SysmonStat::RamPct,      SysmonStat::SwapPct,  SysmonStat::DiskUsedPct, SysmonStat::DiskUsed,
       SysmonStat::DiskFreePct, SysmonStat::DiskFree, SysmonStat::NetRx,       SysmonStat::NetTx,
   };
-
-  double netRxFromStats(const SystemStats& stats, std::string_view interfaceName) {
-    if (interfaceName.empty()) {
-      return stats.netRxBytesPerSec;
-    }
-    if (const auto it = stats.netThroughputByInterface.find(std::string(interfaceName));
-        it != stats.netThroughputByInterface.end()) {
-      return it->second.rxBytesPerSec;
-    }
-    return 0.0;
-  }
-
-  double netTxFromStats(const SystemStats& stats, std::string_view interfaceName) {
-    if (interfaceName.empty()) {
-      return stats.netTxBytesPerSec;
-    }
-    if (const auto it = stats.netThroughputByInterface.find(std::string(interfaceName));
-        it != stats.netThroughputByInterface.end()) {
-      return it->second.txBytesPerSec;
-    }
-    return 0.0;
-  }
 
   std::string statDisplayName(SysmonStat stat) {
     switch (stat) {
@@ -198,18 +144,7 @@ SysmonWidget::SysmonWidget(SystemMonitorService* monitor, ConfigService& configS
       m_showUnits(options.showUnits), m_glyphPosition(options.glyphPosition) {
   setPeek(options.peek, options.peekDelayMs);
   if (m_monitor != nullptr) {
-    if (needsCpuTemp(m_stat)) {
-      m_monitor->retainCpuTemp();
-    }
-    if (needsGpuTemp(m_stat)) {
-      m_monitor->retainGpuTemp();
-    }
-    if (needsGpuUsage(m_stat)) {
-      m_monitor->retainGpuUsage();
-    }
-    if (needsGpuVram(m_stat)) {
-      m_monitor->retainGpuVram();
-    }
+    noctalia::sysmon::retainSensors(m_monitor, m_stat);
     if (isDiskStat(m_stat) && !m_diskPath.empty()) {
       m_monitor->retainDiskPath(m_diskPath);
     }
@@ -221,18 +156,7 @@ SysmonWidget::SysmonWidget(SystemMonitorService* monitor, ConfigService& configS
 
 SysmonWidget::~SysmonWidget() {
   if (m_monitor != nullptr) {
-    if (needsCpuTemp(m_stat)) {
-      m_monitor->releaseCpuTemp();
-    }
-    if (needsGpuTemp(m_stat)) {
-      m_monitor->releaseGpuTemp();
-    }
-    if (needsGpuUsage(m_stat)) {
-      m_monitor->releaseGpuUsage();
-    }
-    if (needsGpuVram(m_stat)) {
-      m_monitor->releaseGpuVram();
-    }
+    noctalia::sysmon::releaseSensors(m_monitor, m_stat);
     if (isDiskStat(m_stat) && !m_diskPath.empty()) {
       m_monitor->releaseDiskPath(m_diskPath);
     }
@@ -971,119 +895,16 @@ void SysmonWidget::updateGraph(Renderer& renderer) {
 }
 
 float SysmonWidget::scrollProgressForSample(std::chrono::steady_clock::time_point sampledAt) const {
-  if (sampledAt == std::chrono::steady_clock::time_point{}) {
-    return 1.0F;
-  }
-
-  const auto sampleInterval = historyInterval(m_monitor);
-  if (sampleInterval.count() <= 0) {
-    return 1.0F;
-  }
-
-  const auto elapsed = std::chrono::steady_clock::now() - sampledAt;
-  const auto clamped = std::clamp(elapsed, std::chrono::steady_clock::duration::zero(), sampleInterval);
-  return std::chrono::duration<float>(clamped).count() / std::chrono::duration<float>(sampleInterval).count();
+  return noctalia::sysmon::scrollProgressForSample(m_monitor, sampledAt);
 }
 
 double SysmonWidget::normalizedFromStats(
     SysmonStat stat, const SystemStats& stats, double& tempMin, double& tempMax, std::string_view networkInterface
 ) {
-  switch (stat) {
-  case SysmonStat::CpuUsage:
-    return stats.cpuUsagePercent / 100.0;
-
-  case SysmonStat::CpuTemp:
-    if (stats.cpuTempAvailable && stats.cpuTempC.has_value()) {
-      const double temp = *stats.cpuTempC;
-      tempMin = std::min(tempMin, temp);
-      tempMax = std::max(tempMax, temp);
-      const double range = tempMax - tempMin;
-      if (range <= 0.0) {
-        return 0.5;
-      }
-      return std::clamp((temp - tempMin) / range, 0.0, 1.0);
-    }
-    return 0.0;
-
-  case SysmonStat::CpuFreq: {
-    const double maxF = stats.cpuMaxFreqMhz.value_or(0.0);
-    return stats.cpuFreqAvailable
-        ? std::clamp(stats.cpuFreqMhz / (maxF > 0.0 ? maxF : kFreqFallbackCeilingMhz), 0.0, 1.0)
-        : 0.0;
+  if (stat == SysmonStat::RamUsed) {
+    return stats.ramTotalMb > 0 ? static_cast<double>(stats.ramUsedMb) / static_cast<double>(stats.ramTotalMb) : 0.0;
   }
-
-  case SysmonStat::GpuTemp:
-    if (stats.gpuTempC.has_value()) {
-      const double temp = *stats.gpuTempC;
-      tempMin = std::min(tempMin, temp);
-      tempMax = std::max(tempMax, temp);
-      const double range = tempMax - tempMin;
-      if (range <= 0.0) {
-        return 0.5;
-      }
-      return std::clamp((temp - tempMin) / range, 0.0, 1.0);
-    }
-    return 0.0;
-
-  case SysmonStat::GpuUsage:
-    if (stats.gpuUsagePercent.has_value()) {
-      return *stats.gpuUsagePercent / 100.0;
-    }
-    return 0.0;
-
-  case SysmonStat::GpuVram:
-  case SysmonStat::GpuVramUsed:
-    if (stats.gpuVramUsedBytes.has_value() && stats.gpuVramTotalBytes.has_value() && *stats.gpuVramTotalBytes > 0) {
-      return static_cast<double>(*stats.gpuVramUsedBytes) / static_cast<double>(*stats.gpuVramTotalBytes);
-    }
-    return 0.0;
-
-  case SysmonStat::RamUsed:
-    if (stats.ramTotalMb > 0) {
-      return static_cast<double>(stats.ramUsedMb) / static_cast<double>(stats.ramTotalMb);
-    }
-    return 0.0;
-
-  case SysmonStat::RamPct:
-    return stats.ramUsagePercent / 100.0;
-
-  case SysmonStat::SwapPct:
-    if (stats.swapTotalMb > 0) {
-      return static_cast<double>(stats.swapUsedMb) / static_cast<double>(stats.swapTotalMb);
-    }
-    return 0.0;
-
-  case SysmonStat::NetRx: {
-    const double value = networkInterface.empty() ? stats.netRxBytesPerSec : [&stats, networkInterface] {
-      if (const auto it = stats.netThroughputByInterface.find(std::string(networkInterface));
-          it != stats.netThroughputByInterface.end()) {
-        return it->second.rxBytesPerSec;
-      }
-      return 0.0;
-    }();
-    tempMax = std::max(tempMax, value);
-    return tempMax > 0.0 ? std::clamp(value / tempMax, 0.0, 1.0) : 0.0;
-  }
-
-  case SysmonStat::NetTx: {
-    const double value = networkInterface.empty() ? stats.netTxBytesPerSec : [&stats, networkInterface] {
-      if (const auto it = stats.netThroughputByInterface.find(std::string(networkInterface));
-          it != stats.netThroughputByInterface.end()) {
-        return it->second.txBytesPerSec;
-      }
-      return 0.0;
-    }();
-    tempMax = std::max(tempMax, value);
-    return tempMax > 0.0 ? std::clamp(value / tempMax, 0.0, 1.0) : 0.0;
-  }
-
-  case SysmonStat::DiskUsedPct:
-  case SysmonStat::DiskUsed:
-  case SysmonStat::DiskFreePct:
-  case SysmonStat::DiskFree:
-    return 0.0;
-  }
-  return 0.0;
+  return noctalia::sysmon::normalizedCommonStat(stat, stats, tempMin, tempMax, networkInterface, true);
 }
 
 double SysmonWidget::currentNormalized() {
@@ -1138,81 +959,13 @@ std::optional<std::string> SysmonWidget::formatValueFor(SysmonStat stat, const S
     return FormatUnits::formatBinaryBytesAsGib(avail);
   }
 
-  switch (stat) {
-  case SysmonStat::CpuUsage:
-    return std::format("{:.0F}%", stats.cpuUsagePercent);
-
-  case SysmonStat::CpuTemp:
-    if (stats.cpuTempAvailable && stats.cpuTempC.has_value()) {
-      return std::format("{:.0F}°C", *stats.cpuTempC);
-    }
-    return std::nullopt;
-  case SysmonStat::CpuFreq:
-    if (stats.cpuFreqAvailable) {
-      return std::format("{:.1f} GHz", stats.cpuFreqMhz / 1000.0);
-    }
-    return std::nullopt;
-  case SysmonStat::GpuTemp:
-    if (stats.gpuTempC.has_value()) {
-      return std::format("{:.0F}°C", *stats.gpuTempC);
-    }
-    return std::nullopt;
-
-  case SysmonStat::GpuUsage:
-    if (stats.gpuUsagePercent.has_value()) {
-      return std::format("{:.0F}%", *stats.gpuUsagePercent);
-    }
-    return std::nullopt;
-
-  case SysmonStat::GpuVram:
-    if (stats.gpuVramUsedBytes.has_value() && stats.gpuVramTotalBytes.has_value() && *stats.gpuVramTotalBytes > 0) {
-      return std::format(
-          "{:.0F}%",
-          100.0 * static_cast<double>(*stats.gpuVramUsedBytes) / static_cast<double>(*stats.gpuVramTotalBytes)
-      );
-    }
-    return std::nullopt;
-
-  case SysmonStat::GpuVramUsed:
-    if (stats.gpuVramUsedBytes.has_value()) {
-      return FormatUnits::formatBinaryBytesAsGib(*stats.gpuVramUsedBytes);
-    }
-    return std::nullopt;
-
-  case SysmonStat::RamUsed:
+  if (stat == SysmonStat::RamUsed) {
     return FormatUnits::formatBinaryMib(stats.ramUsedMb);
-
-  case SysmonStat::RamPct:
-    return std::format("{:.0F}%", stats.ramUsagePercent);
-
-  case SysmonStat::SwapPct:
-    if (stats.swapTotalMb > 0) {
-      return std::format(
-          "{:.0F}%", 100.0 * static_cast<double>(stats.swapUsedMb) / static_cast<double>(stats.swapTotalMb)
-      );
-    }
-    return std::nullopt;
-
-  case SysmonStat::NetRx:
-    return FormatUnits::formatDecimalBytesPerSecond(
-        netRxFromStats(stats, m_networkInterface), m_networkSpeedUnit, m_networkSpeedLabelStyle,
-        m_networkSpeedDecimalPlaces
-    );
-
-  case SysmonStat::NetTx:
-    return FormatUnits::formatDecimalBytesPerSecond(
-        netTxFromStats(stats, m_networkInterface), m_networkSpeedUnit, m_networkSpeedLabelStyle,
-        m_networkSpeedDecimalPlaces
-    );
-
-  case SysmonStat::DiskUsedPct:
-  case SysmonStat::DiskUsed:
-  case SysmonStat::DiskFreePct:
-  case SysmonStat::DiskFree:
-    break; // handled above
   }
-
-  return std::nullopt;
+  return noctalia::sysmon::formatCommonStat(
+      stat, stats, true, netRxFromStats(stats, m_networkInterface), netTxFromStats(stats, m_networkInterface),
+      m_networkSpeedUnit, m_networkSpeedLabelStyle, m_networkSpeedDecimalPlaces
+  );
 }
 
 bool SysmonWidget::statAvailableForTooltip(SysmonStat stat, const SystemStats& stats) const {
