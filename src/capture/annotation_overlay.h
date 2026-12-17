@@ -126,22 +126,28 @@ namespace capture {
     void prepareFrame(Instance& instance, bool needsUpdate, bool needsLayout);
     void buildScene(Instance& instance);
     [[nodiscard]] std::unique_ptr<Flex> buildToolbar(Instance& instance);
+    enum class PopoverPanel : std::uint8_t {
+      None,
+      Backdrop,
+      Stroke,
+      Zoom,
+      Capture,
+    };
+
+    void togglePanel(PopoverPanel panel);
+    bool closeTransientPanels();
     [[nodiscard]] std::unique_ptr<Flex> buildBackdropPanel(Instance& instance);
     void refreshBackdropPanel(Instance& instance, Renderer* renderer);
     void positionBackdropPanel(Instance& instance);
     void updateBackdropPreview(Instance& instance, Renderer& renderer);
-    void toggleBackdropPanel();
     void editBackdrop(const std::function<void(BackdropConfig&)>& edit);
     bool backdropPanelInputFocused(const Instance& instance) const;
     [[nodiscard]] std::unique_ptr<Flex> buildStrokePanel(Instance& instance);
     void refreshStrokePanel(Instance& instance, Renderer* renderer);
-    void toggleStrokePanel();
     [[nodiscard]] std::unique_ptr<Flex> buildZoomPanel(Instance& instance);
     void refreshZoomPanel(Instance& instance, Renderer* renderer);
-    void toggleZoomPanel();
     [[nodiscard]] std::unique_ptr<Flex> buildCapturePanel(Instance& instance);
     void refreshCapturePanel(Instance& instance, Renderer* renderer);
-    void toggleCapturePanel();
     void positionPopover(Instance& instance, Flex* panel, const Button* anchor);
     void refreshToolbar(Instance& instance, Renderer* renderer);
     void positionToolbar(Instance& instance);
@@ -252,14 +258,11 @@ namespace capture {
     Instance* m_toolbarDragInstance = nullptr;
     float m_toolbarGrabX = 0.0F;
     float m_toolbarGrabY = 0.0F;
-    bool m_strokePanelOpen = false;
-    bool m_zoomPanelOpen = false;
-    bool m_capturePanelOpen = false;
+    PopoverPanel m_openPanel = PopoverPanel::None;
     bool m_syncingSizePreset = false;
 
     BackdropConfig m_backdrop;
     bool m_backdropEdited = false;
-    bool m_backdropPanelOpen = false;
     // Padding the Image-mode canvas was fitted around. Fixed for the session because the document
     // stores annotations in canvas coordinates, so the canvas must not resize under them.
     int m_backdropLayoutPadding = 0;

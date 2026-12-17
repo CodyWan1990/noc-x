@@ -2162,12 +2162,14 @@ namespace settings {
       return wrap;
     }
 
-    // Radius Auto | Custom segmented control + stepper (no label).
-    std::unique_ptr<Node> makeGroupRadiusControl(
-        const BarWidgetEditorContext& ctx, std::optional<float> radius, float inheritedRadius,
-        const std::function<void(std::optional<float>)>& onChange
+    template <typename T>
+    std::unique_ptr<Node> makeOptionalGroupStepper(
+        const BarWidgetEditorContext& ctx, std::optional<T> value, T inherited, int maxValue,
+        const std::function<void(std::optional<T>)>& onChange
     ) {
-      const int radiusValue = static_cast<int>(std::lround(std::clamp(radius.value_or(inheritedRadius), 0.0F, 80.0F)));
+      const int clamped = static_cast<int>(
+          std::lround(std::clamp(static_cast<double>(value.value_or(inherited)), 0.0, static_cast<double>(maxValue)))
+      );
       auto wrap = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * ctx.scale});
       wrap->addChild(
           ui::segmented({
@@ -2176,65 +2178,39 @@ namespace settings {
                       {.label = i18n::tr("common.states.auto")},
                       {.label = i18n::tr("common.states.custom")},
                   },
-              .selectedIndex = static_cast<std::size_t>(radius.has_value() ? 1 : 0),
+              .selectedIndex = static_cast<std::size_t>(value.has_value() ? 1 : 0),
               .scale = ctx.scale,
-              .onChange = [onChange, radiusValue](std::size_t index) {
-                onChange(index == 0 ? std::optional<float>{} : std::optional<float>{static_cast<float>(radiusValue)});
+              .onChange = [onChange, clamped](std::size_t index) {
+                onChange(index == 0 ? std::optional<T>{} : std::optional<T>{static_cast<T>(clamped)});
               },
           })
       );
       wrap->addChild(
           ui::stepper({
               .minValue = 0,
-              .maxValue = 80,
+              .maxValue = maxValue,
               .step = 1,
-              .value = radiusValue,
-              .enabled = radius.has_value(),
+              .value = clamped,
+              .enabled = value.has_value(),
               .scale = ctx.scale,
-              .onValueCommitted = [onChange](int v) { onChange(std::optional<float>{static_cast<float>(v)}); },
+              .onValueCommitted = [onChange](int v) { onChange(std::optional<T>{static_cast<T>(v)}); },
           })
       );
       return wrap;
     }
 
-    // Spacing Auto | Custom segmented control + stepper (no label). "Auto" inherits the bar's widget spacing.
+    std::unique_ptr<Node> makeGroupRadiusControl(
+        const BarWidgetEditorContext& ctx, std::optional<float> radius, float inheritedRadius,
+        const std::function<void(std::optional<float>)>& onChange
+    ) {
+      return makeOptionalGroupStepper<float>(ctx, radius, inheritedRadius, 80, onChange);
+    }
+
     std::unique_ptr<Node> makeGroupSpacingControl(
         const BarWidgetEditorContext& ctx, std::optional<std::int32_t> spacing, std::int32_t inherited,
         const std::function<void(std::optional<std::int32_t>)>& onChange
     ) {
-      const int spacingValue = std::clamp(static_cast<int>(spacing.value_or(inherited)), 0, 32);
-      auto wrap = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * ctx.scale});
-      wrap->addChild(
-          ui::segmented({
-              .options =
-                  std::vector<ui::SegmentedOption>{
-                      {.label = i18n::tr("common.states.auto")},
-                      {.label = i18n::tr("common.states.custom")},
-                  },
-              .selectedIndex = static_cast<std::size_t>(spacing.has_value() ? 1 : 0),
-              .scale = ctx.scale,
-              .onChange = [onChange, spacingValue](std::size_t index) {
-                onChange(
-                    index == 0 ? std::optional<std::int32_t>{}
-                               : std::optional<std::int32_t>{static_cast<std::int32_t>(spacingValue)}
-                );
-              },
-          })
-      );
-      wrap->addChild(
-          ui::stepper({
-              .minValue = 0,
-              .maxValue = 32,
-              .step = 1,
-              .value = spacingValue,
-              .enabled = spacing.has_value(),
-              .scale = ctx.scale,
-              .onValueCommitted = [onChange](int v) {
-                onChange(std::optional<std::int32_t>{static_cast<std::int32_t>(v)});
-              },
-          })
-      );
-      return wrap;
+      return makeOptionalGroupStepper<std::int32_t>(ctx, spacing, inherited, 32, onChange);
     }
 
     void addCapsuleGroupInspector(

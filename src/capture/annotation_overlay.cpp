@@ -719,9 +719,7 @@ namespace capture {
     m_cropDragging = false;
     m_textInstance = nullptr;
     m_textIndex.reset();
-    m_strokePanelOpen = false;
-    m_zoomPanelOpen = false;
-    m_capturePanelOpen = false;
+    closeTransientPanels();
     destroySurfaces();
     m_documents.clear();
     m_frozen.clear();
@@ -1547,14 +1545,14 @@ namespace capture {
             .styleRadius = Style::radiusSm,
             .width = kStrokeButtonSize,
             .height = kStrokeButtonSize,
-            .onClick = [this] { toggleStrokePanel(); },
+            .onClick = [this] { togglePanel(PopoverPanel::Stroke); },
         })
     ));
     inst.fillButton = addGhostButton("bucket-off", "bar.annotate.fill-off", [this] { cycleFill(); });
     inst.fillButton->setOnRightClick([this] { cycleFill(false); });
 
     addSeparator();
-    inst.zoomButton = addGhostButton("zoom", "bar.annotate.zoom", [this] { toggleZoomPanel(); });
+    inst.zoomButton = addGhostButton("zoom", "bar.annotate.zoom", [this] { togglePanel(PopoverPanel::Zoom); });
     inst.cursorButton = addGhostButton("pointer", "bar.annotate.cursor", [this, instPtr] { toggleCursor(instPtr); });
     if (const ScreenshotImage* image = screenshot(inst);
         image != nullptr && !image->canToggleCursor() && image->cursorVisible) {
@@ -1567,10 +1565,10 @@ namespace capture {
       inst.cursorButton->setCustomPalette(palette);
     }
     inst.freezeButton = addGhostButton("snowflake", "bar.annotate.freeze", [this] { requestFreeze(); });
-    inst.captureButton = addGhostButton("camera", "bar.annotate.capture", [this] { toggleCapturePanel(); });
+    inst.captureButton = addGhostButton("camera", "bar.annotate.capture", [this] { togglePanel(PopoverPanel::Capture); });
 
     inst.exportSeparator = addSeparator();
-    inst.backdropButton = addGhostButton("background", "bar.annotate.backdrop", [this] { toggleBackdropPanel(); });
+    inst.backdropButton = addGhostButton("background", "bar.annotate.backdrop", [this] { togglePanel(PopoverPanel::Backdrop); });
     inst.copyButton = addGhostButton("copy", "bar.annotate.copy", [this] { requestExport(AnnotationExport::Copy); });
     inst.saveButton =
         addGhostButton("device-floppy", "bar.annotate.save", [this] { requestExport(AnnotationExport::Save); });
@@ -1642,7 +1640,7 @@ namespace capture {
     show(inst.strokeSeparator, sizedTool);
     show(inst.strokeButton, sizedTool);
     if (inst.strokeButton != nullptr && sizedTool) {
-      inst.strokeButton->setSelected(m_strokePanelOpen);
+      inst.strokeButton->setSelected(m_openPanel == PopoverPanel::Stroke);
       // The face is the tool color, neutral for tools that ignore color, with a dot sized by
       // the nearest S / M / L preset.
       std::optional<AnnotationColor> faceColor;
@@ -1675,13 +1673,13 @@ namespace capture {
 
     show(inst.backdropButton, imageMode);
     if (inst.backdropButton != nullptr) {
-      inst.backdropButton->setSelected(m_backdropPanelOpen);
+      inst.backdropButton->setSelected(m_openPanel == PopoverPanel::Backdrop);
     }
     if (inst.zoomButton != nullptr) {
-      inst.zoomButton->setSelected(m_zoomPanelOpen);
+      inst.zoomButton->setSelected(m_openPanel == PopoverPanel::Zoom);
     }
     if (inst.captureButton != nullptr) {
-      inst.captureButton->setSelected(m_capturePanelOpen);
+      inst.captureButton->setSelected(m_openPanel == PopoverPanel::Capture);
     }
 
     show(inst.exportSeparator, frozenOrImage);
@@ -2153,8 +2151,8 @@ namespace capture {
     // Ctrl+drag pans the capture view instead of drawing.
     const std::uint32_t pressModifiers = m_displayConnection != nullptr ? m_displayConnection->keyboardModifiers() : 0;
     if ((pressModifiers & KeyMod::Ctrl) != 0) {
-      if (m_strokePanelOpen) {
-        m_strokePanelOpen = false;
+      if (m_openPanel == PopoverPanel::Stroke) {
+        m_openPanel = PopoverPanel::None;
         requestRedrawAll();
       }
       if (m_textIndex.has_value()) {
@@ -2169,10 +2167,7 @@ namespace capture {
     }
 
     // Drawing dismisses the stroke, zoom, and capture popovers; the press still starts the mark.
-    if (m_strokePanelOpen || m_zoomPanelOpen || m_capturePanelOpen) {
-      m_strokePanelOpen = false;
-      m_zoomPanelOpen = false;
-      m_capturePanelOpen = false;
+    if (closeTransientPanels()) {
       requestRedrawAll();
     }
 
@@ -2646,10 +2641,7 @@ namespace capture {
     const bool shift = (event.modifiers & KeyMod::Shift) != 0;
 
     if (KeybindMatcher::matches(KeybindAction::Cancel, event.sym, event.modifiers)) {
-      if (m_strokePanelOpen || m_zoomPanelOpen || m_capturePanelOpen) {
-        m_strokePanelOpen = false;
-        m_zoomPanelOpen = false;
-        m_capturePanelOpen = false;
+      if (closeTransientPanels()) {
         requestRedrawAll();
         return true;
       }
@@ -2779,8 +2771,8 @@ namespace capture {
     }
     m_tools.tool = tool;
     // The stroke button hides for tools without a stroke; its popover goes with it.
-    if (!toolUsesSize(tool)) {
-      m_strokePanelOpen = false;
+    if (!toolUsesSize(tool) && m_openPanel == PopoverPanel::Stroke) {
+      m_openPanel = PopoverPanel::None;
     }
     requestRedrawAll();
   }
@@ -2864,8 +2856,8 @@ namespace capture {
       return;
     }
     // A failed window capture keeps the editor open, so do not leave the popover behind.
-    if (m_capturePanelOpen) {
-      m_capturePanelOpen = false;
+    if (m_openPanel == PopoverPanel::Capture) {
+      m_openPanel = PopoverPanel::None;
       requestRedrawAll();
     }
     CaptureWindowCallback onCaptureWindow = m_onCaptureWindow;
@@ -3103,7 +3095,7 @@ namespace capture {
         needsLayout = true;
       }
     };
-    show(inst.backdropPanel, m_backdropPanelOpen && m_mode == AnnotationMode::Image);
+    show(inst.backdropPanel, m_openPanel == PopoverPanel::Backdrop && m_mode == AnnotationMode::Image);
     show(inst.backdropBody, m_backdrop.enabled);
     show(inst.backdropGradientRows, m_backdrop.gradient);
     show(inst.backdropShadowRows, m_backdrop.shadow);
@@ -3246,14 +3238,18 @@ namespace capture {
     inst.previewCanvas = rect;
   }
 
-  void AnnotationOverlay::toggleBackdropPanel() {
-    m_backdropPanelOpen = !m_backdropPanelOpen;
-    if (m_backdropPanelOpen) {
-      m_strokePanelOpen = false;
-      m_zoomPanelOpen = false;
-      m_capturePanelOpen = false;
-    }
+  // Only one panel is open at a time, so opening one closes any other.
+  void AnnotationOverlay::togglePanel(PopoverPanel panel) {
+    m_openPanel = (m_openPanel == panel) ? PopoverPanel::None : panel;
     requestRedrawAll();
+  }
+
+  bool AnnotationOverlay::closeTransientPanels() {
+    if (m_openPanel == PopoverPanel::None || m_openPanel == PopoverPanel::Backdrop) {
+      return false;
+    }
+    m_openPanel = PopoverPanel::None;
+    return true;
   }
 
   void AnnotationOverlay::editBackdrop(const std::function<void(BackdropConfig&)>& edit) {
@@ -3372,7 +3368,7 @@ namespace capture {
       }
     };
     const std::size_t index = toolIndex(m_tools.tool);
-    show(inst.strokePanel, m_strokePanelOpen);
+    show(inst.strokePanel, m_openPanel == PopoverPanel::Stroke);
     show(inst.strokeSwatchRow, toolUsesColor(m_tools.tool));
 
     if (inst.sizeLabel != nullptr) {
@@ -3438,60 +3434,67 @@ namespace capture {
     panel->setPosition(x, y);
   }
 
-  // Only one panel is open at a time, so opening this one closes the others.
-  void AnnotationOverlay::toggleStrokePanel() {
-    m_strokePanelOpen = !m_strokePanelOpen;
-    if (m_strokePanelOpen) {
-      m_backdropPanelOpen = false;
-      m_zoomPanelOpen = false;
-      m_capturePanelOpen = false;
+  namespace {
+
+    std::unique_ptr<Flex> makePopoverRow() {
+      Color panelFill = colorForRole(ColorRole::Surface);
+      panelFill.a = kToolbarFillAlpha;
+      return ui::row({
+          .align = FlexAlign::Center,
+          .gap = Style::spaceXs,
+          .paddingV = Style::spaceSm,
+          .paddingH = Style::spaceSm,
+          .fill = fixedColorSpec(panelFill),
+          .styleRadius = Style::radiusXl,
+          .border = colorSpecFromRole(ColorRole::OutlineVariant),
+          .borderWidth = Style::borderWidth,
+          .visible = false,
+          .participatesInLayout = false,
+      });
     }
-    requestRedrawAll();
-  }
+
+    void addPopoverGhostButton(Flex& panel, const char* glyph, const char* tooltipKey, std::function<void()> onClick) {
+      panel.addChild(ui::button({
+          .glyph = std::string(glyph),
+          .variant = ButtonVariant::Ghost,
+          .tooltip = i18n::tr(tooltipKey),
+          .onClick = std::move(onClick),
+      }));
+    }
+
+    void syncPopoverVisibility(Flex* panel, bool open, Renderer* renderer) {
+      if (panel == nullptr) {
+        return;
+      }
+      bool needsLayout = false;
+      if (panel->visible() != open) {
+        panel->setVisible(open);
+        panel->setParticipatesInLayout(open);
+        needsLayout = true;
+      }
+      if ((needsLayout || panel->layoutDirty()) && renderer != nullptr) {
+        panel->layout(*renderer);
+      }
+    }
+
+  } // namespace
 
   std::unique_ptr<Flex> AnnotationOverlay::buildZoomPanel(Instance& inst) {
-    Color panelFill = colorForRole(ColorRole::Surface);
-    panelFill.a = kToolbarFillAlpha;
-
-    auto panel = ui::row({
-        .align = FlexAlign::Center,
-        .gap = Style::spaceXs,
-        .paddingV = Style::spaceSm,
-        .paddingH = Style::spaceSm,
-        .fill = fixedColorSpec(panelFill),
-        .styleRadius = Style::radiusXl,
-        .border = colorSpecFromRole(ColorRole::OutlineVariant),
-        .borderWidth = Style::borderWidth,
-        .visible = false,
-        .participatesInLayout = false,
-    });
-
+    auto panel = makePopoverRow();
     auto* instPtr = &inst;
-    const auto addGhostButton = [&](const char* glyph, const char* tooltipKey, std::function<void()> onClick) {
-      panel->addChild(
-          ui::button({
-              .glyph = std::string(glyph),
-              .variant = ButtonVariant::Ghost,
-              .tooltip = i18n::tr(tooltipKey),
-              .onClick = std::move(onClick),
-          })
-      );
-    };
-    addGhostButton("zoom-out", "bar.annotate.zoom-out", [this, instPtr] {
+    addPopoverGhostButton(*panel, "zoom-out", "bar.annotate.zoom-out", [this, instPtr] {
       zoomViewByButton(*instPtr, 1.0 / kToolbarZoomStep);
     });
-    inst.zoomLabel = static_cast<Label*>(panel->addChild(
-        ui::label({
-            .fontSize = Style::fontSizeCaption,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
-            .minWidth = kZoomLabelWidth,
-            .textAlign = TextAlign::Center,
-        })
-    ));
-    addGhostButton("zoom-in", "bar.annotate.zoom-in", [this, instPtr] {
+    inst.zoomLabel = static_cast<Label*>(panel->addChild(ui::label({
+        .fontSize = Style::fontSizeCaption,
+        .color = colorSpecFromRole(ColorRole::OnSurface),
+        .minWidth = kZoomLabelWidth,
+        .textAlign = TextAlign::Center,
+    })));
+    addPopoverGhostButton(*panel, "zoom-in", "bar.annotate.zoom-in", [this, instPtr] {
       zoomViewByButton(*instPtr, kToolbarZoomStep);
     });
-    addGhostButton("zoom-reset", "bar.annotate.zoom-reset", [this, instPtr] { resetView(*instPtr); });
+    addPopoverGhostButton(*panel, "zoom-reset", "bar.annotate.zoom-reset", [this, instPtr] { resetView(*instPtr); });
 
     inst.zoomPanel = panel.get();
     refreshZoomPanel(inst, nullptr);
@@ -3502,60 +3505,17 @@ namespace capture {
     if (inst.zoomPanel == nullptr) {
       return;
     }
-    bool needsLayout = false;
-    if (inst.zoomPanel->visible() != m_zoomPanelOpen) {
-      inst.zoomPanel->setVisible(m_zoomPanelOpen);
-      inst.zoomPanel->setParticipatesInLayout(m_zoomPanelOpen);
-      needsLayout = true;
-    }
     if (inst.zoomLabel != nullptr) {
       // Percent of the fitted view, the size the editor opens at.
       inst.zoomLabel->setText(std::format("{}%", std::lround(inst.view.zoom * 100.0)));
     }
-    if ((needsLayout || inst.zoomPanel->layoutDirty()) && renderer != nullptr) {
-      inst.zoomPanel->layout(*renderer);
-    }
-  }
-
-  void AnnotationOverlay::toggleZoomPanel() {
-    m_zoomPanelOpen = !m_zoomPanelOpen;
-    if (m_zoomPanelOpen) {
-      m_strokePanelOpen = false;
-      m_backdropPanelOpen = false;
-      m_capturePanelOpen = false;
-    }
-    requestRedrawAll();
+    syncPopoverVisibility(inst.zoomPanel, m_openPanel == PopoverPanel::Zoom, renderer);
   }
 
   std::unique_ptr<Flex> AnnotationOverlay::buildCapturePanel(Instance& inst) {
-    Color panelFill = colorForRole(ColorRole::Surface);
-    panelFill.a = kToolbarFillAlpha;
-
-    auto panel = ui::row({
-        .align = FlexAlign::Center,
-        .gap = Style::spaceXs,
-        .paddingV = Style::spaceSm,
-        .paddingH = Style::spaceSm,
-        .fill = fixedColorSpec(panelFill),
-        .styleRadius = Style::radiusXl,
-        .border = colorSpecFromRole(ColorRole::OutlineVariant),
-        .borderWidth = Style::borderWidth,
-        .visible = false,
-        .participatesInLayout = false,
-    });
-
-    const auto addGhostButton = [&](const char* glyph, const char* tooltipKey, std::function<void()> onClick) {
-      panel->addChild(
-          ui::button({
-              .glyph = std::string(glyph),
-              .variant = ButtonVariant::Ghost,
-              .tooltip = i18n::tr(tooltipKey),
-              .onClick = std::move(onClick),
-          })
-      );
-    };
-    addGhostButton("screenshot", "bar.annotate.capture-new-region", [this] { requestCaptureRegion(); });
-    addGhostButton("app-window", "bar.annotate.capture-window", [this] { requestCaptureWindow(); });
+    auto panel = makePopoverRow();
+    addPopoverGhostButton(*panel, "screenshot", "bar.annotate.capture-new-region", [this] { requestCaptureRegion(); });
+    addPopoverGhostButton(*panel, "app-window", "bar.annotate.capture-window", [this] { requestCaptureWindow(); });
 
     inst.capturePanel = panel.get();
     refreshCapturePanel(inst, nullptr);
@@ -3563,28 +3523,7 @@ namespace capture {
   }
 
   void AnnotationOverlay::refreshCapturePanel(Instance& inst, Renderer* renderer) {
-    if (inst.capturePanel == nullptr) {
-      return;
-    }
-    bool needsLayout = false;
-    if (inst.capturePanel->visible() != m_capturePanelOpen) {
-      inst.capturePanel->setVisible(m_capturePanelOpen);
-      inst.capturePanel->setParticipatesInLayout(m_capturePanelOpen);
-      needsLayout = true;
-    }
-    if ((needsLayout || inst.capturePanel->layoutDirty()) && renderer != nullptr) {
-      inst.capturePanel->layout(*renderer);
-    }
-  }
-
-  void AnnotationOverlay::toggleCapturePanel() {
-    m_capturePanelOpen = !m_capturePanelOpen;
-    if (m_capturePanelOpen) {
-      m_strokePanelOpen = false;
-      m_backdropPanelOpen = false;
-      m_zoomPanelOpen = false;
-    }
-    requestRedrawAll();
+    syncPopoverVisibility(inst.capturePanel, m_openPanel == PopoverPanel::Capture, renderer);
   }
 
   void AnnotationOverlay::persistToolState() {

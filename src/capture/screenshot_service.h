@@ -93,34 +93,24 @@ public:
   void setSoundPlayer(SoundPlayer* soundPlayer);
 
 private:
-  struct AllOutputCaptureTarget {
+  struct MultiOutputCaptureTarget {
     capture::OutputId output = 0;
+    std::optional<LogicalRect> localRegion;
     std::string label;
   };
 
-  struct AllOutputsBatch {
-    OutputOptions options{};
-    std::vector<AllOutputCaptureTarget> targets;
-    std::vector<capture::FrozenScreenshot> frames;
-    std::size_t next = 0;
-  };
-
-  struct GlobalRegionCaptureTarget {
+  struct MultiOutputCapturePiece {
     capture::OutputId output = 0;
-    LogicalRect localRegion{};
+    std::optional<LogicalRect> localRegion;
+    capture::ScreenshotImage image;
   };
 
-  struct GlobalRegionBatch {
+  struct MultiOutputCaptureBatch {
     OutputOptions options{};
-    LogicalRect globalRegion{};
-    std::vector<GlobalRegionCaptureTarget> targets;
-    struct Piece {
-      capture::OutputId output = 0;
-      LogicalRect localRegion{};
-      capture::ScreenshotImage image;
-    };
-    std::vector<Piece> pieces;
+    std::vector<MultiOutputCaptureTarget> targets;
+    std::vector<MultiOutputCapturePiece> pieces;
     std::size_t next = 0;
+    std::function<void(OutputOptions, std::vector<MultiOutputCapturePiece>)> onComplete;
   };
 
   enum class FreezeTarget : std::uint8_t { Region, Annotation, ColorPicker };
@@ -161,20 +151,12 @@ private:
   void deliverFrozenGlobalRegion(LogicalRect globalRegion, const OutputOptions& options);
   void captureGlobalRegion(LogicalRect globalRegion, const OutputOptions& options);
   void completeFullscreenSelection(capture::OutputId output, const OutputOptions& options);
-  void startNextGlobalRegionCapture();
-  void onGlobalRegionFrameCaptured(
-      capture::OutputId output, LogicalRect localRegion, std::optional<capture::ScreenshotImage> image,
-      const std::string& error
-  );
-  void finishGlobalRegionBatch();
-  void cancelGlobalRegionBatch();
   void captureAllOutputs(const OutputOptions& options);
-  void startNextAllOutputsCapture();
-  void onAllOutputsFrameCaptured(
-      capture::OutputId output, const std::string& label, std::optional<capture::ScreenshotImage> image,
-      const std::string& error
+  void startMultiOutputCaptureBatch(MultiOutputCaptureBatch batch);
+  void startNextMultiOutputCapture();
+  void onMultiOutputFrameCaptured(
+      const MultiOutputCaptureTarget& target, std::optional<capture::ScreenshotImage> image, const std::string& error
   );
-  void finishAllOutputsBatch();
   void cancelAllOutputsBatch();
   void deliverCaptureResult(
       capture::ScreenshotImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath
@@ -209,8 +191,7 @@ private:
   ClipboardService* m_clipboard = nullptr;
   ScreenshotCapture m_capture;
   std::unique_ptr<capture::ScreenshotRegionOverlay> m_regionOverlay;
-  std::unique_ptr<AllOutputsBatch> m_allOutputsBatch;
-  std::unique_ptr<GlobalRegionBatch> m_globalRegionBatch;
+  std::unique_ptr<MultiOutputCaptureBatch> m_captureBatch;
   OutputOptions m_regionOutputOptions{};
   RenderContext* m_regionRenderContext = nullptr;
   bool m_regionFullscreenPick = false;

@@ -882,33 +882,42 @@ namespace settings {
       section.addChild(std::move(block));
     };
 
-    const auto makeIdleBehaviorsInlineBlock = [&](Flex& section, const SettingEntry& entry,
-                                                  const IdleBehaviorsSetting& idle) {
+    const auto makeManagedEntryListBlock = [&]<typename Item, typename NormalizeFn, typename SummaryFn>(
+                                               Flex& section, const SettingEntry& entry, const std::vector<Item>& items,
+                                               NormalizeFn normalize, SummaryFn rowSummary,
+                                               const std::function<void(std::size_t)>& openEntry,
+                                               const std::function<void()>& openCreate, std::string_view focusPrefix,
+                                               const char* addLabelKey, bool draggable
+                                           ) {
       const bool overridden = (ctx.configService != nullptr && ctx.configService->hasEffectiveOverride(entry.path));
-
       auto block = makeCollectionBlock(entry, overridden);
 
-      auto state = std::make_shared<std::vector<IdleBehaviorConfig>>(idle.items);
-      normalizeIdleBehaviorNames(*state);
-      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild] {
-        normalizeIdleBehaviorNames(*state);
+      auto state = std::make_shared<std::vector<Item>>(items);
+      normalize(*state);
+      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild,
+                           normalize] {
+        normalize(*state);
         setOverride(path, *state);
         req();
       };
 
-      auto listColumn = ui::column({
-          .align = FlexAlign::Stretch,
-          .gap = Style::spaceXs * scale,
-          .fillWidth = true,
-      });
-      auto* listColumnPtr = listColumn.get();
-
+      Flex* rowParent = block.get();
+      std::unique_ptr<Flex> listColumn;
       Box* dropIndicatorPtr = nullptr;
-      listColumn->addChild(makeListDropIndicator(scale, &dropIndicatorPtr));
-
-      auto itemNodes = std::make_shared<std::vector<Flex*>>();
-      itemNodes->reserve(state->size());
-      const std::string dragTooltip = i18n::tr("settings.controls.list.drag");
+      std::shared_ptr<std::vector<Flex*>> itemNodes;
+      std::string dragTooltip;
+      if (draggable) {
+        listColumn = ui::column({
+            .align = FlexAlign::Stretch,
+            .gap = Style::spaceXs * scale,
+            .fillWidth = true,
+        });
+        rowParent = listColumn.get();
+        listColumn->addChild(makeListDropIndicator(scale, &dropIndicatorPtr));
+        itemNodes = std::make_shared<std::vector<Flex*>>();
+        itemNodes->reserve(state->size());
+        dragTooltip = i18n::tr("settings.controls.list.drag");
+      }
 
       for (std::size_t idx = 0; idx < state->size(); ++idx) {
         auto row = ui::row({
@@ -919,24 +928,25 @@ namespace settings {
         });
         auto* rowPtr = row.get();
 
-        row->addChild(makeListDragHandle(
-            *rowPtr, *listColumnPtr, *dropIndicatorPtr, itemNodes, idx, scale, dragTooltip,
-            [state, commit](std::size_t from, std::size_t insertion) {
-              if (moveListItem(*state, from, insertion)) {
-                commit();
+        if (draggable) {
+          row->addChild(makeListDragHandle(
+              *rowPtr, *rowParent, *dropIndicatorPtr, itemNodes, idx, scale, dragTooltip,
+              [state, commit](std::size_t from, std::size_t insertion) {
+                if (moveListItem(*state, from, insertion)) {
+                  commit();
+                }
               }
-            }
-        ));
+          ));
+        }
 
-        auto summary = ui::label({
-            .text = idleBehaviorRowSummary((*state)[idx]),
+        row->addChild(ui::label({
+            .text = rowSummary((*state)[idx]),
             .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
             .flexGrow = 1.0F,
-        });
-        row->addChild(std::move(summary));
+        }));
 
-        auto entrySettings = ui::button({
+        row->addChild(ui::button({
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
@@ -945,15 +955,14 @@ namespace settings {
             .padding = Style::spaceXs * scale,
             .styleRadius = Style::radiusSm,
             .styleRadiusScale = scale,
-            .onClick = [openEntry = ctx.openIdleBehaviorEntryEditor, rowIndex = idx] {
+            .onClick = [openEntry, rowIndex = idx] {
               if (openEntry) {
                 openEntry(rowIndex);
               }
             },
-        });
-        row->addChild(std::move(entrySettings));
+        }));
 
-        auto enabledToggle = ui::toggle({
+        row->addChild(ui::toggle({
             .checked = (*state)[idx].enabled,
             .scale = scale,
             .onChange =
@@ -961,20 +970,23 @@ namespace settings {
                   (*state)[rowIndex].enabled = v;
                   commit();
                 },
-            .configure = [idx](
-                             Toggle& toggle
-                         ) { toggle.setTabFocusKey("settings.idle.behavior." + std::to_string(idx) + ".enabled"); },
-        });
-        row->addChild(std::move(enabledToggle));
+            .configure = [idx, prefix = std::string(focusPrefix)](Toggle& toggle) {
+              toggle.setTabFocusKey(prefix + std::to_string(idx) + ".enabled");
+            },
+        }));
 
-        itemNodes->push_back(rowPtr);
-        listColumn->addChild(std::move(row));
+        if (draggable) {
+          itemNodes->push_back(rowPtr);
+        }
+        rowParent->addChild(std::move(row));
       }
 
-      block->addChild(std::move(listColumn));
+      if (listColumn != nullptr) {
+        block->addChild(std::move(listColumn));
+      }
 
-      auto addBtn = ui::button({
-          .text = i18n::tr("settings.idle.behavior.add"),
+      block->addChild(ui::button({
+          .text = i18n::tr(addLabelKey),
           .glyph = "add",
           .fontSize = Style::fontSizeBody * scale,
           .glyphSize = Style::fontSizeBody * scale,
@@ -984,102 +996,32 @@ namespace settings {
           .paddingH = Style::spaceMd * scale,
           .styleRadius = Style::radiusMd,
           .styleRadiusScale = scale,
-          .onClick = [openCreate = ctx.openIdleBehaviorCreateEditor] {
+          .onClick = [openCreate] {
             if (openCreate) {
               openCreate();
             }
           },
-      });
-      block->addChild(std::move(addBtn));
+      }));
 
       section.addChild(std::move(block));
     };
 
+    const auto makeIdleBehaviorsInlineBlock = [&](Flex& section, const SettingEntry& entry,
+                                                  const IdleBehaviorsSetting& idle) {
+      makeManagedEntryListBlock(
+          section, entry, idle.items, normalizeIdleBehaviorNames, idleBehaviorRowSummary,
+          ctx.openIdleBehaviorEntryEditor, ctx.openIdleBehaviorCreateEditor, "settings.idle.behavior.",
+          "settings.idle.behavior.add", true
+      );
+    };
+
     const auto makeNotificationFiltersInlineBlock = [&](Flex& section, const SettingEntry& entry,
                                                         const NotificationFiltersSetting& filters) {
-      const bool overridden = (ctx.configService != nullptr && ctx.configService->hasEffectiveOverride(entry.path));
-
-      auto block = makeCollectionBlock(entry, overridden);
-
-      auto state = std::make_shared<std::vector<NotificationFilterConfig>>(filters.items);
-      normalizeNotificationFilterNames(*state);
-      const auto commit = [setOverride = ctx.setOverride, path = entry.path, state, req = ctx.requestContentRebuild] {
-        normalizeNotificationFilterNames(*state);
-        setOverride(path, *state);
-        req();
-      };
-
-      for (std::size_t idx = 0; idx < state->size(); ++idx) {
-        auto row = ui::row({
-            .align = FlexAlign::Center,
-            .justify = FlexJustify::SpaceBetween,
-            .gap = Style::spaceSm * scale,
-            .minHeight = Style::controlHeightSm * scale,
-        });
-
-        auto summary = ui::label({
-            .text = notificationFilterRowSummary((*state)[idx]),
-            .fontSize = Style::fontSizeBody * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
-            .flexGrow = 1.0F,
-        });
-        row->addChild(std::move(summary));
-
-        auto entrySettings = ui::button({
-            .glyph = "settings",
-            .glyphSize = Style::fontSizeCaption * scale,
-            .variant = ButtonVariant::Ghost,
-            .minWidth = Style::controlHeightSm * scale,
-            .minHeight = Style::controlHeightSm * scale,
-            .padding = Style::spaceXs * scale,
-            .styleRadius = Style::radiusSm,
-            .styleRadiusScale = scale,
-            .onClick = [openEntry = ctx.openNotificationFilterEntryEditor, rowIndex = idx] {
-              if (openEntry) {
-                openEntry(rowIndex);
-              }
-            },
-        });
-        row->addChild(std::move(entrySettings));
-
-        auto enabledToggle = ui::toggle({
-            .checked = (*state)[idx].enabled,
-            .scale = scale,
-            .onChange =
-                [state, rowIndex = idx, commit](bool v) {
-                  (*state)[rowIndex].enabled = v;
-                  commit();
-                },
-            .configure =
-                [idx](Toggle& toggle) {
-                  toggle.setTabFocusKey("settings.notifications.filter." + std::to_string(idx) + ".enabled");
-                },
-        });
-        row->addChild(std::move(enabledToggle));
-
-        block->addChild(std::move(row));
-      }
-
-      auto addBtn = ui::button({
-          .text = i18n::tr("settings.notifications.filter.add"),
-          .glyph = "add",
-          .fontSize = Style::fontSizeBody * scale,
-          .glyphSize = Style::fontSizeBody * scale,
-          .variant = ButtonVariant::Default,
-          .minHeight = Style::controlHeight * scale,
-          .paddingV = Style::spaceSm * scale,
-          .paddingH = Style::spaceMd * scale,
-          .styleRadius = Style::radiusMd,
-          .styleRadiusScale = scale,
-          .onClick = [openCreate = ctx.openNotificationFilterCreateEditor] {
-            if (openCreate) {
-              openCreate();
-            }
-          },
-      });
-      block->addChild(std::move(addBtn));
-
-      section.addChild(std::move(block));
+      makeManagedEntryListBlock(
+          section, entry, filters.items, normalizeNotificationFilterNames, notificationFilterRowSummary,
+          ctx.openNotificationFilterEntryEditor, ctx.openNotificationFilterCreateEditor,
+          "settings.notifications.filter.", "settings.notifications.filter.add", false
+      );
     };
 
     const auto makeControl = [&](const SettingEntry& entry) -> std::unique_ptr<Node> {

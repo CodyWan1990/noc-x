@@ -1829,9 +1829,68 @@ void ScreenshotService::deliverFrozenGlobalRegion(LogicalRect globalRegion, cons
   deliverCaptureResult(std::move(*composed), options, destPath);
 }
 
+void ScreenshotService::startMultiOutputCaptureBatch(MultiOutputCaptureBatch batch) {
+  cancelAllOutputsBatch();
+  m_captureBatch = std::make_unique<MultiOutputCaptureBatch>(std::move(batch));
+  startNextMultiOutputCapture();
+}
+
+void ScreenshotService::startNextMultiOutputCapture() {
+  if (!m_captureBatch) {
+    return;
+  }
+
+  auto& batch = *m_captureBatch;
+  while (batch.next < batch.targets.size() && batch.targets[batch.next].output == 0) {
+    ++batch.next;
+  }
+  if (batch.next >= batch.targets.size()) {
+    MultiOutputCaptureBatch finished = std::move(*m_captureBatch);
+    m_captureBatch.reset();
+    if (finished.pieces.empty()) {
+      notifyError("Screenshot failed");
+      return;
+    }
+    if (finished.onComplete) {
+      finished.onComplete(std::move(finished.options), std::move(finished.pieces));
+    }
+    return;
+  }
+
+  const MultiOutputCaptureTarget target = batch.targets[batch.next++];
+  m_capture.capture(
+      target.output, target.localRegion, batch.options.showCursor, batch.options.annotate,
+      [this, target](std::optional<capture::ScreenshotImage> image, const std::string& error) {
+        onMultiOutputFrameCaptured(target, std::move(image), error);
+      }
+  );
+}
+
+void ScreenshotService::onMultiOutputFrameCaptured(
+    const MultiOutputCaptureTarget& target, std::optional<capture::ScreenshotImage> image, const std::string& error
+) {
+  if (!m_captureBatch) {
+    return;
+  }
+  if (!error.empty() || !image.has_value()) {
+    kLog.warn("screenshot failed for {}: {}", target.label, error.empty() ? "empty frame" : error);
+    notifyError(error.empty() ? "Screenshot failed" : error);
+    cancelAllOutputsBatch();
+    return;
+  }
+
+  m_captureBatch->pieces.push_back(
+      MultiOutputCapturePiece{
+          .output = target.output,
+          .localRegion = target.localRegion,
+          .image = std::move(*image),
+      }
+  );
+  DeferredCall::callLater([this] { startNextMultiOutputCapture(); });
+}
+
 void ScreenshotService::captureGlobalRegion(LogicalRect globalRegion, const OutputOptions& options) {
   cancelAllOutputsBatch();
-  cancelGlobalRegionBatch();
 
   const auto targets = intersectGlobalRegion(m_displayConnection, globalRegion);
   if (targets.empty()) {
@@ -1843,118 +1902,39 @@ void ScreenshotService::captureGlobalRegion(LogicalRect globalRegion, const Outp
     return;
   }
 
-  std::vector<GlobalRegionCaptureTarget> batchTargets;
+  std::vector<MultiOutputCaptureTarget> batchTargets;
   batchTargets.reserve(targets.size());
   for (const auto& target : targets) {
-    batchTargets.push_back(
-        GlobalRegionCaptureTarget{
-            .output = target.output,
-            .localRegion = target.localRegion,
-        }
-    );
+    batchTargets.push_back({.output = target.output, .localRegion = target.localRegion, .label = "region"});
   }
 
-  m_globalRegionBatch = std::make_unique<GlobalRegionBatch>(GlobalRegionBatch{
+  startMultiOutputCaptureBatch(MultiOutputCaptureBatch{
       .options = options,
-      .globalRegion = globalRegion,
       .targets = std::move(batchTargets),
       .pieces = {},
       .next = 0,
-  });
-  startNextGlobalRegionCapture();
-}
-
-void ScreenshotService::startNextGlobalRegionCapture() {
-  if (!m_globalRegionBatch) {
-    return;
-  }
-
-  auto& batch = *m_globalRegionBatch;
-  while (batch.next < batch.targets.size() && batch.targets[batch.next].output == 0) {
-    ++batch.next;
-  }
-  if (batch.next >= batch.targets.size()) {
-    finishGlobalRegionBatch();
-    return;
-  }
-
-  const GlobalRegionCaptureTarget target = batch.targets[batch.next];
-  ++batch.next;
-
-  m_capture.capture(
-      target.output, target.localRegion, batch.options.showCursor, batch.options.annotate,
-      [this, output = target.output,
-       localRegion = target.localRegion](std::optional<capture::ScreenshotImage> image, const std::string& error) {
-        onGlobalRegionFrameCaptured(output, localRegion, std::move(image), error);
-      }
-  );
-}
-
-void ScreenshotService::onGlobalRegionFrameCaptured(
-    capture::OutputId output, LogicalRect localRegion, std::optional<capture::ScreenshotImage> image,
-    const std::string& error
-) {
-  if (!m_globalRegionBatch) {
-    return;
-  }
-  if (!error.empty() || !image.has_value()) {
-    kLog.warn("region screenshot failed: {}", error.empty() ? "empty frame" : error);
-    notifyError(error.empty() ? "Screenshot failed" : error);
-    cancelGlobalRegionBatch();
-    return;
-  }
-
-  m_globalRegionBatch->pieces.push_back(
-      GlobalRegionBatch::Piece{
-          .output = output,
-          .localRegion = localRegion,
-          .image = std::move(*image),
-      }
-  );
-  DeferredCall::callLater([this] { startNextGlobalRegionCapture(); });
-}
-
-void ScreenshotService::finishGlobalRegionBatch() {
-  if (!m_globalRegionBatch) {
-    return;
-  }
-
-  GlobalRegionBatch batch = std::move(*m_globalRegionBatch);
-  m_globalRegionBatch.reset();
-  if (batch.pieces.empty()) {
-    notifyError("Screenshot failed");
-    return;
-  }
-
-  std::vector<GlobalRegionPiece> pieces;
-  pieces.reserve(batch.pieces.size());
-  for (auto& piece : batch.pieces) {
-    const auto* out = capture::findOutput(m_displayConnection, piece.output);
-    if (out == nullptr) {
-      notifyError("Failed to combine screenshots");
-      return;
-    }
-    pieces.push_back(
-        GlobalRegionPiece{
-            .output = out,
-            .localRegion = piece.localRegion,
-            .image = std::move(piece.image),
+      .onComplete = [this, globalRegion](OutputOptions opts, std::vector<MultiOutputCapturePiece> rawPieces) {
+        std::vector<GlobalRegionPiece> pieces;
+        pieces.reserve(rawPieces.size());
+        for (auto& piece : rawPieces) {
+          const auto* out = capture::findOutput(m_displayConnection, piece.output);
+          if (out == nullptr || !piece.localRegion.has_value()) {
+            notifyError("Failed to combine screenshots");
+            return;
+          }
+          pieces.push_back({.output = out, .localRegion = *piece.localRegion, .image = std::move(piece.image)});
         }
-    );
-  }
-
-  auto composed = composeGlobalRegion(batch.globalRegion, std::move(pieces));
-  if (!composed.has_value()) {
-    notifyError("Failed to combine screenshots");
-    return;
-  }
-
-  const std::optional<std::filesystem::path> destPath =
-      needsScreenshotPath(batch.options) ? std::optional(makeScreenshotPath(batch.options, "region")) : std::nullopt;
-  deliverCaptureResult(std::move(*composed), batch.options, destPath);
+        auto composed = composeGlobalRegion(globalRegion, std::move(pieces));
+        if (!composed.has_value()) {
+          notifyError("Failed to combine screenshots");
+          return;
+        }
+        const std::optional<std::filesystem::path> destPath =
+            needsScreenshotPath(opts) ? std::optional(makeScreenshotPath(opts, "region")) : std::nullopt;
+        deliverCaptureResult(std::move(*composed), opts, destPath);
+      },
+  });
 }
-
-void ScreenshotService::cancelGlobalRegionBatch() { m_globalRegionBatch.reset(); }
 
 void ScreenshotService::deliverFrozenRegion(
     LogicalRect region, capture::OutputId output, const OutputOptions& options
@@ -2032,20 +2012,21 @@ void ScreenshotService::captureAllOutputs(const OutputOptions& options) {
   }
   rememberAnnotationCaptureTarget();
   cancelAllOutputsBatch();
-  cancelGlobalRegionBatch();
 
-  std::vector<AllOutputCaptureTarget> targets;
+  std::vector<MultiOutputCaptureTarget> targets;
   int index = 0;
   for (const auto& output : m_displayConnection.outputs()) {
     if (output.name == 0 || output.logicalWidth <= 0 || output.logicalHeight <= 0) {
       continue;
     }
     ++index;
-    AllOutputCaptureTarget target{
-        .output = output.name,
-        .label = output.connectorName.empty() ? ("monitor-" + std::to_string(index)) : output.connectorName,
-    };
-    targets.push_back(std::move(target));
+    targets.push_back(
+        MultiOutputCaptureTarget{
+            .output = output.name,
+            .localRegion = std::nullopt,
+            .label = output.connectorName.empty() ? ("monitor-" + std::to_string(index)) : output.connectorName,
+        }
+    );
   }
   if (targets.empty()) {
     notifyError("No outputs available");
@@ -2057,97 +2038,35 @@ void ScreenshotService::captureAllOutputs(const OutputOptions& options) {
     return;
   }
 
-  m_allOutputsBatch = std::make_unique<AllOutputsBatch>(AllOutputsBatch{
+  startMultiOutputCaptureBatch(MultiOutputCaptureBatch{
       .options = options,
       .targets = std::move(targets),
-      .frames = {},
+      .pieces = {},
       .next = 0,
+      .onComplete = [this](OutputOptions opts, std::vector<MultiOutputCapturePiece> rawPieces) {
+        std::vector<CapturedOutputFrame> frames;
+        frames.reserve(rawPieces.size());
+        for (auto& piece : rawPieces) {
+          const auto* out = capture::findOutput(m_displayConnection, piece.output);
+          if (out == nullptr) {
+            notifyError("Failed to combine screenshots");
+            return;
+          }
+          frames.push_back(CapturedOutputFrame{.image = std::move(piece.image), .output = out});
+        }
+        auto stitched = stitchOutputFrames(std::move(frames));
+        if (!stitched.has_value()) {
+          notifyError("Failed to combine screenshots");
+          return;
+        }
+        const std::optional<std::filesystem::path> destPath =
+            needsScreenshotPath(opts) ? std::optional(makeScreenshotPath(opts, "desktop")) : std::nullopt;
+        deliverCaptureResult(std::move(*stitched), opts, destPath);
+      },
   });
-  startNextAllOutputsCapture();
 }
 
-void ScreenshotService::startNextAllOutputsCapture() {
-  if (!m_allOutputsBatch) {
-    return;
-  }
-
-  auto& batch = *m_allOutputsBatch;
-  while (batch.next < batch.targets.size() && batch.targets[batch.next].output == 0) {
-    ++batch.next;
-  }
-  if (batch.next >= batch.targets.size()) {
-    finishAllOutputsBatch();
-    return;
-  }
-
-  const AllOutputCaptureTarget target = batch.targets[batch.next];
-  ++batch.next;
-
-  m_capture.capture(
-      target.output, std::nullopt, batch.options.showCursor, batch.options.annotate,
-      [this, output = target.output,
-       label = target.label](std::optional<capture::ScreenshotImage> image, const std::string& error) {
-        onAllOutputsFrameCaptured(output, label, std::move(image), error);
-      }
-  );
-}
-
-void ScreenshotService::onAllOutputsFrameCaptured(
-    capture::OutputId output, const std::string& label, std::optional<capture::ScreenshotImage> image,
-    const std::string& error
-) {
-  if (!m_allOutputsBatch) {
-    return;
-  }
-  if (!error.empty() || !image.has_value()) {
-    kLog.warn("screenshot failed for {}: {}", label, error.empty() ? "empty frame" : error);
-    notifyError(error.empty() ? "Screenshot failed" : error);
-    cancelAllOutputsBatch();
-    return;
-  }
-
-  m_allOutputsBatch->frames.push_back(capture::FrozenScreenshot{.output = output, .image = std::move(*image)});
-  DeferredCall::callLater([this] { startNextAllOutputsCapture(); });
-}
-
-void ScreenshotService::finishAllOutputsBatch() {
-  if (!m_allOutputsBatch) {
-    return;
-  }
-
-  AllOutputsBatch batch = std::move(*m_allOutputsBatch);
-  m_allOutputsBatch.reset();
-  if (batch.frames.empty()) {
-    notifyError("Screenshot failed");
-    return;
-  }
-
-  std::vector<CapturedOutputFrame> frames;
-  frames.reserve(batch.frames.size());
-  for (auto& frame : batch.frames) {
-    const auto* out = capture::findOutput(m_displayConnection, frame.output);
-    if (out == nullptr) {
-      notifyError("Failed to combine screenshots");
-      return;
-    }
-    frames.push_back(CapturedOutputFrame{.image = std::move(frame.image), .output = out});
-  }
-
-  auto stitched = stitchOutputFrames(std::move(frames));
-  if (!stitched.has_value()) {
-    notifyError("Failed to combine screenshots");
-    return;
-  }
-
-  const std::optional<std::filesystem::path> destPath =
-      needsScreenshotPath(batch.options) ? std::optional(makeScreenshotPath(batch.options, "desktop")) : std::nullopt;
-  deliverCaptureResult(std::move(*stitched), batch.options, destPath);
-}
-
-void ScreenshotService::cancelAllOutputsBatch() {
-  m_allOutputsBatch.reset();
-  cancelGlobalRegionBatch();
-}
+void ScreenshotService::cancelAllOutputsBatch() { m_captureBatch.reset(); }
 
 void ScreenshotService::deliverCaptureResult(
     capture::ScreenshotImage image, const OutputOptions& options, std::optional<std::filesystem::path> destPath
