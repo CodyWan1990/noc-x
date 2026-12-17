@@ -1973,8 +1973,7 @@ void SettingsWindow::openWidgetInspectorEditor(std::vector<std::string> laneList
       if (m_editorSheetFactory == nullptr) {
         return;
       }
-      auto ctx = settings::makeBarWidgetEditorContext(*m_editorSheetFactory);
-      settings::buildWidgetInspectorBody(body, m_editorSheetListPath, ctx);
+      settings::buildWidgetInspectorBody(body, m_editorSheetListPath, *m_editorSheetFactory);
     });
   });
 }
@@ -1991,8 +1990,7 @@ void SettingsWindow::openCapsuleGroupEditor(std::vector<std::string> laneListPat
       if (m_editorSheetFactory == nullptr) {
         return;
       }
-      auto ctx = settings::makeBarWidgetEditorContext(*m_editorSheetFactory);
-      settings::buildCapsuleGroupBody(body, m_editorSheetListPath, ctx);
+      settings::buildCapsuleGroupBody(body, m_editorSheetListPath, *m_editorSheetFactory);
     });
   });
 }

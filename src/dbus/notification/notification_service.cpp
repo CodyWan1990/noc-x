@@ -2,6 +2,7 @@
 
 #include "compositors/compositor_detect.h"
 #include "core/log.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/session_bus.h"
 #include "i18n/i18n.h"
 #include "net/uri.h"
@@ -206,27 +207,15 @@ static constexpr size_t kMaxStringLen = 1024;
 namespace notification_dbus {
 
   Urgency notifyUrgencyFromHints(const std::map<std::string, sdbus::Variant>& hints) {
-    Urgency urgency = Urgency::Normal;
-    if (auto it = hints.find("urgency"); it != hints.end()) {
-      try {
-        const auto raw = it->second.get<uint8_t>();
-        if (raw <= static_cast<uint8_t>(Urgency::Critical)) {
-          urgency = static_cast<Urgency>(raw);
-        }
-      } catch (...) {
-      }
+    if (const auto raw = noctalia::dbus::propGet<uint8_t>(hints, "urgency");
+        raw.has_value() && *raw <= static_cast<uint8_t>(Urgency::Critical)) {
+      return static_cast<Urgency>(*raw);
     }
-    return urgency;
+    return Urgency::Normal;
   }
 
   bool notifyTransientFromHints(const std::map<std::string, sdbus::Variant>& hints) {
-    if (auto it = hints.find("transient"); it != hints.end()) {
-      try {
-        return it->second.get<bool>();
-      } catch (...) {
-      }
-    }
-    return false;
+    return noctalia::dbus::propOr<bool>(hints, "transient", false);
   }
 
   std::vector<std::string> sanitizeNotifyActions(const std::vector<std::string>& actions) {
@@ -259,16 +248,9 @@ namespace notification_dbus {
     if (!appIcon.empty()) {
       icon = StringUtils::truncateUtf8(appIcon, kMaxStringLen);
     }
-    if (auto it = hints.find("image-path"); it != hints.end()) {
-      try {
-        icon = StringUtils::truncateUtf8(it->second.get<std::string>(), kMaxStringLen);
-      } catch (...) {
-      }
-    }
-    if (auto it = hints.find("image_path"); it != hints.end()) {
-      try {
-        icon = StringUtils::truncateUtf8(it->second.get<std::string>(), kMaxStringLen);
-      } catch (...) {
+    for (const std::string_view key : {"image-path", "image_path"}) {
+      if (const auto path = noctalia::dbus::propGet<std::string>(hints, key)) {
+        icon = StringUtils::truncateUtf8(*path, kMaxStringLen);
       }
     }
     return icon;
@@ -285,21 +267,15 @@ namespace notification_dbus {
   }
 
   std::optional<std::string> notifyCategoryFromHints(const std::map<std::string, sdbus::Variant>& hints) {
-    if (auto it = hints.find("category"); it != hints.end()) {
-      try {
-        return StringUtils::truncateUtf8(it->second.get<std::string>(), kMaxStringLen);
-      } catch (...) {
-      }
+    if (const auto category = noctalia::dbus::propGet<std::string>(hints, "category")) {
+      return StringUtils::truncateUtf8(*category, kMaxStringLen);
     }
     return std::nullopt;
   }
 
   std::optional<std::string> notifyDesktopEntryFromHints(const std::map<std::string, sdbus::Variant>& hints) {
-    if (auto it = hints.find("desktop-entry"); it != hints.end()) {
-      try {
-        return StringUtils::truncateUtf8(it->second.get<std::string>(), kMaxStringLen);
-      } catch (...) {
-      }
+    if (const auto entry = noctalia::dbus::propGet<std::string>(hints, "desktop-entry")) {
+      return StringUtils::truncateUtf8(*entry, kMaxStringLen);
     }
     return std::nullopt;
   }

@@ -60,87 +60,6 @@ namespace settings {
 
   } // namespace
 
-  BarWidgetEditorContext makeBarWidgetEditorContext(SettingsControlFactory& factory) {
-    const SettingsContentContext& ctx = factory.context();
-    return BarWidgetEditorContext{
-        .config = ctx.config,
-        .configService = ctx.configService,
-        .scale = ctx.scale,
-        .showAdvanced = ctx.showAdvanced,
-        .showOverriddenOnly = ctx.showOverriddenOnly,
-        .batteryDeviceOptions = ctx.batteryDeviceOptions,
-        .availableOutputs = ctx.availableOutputs,
-        .editingWidgetName = ctx.editingWidgetName,
-        .editingCapsuleGroupId = ctx.editingCapsuleGroupId,
-        .selectedLaneWidgets = ctx.selectedLaneWidgets,
-        .pendingDeleteWidgetName = ctx.pendingDeleteWidgetName,
-        .pendingDeleteWidgetSettingPath = ctx.pendingDeleteWidgetSettingPath,
-        .renamingWidgetName = ctx.renamingWidgetName,
-        .makeGestureActionRow = [&factory](
-                                    const GestureActionSetting& setting, const std::string& title,
-                                    const std::vector<std::string>& path
-                                ) { return factory.makeGestureActionRow(setting, title, path); },
-        .pendingGestureKey = ctx.pendingGestureKey,
-        .pendingGestureVerb = ctx.pendingGestureVerb,
-        .expandedWidgetGroups = ctx.expandedWidgetGroups,
-        .actionCatalog = ctx.actionCatalog,
-        .requestRebuild = ctx.requestRebuild,
-        .resetContentScroll = ctx.resetContentScroll,
-        .setScrollTarget = ctx.setScrollTarget,
-        .focusArea = ctx.focusArea,
-        .openWidgetAddPopup = ctx.openBarWidgetAddPopup,
-        .setOverride = ctx.setOverride,
-        .setOverrides = ctx.setOverrides,
-        .clearOverride = ctx.clearOverride,
-        .clearOverrides = ctx.clearOverrides,
-        .resetBarLane = ctx.resetBarLane,
-        .renameWidgetInstance = ctx.renameWidgetInstance,
-        .closeHostedEditor = ctx.closeHostedEditor,
-        .openWidgetInspector = ctx.openWidgetInspectorEditor,
-        .openCapsuleGroupInspector = ctx.openCapsuleGroupEditor,
-        .makeResetButton = [&factory](const std::vector<std::string>& path) { return factory.makeResetButton(path); },
-        .makeResetActionButton = [&factory](
-                                     const std::vector<std::string>& path, std::function<void()> action
-                                 ) { return factory.makeResetButton(path, std::move(action)); },
-        .makeRow = [&factory](
-                       Flex& section, const SettingEntry& entry, std::unique_ptr<Node> control
-                   ) { factory.makeRow(section, entry, std::move(control)); },
-        .makeToggle = [&factory](bool checked, const std::vector<std::string>& path, std::optional<bool> clearWhenValue)
-            -> std::unique_ptr<Node> { return factory.makeToggle(checked, true, path, clearWhenValue); },
-        .makeSelect = [&factory](const SelectSetting& setting, const std::vector<std::string>& path)
-            -> std::unique_ptr<Node> { return factory.makeSelect(setting, path); },
-        .makeSearchPicker = [&factory](
-                                const SearchPickerSetting& setting, std::string title, std::vector<std::string> path
-                            ) -> std::unique_ptr<Node> {
-          return factory.makeSearchPicker(setting, std::move(title), std::move(path));
-        },
-        .makeSlider = [&factory](
-                          double value, double minValue, double maxValue, double step,
-                          const std::vector<std::string>& path, bool integerValue
-                      ) -> std::unique_ptr<Node> {
-          return factory.makeSlider(value, minValue, maxValue, step, path, integerValue);
-        },
-        .makeOptionalNumber = [&factory](const OptionalNumberSetting& setting, const std::vector<std::string>& path)
-            -> std::unique_ptr<Node> { return factory.makeOptionalNumber(setting, path); },
-        .makeOptionalStepper = [&factory](const OptionalStepperSetting& setting, const std::vector<std::string>& path)
-            -> std::unique_ptr<Node> { return factory.makeOptionalStepper(setting, path); },
-        .makeStepper = [&factory](const StepperSetting& setting, const std::vector<std::string>& path)
-            -> std::unique_ptr<Node> { return factory.makeStepper(setting, path); },
-        .makeText = [&factory](
-                        const std::string& value, const std::string& placeholder, const std::vector<std::string>& path
-                    ) -> std::unique_ptr<Node> { return factory.makeText(value, placeholder, path); },
-        .makeColorSpecPicker = [&factory](const ColorSpecPickerSetting& setting, const std::vector<std::string>& path)
-            -> std::unique_ptr<Node> { return factory.makeColorSpecPicker(setting, path); },
-        .makeListBlock = [&factory](
-                             Flex& section, const SettingEntry& entry, const ListSetting& list
-                         ) { factory.makeListBlock(section, entry, list); },
-        .makeStringMapBlock = [&factory](
-                                  Flex& section, const SettingEntry& entry, const StringMapSetting& map
-                              ) { factory.makeStringMapBlock(section, entry, map); },
-        .supportsTaskbarWorkspaceGrouping = ctx.supportsTaskbarWorkspaceGrouping,
-    };
-  }
-
   std::size_t
   addSettingsContentSections(Flex& content, const std::vector<SettingEntry>& registry, SettingsContentContext ctx) {
     const float scale = ctx.scale;
@@ -1095,8 +1014,6 @@ namespace settings {
     bool truncated = false;
     const std::string normalizedSearchQuery = normalizedSettingQuery(ctx.searchQuery);
 
-    BarWidgetEditorContext barWidgetEditorCtx = makeBarWidgetEditorContext(factory);
-
     const auto isEntryVisible = [&](const SettingEntry& e) -> bool {
       return !e.visibleWhen || e.visibleWhen(ctx.config);
     };
@@ -1276,7 +1193,7 @@ namespace settings {
         }
         if (const auto* list = std::get_if<ListSetting>(&entry.control)) {
           if (isFirstBarWidgetListPath(entry.path)) {
-            addBarWidgetLaneEditor(*activeGroupBody, entry, barWidgetEditorCtx);
+            addBarWidgetLaneEditor(*activeGroupBody, entry, factory);
           } else if (!isBarWidgetListPath(entry.path)) {
             factory.makeListBlock(*activeGroupBody, entry, *list);
           }

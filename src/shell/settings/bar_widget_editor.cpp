@@ -17,6 +17,7 @@
 #include "shell/settings/font_weight_catalog.h"
 #include "shell/settings/path_browse.h"
 #include "shell/settings/settings_content.h"
+#include "shell/settings/settings_control_factory.h"
 #include "shell/settings/settings_content_common.h"
 #include "shell/settings/widget_settings_registry.h"
 #include "system/directory_scanner.h"
@@ -108,7 +109,7 @@ namespace settings {
     // One row per bindable gesture, built by the shared factory so this matches every other
     // gesture-binding surface.
     void addGestureActionRows(
-        Flex& panel, const BarWidgetEditorContext& ctx, const SettingEntry& entry,
+        Flex& panel, SettingsControlFactory& factory, const SettingEntry& entry,
         const WidgetSettingStringMap& defaults, const WidgetSettingStringMap& configured,
         noctalia::bar::GestureMask reserved
     ) {
@@ -133,7 +134,7 @@ namespace settings {
             .configured = configuredIt != configured.end() ? configuredIt->second : std::string{},
             .defaultAction = defaultIt != defaults.end() ? defaultIt->second : std::string{},
         };
-        ctx.makeRow(panel, rowEntry, ctx.makeGestureActionRow(setting, rowEntry.title, path));
+        factory.makeRow(panel, rowEntry, factory.makeGestureActionRow(setting, rowEntry.title, path));
       }
     }
 
@@ -142,14 +143,15 @@ namespace settings {
     }
 
     std::unique_ptr<Node> makePathBrowseControl(
-        const BarWidgetEditorContext& ctx, std::vector<std::string> path, const std::string& currentValue,
+        SettingsControlFactory& factory, std::vector<std::string> path, const std::string& currentValue,
         std::string glyph, FileDialogOptions options, PathBrowseKind kind, std::string dialogStartValue = {}
     ) {
+      const SettingsContentContext& ctx = factory.context();
       if (dialogStartValue.empty()) {
         dialogStartValue = currentValue;
       }
 
-      auto textNode = ctx.makeText(currentValue, {}, path);
+      auto textNode = factory.makeText(currentValue, {}, path);
       return ui::row(
           {
               .align = FlexAlign::Center,
@@ -389,7 +391,7 @@ namespace settings {
       return cfg.widgets.contains(std::string(widgetName)) && !isBuiltInWidgetType(widgetName);
     }
 
-    bool isGuiManagedNamedWidgetInstance(const BarWidgetEditorContext& ctx, std::string_view widgetName) {
+    bool isGuiManagedNamedWidgetInstance(const SettingsContentContext& ctx, std::string_view widgetName) {
       return isNamedWidgetInstance(ctx.config, widgetName)
           && ctx.configService != nullptr
           && ctx.configService->hasOverride({"widget", std::string(widgetName)});
@@ -999,7 +1001,7 @@ namespace settings {
     // Inherit (resolved value) | On | Off. Inherit drops the settings override; a value written in the
     // config file stays authoritative, as with every other settings reset.
     std::unique_ptr<Node> makeInheritedBoolControl(
-        const BarWidgetEditorContext& ctx, std::vector<std::string> path, std::optional<bool> explicitValue,
+        const SettingsContentContext& ctx, std::vector<std::string> path, std::optional<bool> explicitValue,
         bool inherited
     ) {
       std::size_t selectedIndex = 0;
@@ -1155,7 +1157,7 @@ namespace settings {
     }
 
     // Static options from the spec followed by the options of its dynamic source.
-    std::vector<SelectOption> specOptions(const BarWidgetEditorContext& ctx, const WidgetSettingSpec& spec) {
+    std::vector<SelectOption> specOptions(const SettingsContentContext& ctx, const WidgetSettingSpec& spec) {
       std::vector<SelectOption> options;
       const auto appendUnique = [&](SelectOption option) {
         if (!std::ranges::contains(options, option.value, &SelectOption::value)) {
@@ -1191,7 +1193,7 @@ namespace settings {
     }
 
     SelectSetting
-    sourcedSelectSetting(const BarWidgetEditorContext& ctx, const WidgetSettingSpec& spec, std::string selectedValue) {
+    sourcedSelectSetting(const SettingsContentContext& ctx, const WidgetSettingSpec& spec, std::string selectedValue) {
       std::vector<SelectOption> options = specOptions(ctx, spec);
 
       const auto hasEmptyOption = std::ranges::contains(options, std::string_view{}, &SelectOption::value);
@@ -1214,7 +1216,7 @@ namespace settings {
 
     void addRawWidgetSettings(
         Flex& parent, std::string_view widgetName, const std::vector<WidgetSettingSpec>& specs,
-        std::size_t& visibleSpecs, const BarWidgetEditorContext& ctx
+        std::size_t& visibleSpecs, const SettingsContentContext& ctx
     ) {
       if (!ctx.showAdvanced) {
         return;
@@ -1316,8 +1318,9 @@ namespace settings {
 
     void addWidgetSettingsPanel(
         Flex& item, const std::string& widgetName, const std::vector<std::string>& lanePath,
-        const BarWidgetEditorContext& ctx
+        SettingsControlFactory& factory
     ) {
+      const SettingsContentContext& ctx = factory.context();
       const auto widgetType = widgetTypeForReference(ctx.config, widgetName);
       if (widgetType.empty()) {
         return;
@@ -1405,8 +1408,8 @@ namespace settings {
             .searchText = {},
         };
 
-        const auto makeGlyphTextControl = [&ctx, path](std::string currentValue) -> std::unique_ptr<Node> {
-          auto textNode = ctx.makeText(currentValue, {}, path);
+        const auto makeGlyphTextControl = [&ctx, &factory, path](std::string currentValue) -> std::unique_ptr<Node> {
+          auto textNode = factory.makeText(currentValue, {}, path);
           return ui::row(
               {
                   .align = FlexAlign::Center,
@@ -1461,9 +1464,9 @@ namespace settings {
             if (const auto* defaultBool = std::get_if<bool>(&spec.schema.defaultValue)) {
               clearWhenValue = *defaultBool;
             }
-            control = ctx.makeToggle(resolved, path, clearWhenValue);
+            control = factory.makeToggle(resolved, true, path, clearWhenValue);
           }
-          ctx.makeRow(*panel, entry, std::move(control));
+          factory.makeRow(*panel, entry, std::move(control));
           break;
         }
         case WidgetControlKind::Int: {
@@ -1479,9 +1482,9 @@ namespace settings {
             const int stepValue = static_cast<int>(std::clamp(
                 settingValueAsInt(value), static_cast<std::int64_t>(minStep), static_cast<std::int64_t>(maxStep)
             ));
-            ctx.makeRow(
+            factory.makeRow(
                 *panel, entry,
-                ctx.makeStepper(
+                factory.makeStepper(
                     StepperSetting{
                         .value = stepValue,
                         .minValue = minStep,
@@ -1493,9 +1496,9 @@ namespace settings {
                 )
             );
           } else {
-            ctx.makeRow(
+            factory.makeRow(
                 *panel, entry,
-                ctx.makeSlider(
+                factory.makeSlider(
                     static_cast<double>(settingValueAsInt(value)), minValue, maxValue, spec.schema.step.value_or(1.0),
                     path, true
                 )
@@ -1506,18 +1509,18 @@ namespace settings {
         case WidgetControlKind::Double: {
           const double minValue = spec.schema.minValue.value_or(0.0);
           const double maxValue = spec.schema.maxValue.value_or(1.0);
-          ctx.makeRow(
+          factory.makeRow(
               *panel, entry,
-              ctx.makeSlider(
+              factory.makeSlider(
                   settingValueAsDouble(value), minValue, maxValue, spec.schema.step.value_or(1.0), path, false
               )
           );
           break;
         }
         case WidgetControlKind::OptionalDouble: {
-          ctx.makeRow(
+          factory.makeRow(
               *panel, entry,
-              ctx.makeOptionalStepper(
+              factory.makeOptionalStepper(
                   OptionalStepperSetting{
                       .value = widgetSettingOptionalStepperValue(ctx.config, widgetName, spec.schema.key),
                       .minValue = static_cast<int>(std::lround(spec.schema.minValue.value_or(0.0))),
@@ -1540,14 +1543,14 @@ namespace settings {
             options.title = i18n::tr("settings.widgets.settings.custom-image.dialog-title");
             options.extensions = DirectoryScanner::imageExtensionFilter(true);
             options.startDirectory = "/usr/share/icons";
-            ctx.makeRow(
+            factory.makeRow(
                 *panel, entry,
                 makePathBrowseControl(
-                    ctx, path, settingValueAsString(value), "photo", std::move(options), PathBrowseKind::File
+                    factory, path, settingValueAsString(value), "photo", std::move(options), PathBrowseKind::File
                 )
             );
           } else {
-            ctx.makeRow(*panel, entry, ctx.makeText(settingValueAsString(value), {}, path));
+            factory.makeRow(*panel, entry, factory.makeText(settingValueAsString(value), {}, path));
           }
           break;
         }
@@ -1557,10 +1560,10 @@ namespace settings {
           options.defaultViewMode = FileDialogViewMode::List;
           options.title = i18n::tr("settings.controls.path-browse.file-title");
           options.extensions = spec.extensions;
-          ctx.makeRow(
+          factory.makeRow(
               *panel, entry,
               makePathBrowseControl(
-                  ctx, path, settingValueAsString(value), "file-text", std::move(options), PathBrowseKind::File
+                  factory, path, settingValueAsString(value), "file-text", std::move(options), PathBrowseKind::File
               )
           );
           break;
@@ -1570,19 +1573,19 @@ namespace settings {
           options.mode = FileDialogMode::SelectFolder;
           options.defaultViewMode = FileDialogViewMode::List;
           options.title = i18n::tr("settings.controls.path-browse.folder-title");
-          ctx.makeRow(
+          factory.makeRow(
               *panel, entry,
               makePathBrowseControl(
-                  ctx, path, settingValueAsString(value), "folder", std::move(options), PathBrowseKind::Folder
+                  factory, path, settingValueAsString(value), "folder", std::move(options), PathBrowseKind::Folder
               )
           );
           break;
         }
         case WidgetControlKind::Glyph:
-          ctx.makeRow(*panel, entry, makeGlyphTextControl(settingValueAsString(value)));
+          factory.makeRow(*panel, entry, makeGlyphTextControl(settingValueAsString(value)));
           break;
         case WidgetControlKind::StringList:
-          ctx.makeListBlock(
+          factory.makeListBlock(
               *panel, entry,
               ListSetting{.items = settingValueAsStringList(value), .suggestedOptions = specOptions(ctx, spec)}
           );
@@ -1603,7 +1606,7 @@ namespace settings {
               }
             }
             addGestureActionRows(
-                *panel, ctx, entry, defaults, configured, noctalia::bar::reservedGesturesForType(widgetType)
+                *panel, factory, entry, defaults, configured, noctalia::bar::reservedGesturesForType(widgetType)
             );
             break;
           }
@@ -1619,7 +1622,7 @@ namespace settings {
           } else if (const auto* defaults = std::get_if<WidgetSettingStringMap>(&spec.schema.defaultValue)) {
             entries = *defaults;
           }
-          ctx.makeStringMapBlock(
+          factory.makeStringMapBlock(
               *panel, entry,
               StringMapSetting{
                   .entries = std::move(entries),
@@ -1640,7 +1643,7 @@ namespace settings {
           SelectSetting selectSetting;
           const std::string selectedValue = settingValueAsString(value);
           // Font family uses the filterable search picker (catalogs can hold thousands of families).
-          if (spec.schema.key == "font_family" && ctx.makeSearchPicker) {
+          if (spec.schema.key == "font_family") {
             std::vector<SelectOption> familyOptions;
             familyOptions.reserve(spec.options.size());
             for (const auto& option : spec.options) {
@@ -1653,7 +1656,7 @@ namespace settings {
             picker.selectedValue = selectedValue;
             picker.placeholder = text::resolveFontFamily(ctx.config.shell.fontFamily);
             picker.emptyText = i18n::tr("ui.controls.search-picker.empty");
-            ctx.makeRow(*panel, entry, ctx.makeSearchPicker(picker, entry.title, path));
+            factory.makeRow(*panel, entry, factory.makeSearchPicker(picker, entry.title, path));
             break;
           }
           if (spec.optionSource != WidgetSettingOptionSource::Static) {
@@ -1679,7 +1682,7 @@ namespace settings {
               defaultString != nullptr) {
             selectSetting.clearOnEmpty = defaultString->empty();
           }
-          ctx.makeRow(*panel, entry, ctx.makeSelect(selectSetting, path));
+          factory.makeRow(*panel, entry, factory.makeSelect(selectSetting, path));
           break;
         }
         case WidgetControlKind::ColorSpec: {
@@ -1687,7 +1690,7 @@ namespace settings {
           pickerSetting.selectedValue = settingValueAsString(value);
           pickerSetting.allowNone = spec.advanced;
           pickerSetting.allowCustomColor = spec.allowCustomColor;
-          ctx.makeRow(*panel, entry, ctx.makeColorSpecPicker(pickerSetting, path));
+          factory.makeRow(*panel, entry, factory.makeColorSpecPicker(pickerSetting, path));
           break;
         }
         }
@@ -1706,7 +1709,8 @@ namespace settings {
       item.addChild(std::move(sections));
     }
 
-    void addInspectorPane(Flex& body, const std::vector<std::string>& laneListPath, const BarWidgetEditorContext& ctx) {
+    void addInspectorPane(Flex& body, const std::vector<std::string>& laneListPath, SettingsControlFactory& factory) {
+      const SettingsContentContext& ctx = factory.context();
       static constexpr std::string_view kLaneKeys[] = {"start", "center", "end"};
 
       if (ctx.editingWidgetName.empty()) {
@@ -1764,7 +1768,7 @@ namespace settings {
                   .paddingH = Style::spaceSm * ctx.scale,
                   .styleRadius = Style::radiusSm,
                   .styleRadiusScale = ctx.scale,
-                  .onClick = [openCapsuleGroupInspector = ctx.openCapsuleGroupInspector, laneListPath, editGroupId] {
+                  .onClick = [openCapsuleGroupInspector = ctx.openCapsuleGroupEditor, laneListPath, editGroupId] {
                     if (openCapsuleGroupInspector) {
                       openCapsuleGroupInspector(laneListPath, editGroupId);
                     }
@@ -2011,7 +2015,7 @@ namespace settings {
 
         // The panel only needs the bar and monitor the lane belongs to; currentLanePath is empty for widgets
         // that sit inside a capsule group.
-        addWidgetSettingsPanel(body, widgetName, laneListPath, ctx);
+        addWidgetSettingsPanel(body, widgetName, laneListPath, factory);
 
         // Reset to Defaults button — collects all currently overridden setting paths for this widget.
         if (ctx.clearOverrides && ctx.configService != nullptr) {
@@ -2083,7 +2087,7 @@ namespace settings {
 
     // Color picker control (no label) — placed into a standard settings row via ctx.makeRow.
     std::unique_ptr<Node> makeGroupColorControl(
-        const BarWidgetEditorContext& ctx, std::string selectedValue, bool allowNone,
+        const SettingsContentContext& ctx, std::string selectedValue, bool allowNone,
         const std::function<void(std::optional<ColorSpec>)>& onChange
     ) {
       ColorSpecSelectOptions opts;
@@ -2105,7 +2109,7 @@ namespace settings {
 
     // Slider + editable numeric value field (no label), matching the shell's standard slider control.
     std::unique_ptr<Node> makeGroupSliderControl(
-        const BarWidgetEditorContext& ctx, double value, double minV, double maxV, double step, bool integerValue,
+        const SettingsContentContext& ctx, double value, double minV, double maxV, double step, bool integerValue,
         const std::function<void(double)>& onCommit
     ) {
       Input* valueInputPtr = nullptr;
@@ -2164,7 +2168,7 @@ namespace settings {
 
     template <typename T>
     std::unique_ptr<Node> makeOptionalGroupStepper(
-        const BarWidgetEditorContext& ctx, std::optional<T> value, T inherited, int maxValue,
+        const SettingsContentContext& ctx, std::optional<T> value, T inherited, int maxValue,
         const std::function<void(std::optional<T>)>& onChange
     ) {
       const int clamped = static_cast<int>(
@@ -2200,22 +2204,23 @@ namespace settings {
     }
 
     std::unique_ptr<Node> makeGroupRadiusControl(
-        const BarWidgetEditorContext& ctx, std::optional<float> radius, float inheritedRadius,
+        const SettingsContentContext& ctx, std::optional<float> radius, float inheritedRadius,
         const std::function<void(std::optional<float>)>& onChange
     ) {
       return makeOptionalGroupStepper<float>(ctx, radius, inheritedRadius, 80, onChange);
     }
 
     std::unique_ptr<Node> makeGroupSpacingControl(
-        const BarWidgetEditorContext& ctx, std::optional<std::int32_t> spacing, std::int32_t inherited,
+        const SettingsContentContext& ctx, std::optional<std::int32_t> spacing, std::int32_t inherited,
         const std::function<void(std::optional<std::int32_t>)>& onChange
     ) {
       return makeOptionalGroupStepper<std::int32_t>(ctx, spacing, inherited, 32, onChange);
     }
 
     void addCapsuleGroupInspector(
-        Flex& body, const std::vector<std::string>& laneListPath, const BarWidgetEditorContext& ctx
+        Flex& body, const std::vector<std::string>& laneListPath, SettingsControlFactory& factory
     ) {
+      const SettingsContentContext& ctx = factory.context();
       if (ctx.editingCapsuleGroupId.empty() || laneListPath.size() < 2 || laneListPath[0] != "bar") {
         return;
       }
@@ -2277,7 +2282,7 @@ namespace settings {
 
       panel->addChild(makeMiniSectionHeader(i18n::tr("settings.entities.widget.group.style"), ctx.scale, false));
 
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("fill"),
           makeGroupColorControl(
               ctx, colorSpecConfigValue(style.fill), false, [mutateGroup](std::optional<ColorSpec> c) {
@@ -2287,7 +2292,7 @@ namespace settings {
               }
           )
       );
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("border"),
           makeGroupColorControl(
               ctx, optionalColorSpecConfigValue(style.border), true, [mutateGroup](std::optional<ColorSpec> c) {
@@ -2298,7 +2303,7 @@ namespace settings {
               }
           )
       );
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("foreground"),
           makeGroupColorControl(
               ctx, optionalColorSpecConfigValue(style.foreground), true, [mutateGroup](std::optional<ColorSpec> c) {
@@ -2307,7 +2312,7 @@ namespace settings {
           )
       );
       const auto& borderWidthRange = noctalia::config::schema::kBarCapsuleBorderWidthRange;
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("border-width"),
           makeGroupSliderControl(
               ctx, static_cast<double>(style.borderWidth), static_cast<double>(*borderWidthRange.min),
@@ -2317,7 +2322,7 @@ namespace settings {
               }
           )
       );
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("padding"),
           makeGroupSliderControl(
               ctx, static_cast<double>(style.padding), 0.0, 48.0, 1.0, true, [mutateGroup](double v) {
@@ -2331,7 +2336,7 @@ namespace settings {
       const std::int32_t inheritedSpacing = laneOvr != nullptr && laneOvr->widgetSpacing.has_value()
           ? *laneOvr->widgetSpacing
           : (laneBar != nullptr ? laneBar->widgetSpacing : 6);
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("widget-spacing"),
           makeGroupSpacingControl(
               ctx, style.widgetSpacing, inheritedSpacing, [mutateGroup](std::optional<std::int32_t> s) {
@@ -2339,7 +2344,7 @@ namespace settings {
               }
           )
       );
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("opacity"),
           makeGroupSliderControl(
               ctx, static_cast<double>(style.opacity), 0.0, 1.0, 0.05, false, [mutateGroup](double v) {
@@ -2350,13 +2355,13 @@ namespace settings {
 
       const auto inheritedRadius = static_cast<float>(inheritedCapsuleRadiusForLane(ctx.config, laneListPath));
 
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("radius"),
           makeGroupRadiusControl(ctx, style.radius, inheritedRadius, [mutateGroup](std::optional<float> r) {
             mutateGroup([&](BarCapsuleGroupStyle& g) { g.radius = r; });
           })
       );
-      ctx.makeRow(
+      factory.makeRow(
           *panelPtr, groupEntry("accordion"),
           ui::toggle({
               .checked = style.accordion,
@@ -2368,7 +2373,7 @@ namespace settings {
       );
       // Direction only matters while accordion is on; the inspector rebuilds when the toggle commits.
       if (style.accordion) {
-        ctx.makeRow(
+        factory.makeRow(
             *panelPtr, groupEntry("accordion-direction"),
             ui::segmented({
                 .options =
@@ -2390,7 +2395,7 @@ namespace settings {
         const auto accordionMsMin = static_cast<double>(*accordionMsRange.min);
         const auto accordionMsMax = static_cast<double>(*accordionMsRange.max);
         const auto accordionMsStep = static_cast<double>(*accordionMsRange.step);
-        ctx.makeRow(
+        factory.makeRow(
             *panelPtr, groupEntry("accordion-duration"),
             makeGroupSliderControl(
                 ctx, static_cast<double>(style.accordionDurationMs.value_or(kBarRevealDurationMs)), accordionMsMin,
@@ -2399,7 +2404,7 @@ namespace settings {
                 }
             )
         );
-        ctx.makeRow(
+        factory.makeRow(
             *panelPtr, groupEntry("accordion-delay"),
             makeGroupSliderControl(
                 ctx, static_cast<double>(style.accordionDelayMs.value_or(kBarRevealDelayMs)), accordionMsMin,
@@ -2478,7 +2483,7 @@ namespace settings {
 
     // Selection tokens are "<laneKey>#<index>". Grouping needs ≥2 selected widgets in one lane, none of
     // which is already a group token. They need not be adjacent: the group lands on the first one.
-    LaneGroupPlan computeLaneGroupPlan(const SettingEntry& entry, const BarWidgetEditorContext& ctx) {
+    LaneGroupPlan computeLaneGroupPlan(const SettingEntry& entry, const SettingsContentContext& ctx) {
       LaneGroupPlan plan;
       const auto& selection = ctx.selectedLaneWidgets;
       if (selection.size() < 2) {
@@ -2514,7 +2519,7 @@ namespace settings {
       return plan;
     }
 
-    void addLaneSelectionToolbar(Flex& block, const SettingEntry& entry, const BarWidgetEditorContext& ctx) {
+    void addLaneSelectionToolbar(Flex& block, const SettingEntry& entry, const SettingsContentContext& ctx) {
       const LaneGroupPlan plan = computeLaneGroupPlan(entry, ctx);
 
       auto toolbar = ui::row({
@@ -2550,7 +2555,7 @@ namespace settings {
                 .onClick = [setOverrides = ctx.setOverrides, config = &ctx.config, laneKey = plan.laneKey,
                             indices = plan.indices, members = plan.members, laneListPath = entry.path,
                             &selectedLaneWidgets = ctx.selectedLaneWidgets,
-                            openCapsuleGroupInspector = ctx.openCapsuleGroupInspector] {
+                            openCapsuleGroupInspector = ctx.openCapsuleGroupEditor] {
                   const std::vector<std::string> groupPath = capsuleGroupPathForLanePath(laneListPath);
                   if (groupPath.empty() || indices.empty()) {
                     return;
@@ -2663,17 +2668,18 @@ namespace settings {
   }
 
   void buildWidgetInspectorBody(
-      Flex& body, const std::vector<std::string>& laneListPath, const BarWidgetEditorContext& ctx
+      Flex& body, const std::vector<std::string>& laneListPath, SettingsControlFactory& factory
   ) {
-    addInspectorPane(body, laneListPath, ctx);
+    addInspectorPane(body, laneListPath, factory);
   }
 
   void
-  buildCapsuleGroupBody(Flex& body, const std::vector<std::string>& laneListPath, const BarWidgetEditorContext& ctx) {
-    addCapsuleGroupInspector(body, laneListPath, ctx);
+  buildCapsuleGroupBody(Flex& body, const std::vector<std::string>& laneListPath, SettingsControlFactory& factory) {
+    addCapsuleGroupInspector(body, laneListPath, factory);
   }
 
-  void addBarWidgetLaneEditor(Flex& section, const SettingEntry& entry, const BarWidgetEditorContext& ctx) {
+  void addBarWidgetLaneEditor(Flex& section, const SettingEntry& entry, SettingsControlFactory& factory) {
+    const SettingsContentContext& ctx = factory.context();
     if (!isFirstBarWidgetListPath(entry.path)) {
       return;
     }
@@ -2952,7 +2958,7 @@ namespace settings {
                 .padding = iconPad,
                 .styleRadius = Style::radiusSm,
                 .styleRadiusScale = ctx.scale,
-                .onClick = [openWidgetInspector = ctx.openWidgetInspector, laneListPath = entry.path, name] {
+                .onClick = [openWidgetInspector = ctx.openWidgetInspectorEditor, laneListPath = entry.path, name] {
                   if (openWidgetInspector) {
                     openWidgetInspector(laneListPath, name);
                   }
@@ -3126,7 +3132,7 @@ namespace settings {
       }
       // Reset reverts the whole lane: its widget list and the capsule groups it holds.
       if (overridden || (monitorLaneExplicit && hasGuiOverride)) {
-        laneHeader->addChild(ctx.makeResetActionButton(
+        laneHeader->addChild(factory.makeResetButton(
             lanePath, [&selectedLaneWidgets = ctx.selectedLaneWidgets, resetBarLane = ctx.resetBarLane, lanePath] {
               // Lane contents are replaced wholesale; every index-keyed token in it is stale.
               selectedLaneWidgets.clear();
@@ -3287,7 +3293,7 @@ namespace settings {
                   .padding = iconPad,
                   .styleRadius = Style::radiusSm,
                   .styleRadiusScale = ctx.scale,
-                  .onClick = [openCapsuleGroupInspector = ctx.openCapsuleGroupInspector, laneListPath = entry.path,
+                  .onClick = [openCapsuleGroupInspector = ctx.openCapsuleGroupEditor, laneListPath = entry.path,
                               gid] {
                     if (openCapsuleGroupInspector) {
                       openCapsuleGroupInspector(laneListPath, gid);
@@ -3515,7 +3521,7 @@ namespace settings {
                 .onClick = [&editingWidgetName = ctx.editingWidgetName, &renamingWidgetName = ctx.renamingWidgetName,
                             &pendingDeleteWidgetName = ctx.pendingDeleteWidgetName,
                             &pendingDeleteWidgetSettingPath = ctx.pendingDeleteWidgetSettingPath,
-                            openWidgetAddPopup = ctx.openWidgetAddPopup, lanePath] {
+                            openWidgetAddPopup = ctx.openBarWidgetAddPopup, lanePath] {
                   editingWidgetName.clear();
                   renamingWidgetName.clear();
                   pendingDeleteWidgetName.clear();
