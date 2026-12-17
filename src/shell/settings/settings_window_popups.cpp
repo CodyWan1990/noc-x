@@ -882,77 +882,133 @@ void SettingsWindow::openSessionActionEntryEditor(std::size_t index) {
   );
 }
 
+namespace {
+
+  template <typename Item, typename ReadList, typename NormalizeList, typename NormalizeItem, typename ConfigureCtx,
+            typename BuildBody>
+  void openNamedListEntrySheet(
+      SettingsWindow& window, ConfigService* config, settings::SettingsSheetModal* modal, float scale,
+      std::vector<std::string> overridePath, std::optional<std::size_t> editIndex, Item draftDefault,
+      std::string createTitle, ReadList readList, NormalizeList normalizeList, NormalizeItem normalizeItem,
+      std::function<std::string(const Item&)> titleForItem, std::function<bool(const Item&)> canCreate,
+      ConfigureCtx configureCtx, BuildBody buildBody,
+      std::function<settings::SettingsContentContext(const Config&)> makeCtx,
+      std::function<void(std::vector<std::string>, ConfigOverrideValue)> setOverride,
+      std::function<void()> requestRebuild
+  ) {
+    const Config& cfg = config->config();
+    std::shared_ptr<Item> rowState;
+    std::shared_ptr<std::string> rowKey;
+    if (editIndex.has_value()) {
+      const auto& items = readList(cfg);
+      if (*editIndex >= items.size()) {
+        return;
+      }
+      rowState = std::make_shared<Item>(items[*editIndex]);
+      rowKey = std::make_shared<std::string>(rowState->name);
+      normalizeItem(*rowState);
+    } else {
+      rowState = std::make_shared<Item>(std::move(draftDefault));
+    }
+
+    auto requestModalLayout = [modal] {
+      if (modal != nullptr && modal->isOpen()) {
+        modal->requestLayout();
+      }
+    };
+
+    std::function<void()> persist;
+    std::function<void()> removeRow;
+    if (editIndex.has_value()) {
+      const std::size_t index = *editIndex;
+      persist = [config, rowState, rowKey, index, overridePath, readList, normalizeList, normalizeItem, setOverride,
+                 requestRebuild, requestModalLayout] {
+        if (config == nullptr) {
+          return;
+        }
+        normalizeItem(*rowState);
+        auto next = readList(config->config());
+        auto target = std::ranges::find(next, *rowKey, &Item::name);
+        if (target == next.end() && index < next.size()) {
+          target = next.begin() + static_cast<std::ptrdiff_t>(index);
+        }
+        if (target == next.end()) {
+          return;
+        }
+        const auto targetIndex = static_cast<std::size_t>(std::distance(next.begin(), target));
+        next[targetIndex] = *rowState;
+        normalizeList(next);
+        *rowState = next[targetIndex];
+        *rowKey = rowState->name;
+        setOverride(overridePath, next);
+        requestRebuild();
+        requestModalLayout();
+      };
+
+      removeRow = [config, modal, index, overridePath, readList, normalizeList, setOverride, requestRebuild] {
+        if (config == nullptr) {
+          return;
+        }
+        auto next = readList(config->config());
+        if (index >= next.size()) {
+          return;
+        }
+        next.erase(next.begin() + static_cast<std::ptrdiff_t>(index));
+        normalizeList(next);
+        setOverride(overridePath, next);
+        if (modal != nullptr) {
+          modal->close();
+        }
+        requestRebuild();
+      };
+    } else {
+      persist = requestModalLayout;
+    }
+
+    auto ctx = makeCtx(cfg);
+    auto createCommit = [config, rowState, overridePath, readList, normalizeList, normalizeItem, canCreate, setOverride,
+                         requestRebuild] {
+      if (config == nullptr || (canCreate && !canCreate(*rowState))) {
+        return;
+      }
+      normalizeItem(*rowState);
+      auto next = readList(config->config());
+      next.push_back(*rowState);
+      normalizeList(next);
+      setOverride(overridePath, next);
+      requestRebuild();
+    };
+    configureCtx(ctx, editIndex.has_value(), persist, createCommit);
+
+    (void)window;
+    modal->open(settings::SettingsSheetRequest{
+        .sheetTitle = editIndex.has_value() ? titleForItem(*rowState) : std::move(createTitle),
+        .removeAction = std::move(removeRow),
+        .populateSheetBody = [ctx, rowState, persist, buildBody](Flex& body) mutable {
+          buildBody(body, ctx, *rowState, persist);
+        },
+        .scale = scale,
+    });
+  }
+
+} // namespace
+
 void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
   if (!prepareEditorSheet()) {
     return;
   }
-
-  const Config& cfg = m_config->config();
-  if (index >= cfg.idle.behaviors.size()) {
-    return;
-  }
-  const float scale = uiScale();
-
-  auto rowState = std::make_shared<IdleBehaviorConfig>(cfg.idle.behaviors[index]);
-  auto rowKey = std::make_shared<std::string>(rowState->name);
-  normalizeIdleBehaviorAction(*rowState);
-
-  const auto persist = [this, rowState, rowKey, index] {
-    if (m_config == nullptr) {
-      return;
-    }
-    normalizeIdleBehaviorAction(*rowState);
-    auto next = m_config->config().idle.behaviors;
-    auto target = std::ranges::find(next, *rowKey, &IdleBehaviorConfig::name);
-    if (target == next.end() && index < next.size()) {
-      target = next.begin() + static_cast<std::ptrdiff_t>(index);
-    }
-    if (target == next.end()) {
-      return;
-    }
-    const auto targetIndex = static_cast<std::size_t>(std::distance(next.begin(), target));
-    next[targetIndex] = *rowState;
-    normalizeIdleBehaviorNames(next);
-    *rowState = next[targetIndex];
-    *rowKey = rowState->name;
-    setSettingOverride({"idle", "behavior"}, next);
-    requestContentRebuild();
-    if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
-      m_editorSheetModal->requestLayout();
-    }
-  };
-
-  const auto removeRow = [this, index] {
-    if (m_config == nullptr) {
-      return;
-    }
-    auto next = m_config->config().idle.behaviors;
-    if (index >= next.size()) {
-      return;
-    }
-    next.erase(next.begin() + static_cast<std::ptrdiff_t>(index));
-    normalizeIdleBehaviorNames(next);
-    setSettingOverride({"idle", "behavior"}, next);
-    if (m_editorSheetModal != nullptr) {
-      m_editorSheetModal->close();
-    }
-    requestContentRebuild();
-  };
-
-  auto ctx = makeHostedEditorContext(cfg);
-  ctx.openSessionActionEntryEditor = {};
-  ctx.openIdleBehaviorEntryEditor = {};
-
-  m_editorSheetModal->open(
-      settings::SettingsSheetRequest{
-          .sheetTitle = idleBehaviorTitle(*rowState),
-          .removeAction = removeRow,
-          .populateSheetBody =
-              [ctx, rowState, persist](Flex& body) mutable {
-                settings::buildIdleBehaviorEntryDetailContent(body, ctx, *rowState, persist);
-              },
-          .scale = scale,
-      }
+  openNamedListEntrySheet<IdleBehaviorConfig>(
+      *this, m_config, m_editorSheetModal.get(), uiScale(), {"idle", "behavior"}, index, IdleBehaviorConfig{}, {},
+      [](const Config& c) -> const auto& { return c.idle.behaviors; }, normalizeIdleBehaviorNames,
+      normalizeIdleBehaviorAction, idleBehaviorTitle, nullptr,
+      [](settings::SettingsContentContext& ctx, bool, const std::function<void()>&, const std::function<void()>&) {
+        ctx.openSessionActionEntryEditor = {};
+        ctx.openIdleBehaviorEntryEditor = {};
+      },
+      settings::buildIdleBehaviorEntryDetailContent,
+      [this](const Config& c) { return makeHostedEditorContext(c); },
+      [this](std::vector<std::string> p, ConfigOverrideValue v) { setSettingOverride(std::move(p), std::move(v)); },
+      [this] { requestContentRebuild(); }
   );
 }
 
@@ -960,50 +1016,29 @@ void SettingsWindow::openIdleBehaviorCreateEditor() {
   if (!prepareEditorSheet()) {
     return;
   }
-
-  const Config& cfg = m_config->config();
-  const float scale = uiScale();
-
-  auto rowState = std::make_shared<IdleBehaviorConfig>(IdleBehaviorConfig{
+  IdleBehaviorConfig draft{
       .name = "idle-behavior",
       .enabled = false,
       .timeoutSeconds = 600,
       .action = "command",
       .command = "",
       .resumeCommand = "",
-  });
-
-  const auto persistDraft = [this] {
-    if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
-      m_editorSheetModal->requestLayout();
-    }
   };
-
-  auto ctx = makeHostedEditorContext(cfg);
-  ctx.openSessionActionEntryEditor = {};
-  ctx.openIdleBehaviorEntryEditor = {};
-  ctx.afterIdleBehaviorApply = [this, rowState] {
-    if (m_config == nullptr) {
-      return;
-    }
-    normalizeIdleBehaviorAction(*rowState);
-    auto next = m_config->config().idle.behaviors;
-    next.push_back(*rowState);
-    normalizeIdleBehaviorNames(next);
-    setSettingOverride({"idle", "behavior"}, next);
-    requestContentRebuild();
-  };
-
-  m_editorSheetModal->open(
-      settings::SettingsSheetRequest{
-          .sheetTitle = idleBehaviorTitle(*rowState),
-          .removeAction = nullptr,
-          .populateSheetBody =
-              [ctx, rowState, persistDraft](Flex& body) mutable {
-                settings::buildIdleBehaviorEntryDetailContent(body, ctx, *rowState, persistDraft);
-              },
-          .scale = scale,
-      }
+  const std::string title = idleBehaviorTitle(draft);
+  openNamedListEntrySheet<IdleBehaviorConfig>(
+      *this, m_config, m_editorSheetModal.get(), uiScale(), {"idle", "behavior"}, std::nullopt, std::move(draft), title,
+      [](const Config& c) -> const auto& { return c.idle.behaviors; }, normalizeIdleBehaviorNames,
+      normalizeIdleBehaviorAction, idleBehaviorTitle, nullptr,
+      [](settings::SettingsContentContext& ctx, bool, const std::function<void()>&,
+         const std::function<void()>& createCommit) {
+        ctx.openSessionActionEntryEditor = {};
+        ctx.openIdleBehaviorEntryEditor = {};
+        ctx.afterIdleBehaviorApply = createCommit;
+      },
+      settings::buildIdleBehaviorEntryDetailContent,
+      [this](const Config& c) { return makeHostedEditorContext(c); },
+      [this](std::vector<std::string> p, ConfigOverrideValue v) { setSettingOverride(std::move(p), std::move(v)); },
+      [this] { requestContentRebuild(); }
   );
 }
 
@@ -1011,71 +1046,19 @@ void SettingsWindow::openNotificationFilterEntryEditor(std::size_t index) {
   if (!prepareEditorSheet()) {
     return;
   }
-
-  const Config& cfg = m_config->config();
-  if (index >= cfg.notification.filters.size()) {
-    return;
-  }
-  const float scale = uiScale();
-
-  auto rowState = std::make_shared<NotificationFilterConfig>(cfg.notification.filters[index]);
-  auto rowKey = std::make_shared<std::string>(rowState->name);
-
-  const auto persist = [this, rowState, rowKey, index] {
-    if (m_config == nullptr) {
-      return;
-    }
-    auto next = m_config->config().notification.filters;
-    auto target = std::ranges::find(next, *rowKey, &NotificationFilterConfig::name);
-    if (target == next.end() && index < next.size()) {
-      target = next.begin() + static_cast<std::ptrdiff_t>(index);
-    }
-    if (target == next.end()) {
-      return;
-    }
-    const auto targetIndex = static_cast<std::size_t>(std::distance(next.begin(), target));
-    next[targetIndex] = *rowState;
-    normalizeNotificationFilterNames(next);
-    *rowState = next[targetIndex];
-    *rowKey = rowState->name;
-    setSettingOverride({"notification", "filter"}, next);
-    requestContentRebuild();
-    if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
-      m_editorSheetModal->requestLayout();
-    }
-  };
-
-  const auto removeRow = [this, index] {
-    if (m_config == nullptr) {
-      return;
-    }
-    auto next = m_config->config().notification.filters;
-    if (index >= next.size()) {
-      return;
-    }
-    next.erase(next.begin() + static_cast<std::ptrdiff_t>(index));
-    normalizeNotificationFilterNames(next);
-    setSettingOverride({"notification", "filter"}, next);
-    if (m_editorSheetModal != nullptr) {
-      m_editorSheetModal->close();
-    }
-    requestContentRebuild();
-  };
-
-  auto ctx = makeHostedEditorContext(cfg);
-  ctx.openNotificationFilterEntryEditor = {};
-  ctx.afterNotificationFilterApply = [persist] { persist(); };
-
-  m_editorSheetModal->open(
-      settings::SettingsSheetRequest{
-          .sheetTitle = notificationFilterTitle(*rowState),
-          .removeAction = removeRow,
-          .populateSheetBody =
-              [ctx, rowState, persist](Flex& body) mutable {
-                settings::buildNotificationFilterEntryDetailContent(body, ctx, *rowState, persist);
-              },
-          .scale = scale,
-      }
+  openNamedListEntrySheet<NotificationFilterConfig>(
+      *this, m_config, m_editorSheetModal.get(), uiScale(), {"notification", "filter"}, index,
+      NotificationFilterConfig{}, {}, [](const Config& c) -> const auto& { return c.notification.filters; },
+      normalizeNotificationFilterNames, [](NotificationFilterConfig&) {}, notificationFilterTitle, nullptr,
+      [](settings::SettingsContentContext& ctx, bool, const std::function<void()>& persist,
+         const std::function<void()>&) {
+        ctx.openNotificationFilterEntryEditor = {};
+        ctx.afterNotificationFilterApply = persist;
+      },
+      settings::buildNotificationFilterEntryDetailContent,
+      [this](const Config& c) { return makeHostedEditorContext(c); },
+      [this](std::vector<std::string> p, ConfigOverrideValue v) { setSettingOverride(std::move(p), std::move(v)); },
+      [this] { requestContentRebuild(); }
   );
 }
 
@@ -1083,11 +1066,7 @@ void SettingsWindow::openNotificationFilterCreateEditor() {
   if (!prepareEditorSheet()) {
     return;
   }
-
-  const Config& cfg = m_config->config();
-  const float scale = uiScale();
-
-  auto rowState = std::make_shared<NotificationFilterConfig>(NotificationFilterConfig{
+  NotificationFilterConfig draft{
       .name = "filter",
       .enabled = true,
       .match = {},
@@ -1097,37 +1076,22 @@ void SettingsWindow::openNotificationFilterCreateEditor() {
       .bypassDnd = false,
       .allowPermanent = true,
       .allowedUrgencies = {},
-  });
-
-  const auto persistDraft = [this] {
-    if (m_editorSheetModal != nullptr && m_editorSheetModal->isOpen()) {
-      m_editorSheetModal->requestLayout();
-    }
   };
-
-  auto ctx = makeHostedEditorContext(cfg);
-  ctx.openNotificationFilterEntryEditor = {};
-  ctx.afterNotificationFilterApply = [this, rowState] {
-    if (m_config == nullptr || (rowState->match.empty() && rowState->matchContent.empty())) {
-      return;
-    }
-    auto next = m_config->config().notification.filters;
-    next.push_back(*rowState);
-    normalizeNotificationFilterNames(next);
-    setSettingOverride({"notification", "filter"}, next);
-    requestContentRebuild();
-  };
-
-  m_editorSheetModal->open(
-      settings::SettingsSheetRequest{
-          .sheetTitle = i18n::tr("settings.notifications.filter.add-title"),
-          .removeAction = nullptr,
-          .populateSheetBody =
-              [ctx, rowState, persistDraft](Flex& body) mutable {
-                settings::buildNotificationFilterEntryDetailContent(body, ctx, *rowState, persistDraft);
-              },
-          .scale = scale,
-      }
+  openNamedListEntrySheet<NotificationFilterConfig>(
+      *this, m_config, m_editorSheetModal.get(), uiScale(), {"notification", "filter"}, std::nullopt, std::move(draft),
+      i18n::tr("settings.notifications.filter.add-title"),
+      [](const Config& c) -> const auto& { return c.notification.filters; }, normalizeNotificationFilterNames,
+      [](NotificationFilterConfig&) {}, notificationFilterTitle,
+      [](const NotificationFilterConfig& item) { return !item.match.empty() || !item.matchContent.empty(); },
+      [](settings::SettingsContentContext& ctx, bool, const std::function<void()>&,
+         const std::function<void()>& createCommit) {
+        ctx.openNotificationFilterEntryEditor = {};
+        ctx.afterNotificationFilterApply = createCommit;
+      },
+      settings::buildNotificationFilterEntryDetailContent,
+      [this](const Config& c) { return makeHostedEditorContext(c); },
+      [this](std::vector<std::string> p, ConfigOverrideValue v) { setSettingOverride(std::move(p), std::move(v)); },
+      [this] { requestContentRebuild(); }
   );
 }
 

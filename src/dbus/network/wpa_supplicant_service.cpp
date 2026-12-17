@@ -1,6 +1,7 @@
 #include "dbus/network/wpa_supplicant_service.h"
 
 #include "core/log.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/system_bus.h"
 #include "system/rfkill_helper.h"
 
@@ -30,14 +31,10 @@ namespace {
   constexpr auto kStateGroupHandshake = "group_handshake";
   constexpr auto k_state4wayHandshake = "4way_handshake";
 
-  template <typename T>
-  T getPropertyOr(sdbus::IProxy& proxy, std::string_view iface, std::string_view prop, T fallback) {
-    try {
-      return proxy.getProperty(prop).onInterface(iface).template get<T>();
-    } catch (const sdbus::Error&) {
-      return fallback;
-    }
-  }
+  using noctalia::dbus::getAllProperties;
+  using noctalia::dbus::getPropertyOr;
+  using noctalia::dbus::propGet;
+  using noctalia::dbus::propOr;
 
   std::uint8_t signalToPercent(std::int16_t dBm) {
     if (dBm <= -100) {
@@ -73,49 +70,25 @@ namespace {
   };
 
   std::optional<BssInfo> readBssInfo(sdbus::IProxy& proxy) {
-    try {
-      using VariantMap = std::map<std::string, sdbus::Variant>;
-      VariantMap all;
-      proxy.callMethod("GetAll")
-          .onInterface(kPropertiesInterface)
-          .withArguments(std::string{kWpaBssInterface})
-          .storeResultsTo(all);
-
-      const auto ssidIt = all.find("SSID");
-      if (ssidIt == all.end()) {
-        return std::nullopt;
-      }
-      const auto ssidBytes = ssidIt->second.get<std::vector<std::uint8_t>>();
-      if (ssidBytes.empty()) {
-        return std::nullopt;
-      }
-
-      BssInfo info;
-      info.ssid = {reinterpret_cast<const char*>(ssidBytes.data()), ssidBytes.size()};
-
-      if (const auto it = all.find("Signal"); it != all.end()) {
-        info.signal = it->second.get<std::int16_t>();
-      }
-
-      // Secured if RSN or WPA map is non-empty.
-      for (const auto* key : {"RSN", "WPA"}) {
-        if (const auto it = all.find(key); it != all.end()) {
-          try {
-            VariantMap vm;
-            vm = it->second.get<VariantMap>();
-            if (!vm.empty()) {
-              info.secured = true;
-              break;
-            }
-          } catch (const sdbus::Error&) {
-          }
-        }
-      }
-
-      return info;
-    } catch (const sdbus::Error&) {
+    using VariantMap = std::map<std::string, sdbus::Variant>;
+    const VariantMap all = getAllProperties(proxy, kWpaBssInterface);
+    const auto ssidBytes = propGet<std::vector<std::uint8_t>>(all, "SSID");
+    if (!ssidBytes.has_value() || ssidBytes->empty()) {
       return std::nullopt;
     }
+
+    BssInfo info;
+    info.ssid = {reinterpret_cast<const char*>(ssidBytes->data()), ssidBytes->size()};
+    info.signal = propOr<std::int16_t>(all, "Signal", std::int16_t{-100});
+
+    // Secured if RSN or WPA map is non-empty.
+    for (const auto* key : {"RSN", "WPA"}) {
+      if (const auto vm = propGet<VariantMap>(all, key); vm.has_value() && !vm->empty()) {
+        info.secured = true;
+        break;
+      }
+    }
+    return info;
   }
 
 } // namespace

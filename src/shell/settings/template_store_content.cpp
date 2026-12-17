@@ -26,15 +26,6 @@ namespace settings {
     // Sentinel for the Enabled chip — not a real catalog category value.
     constexpr std::string_view kEnabledFilter = "__enabled__";
 
-    bool containsInsensitive(std::string_view haystack, std::string_view needle) {
-      if (needle.empty()) {
-        return true;
-      }
-      return !std::ranges::search(haystack, needle, [](char a, char b) {
-                return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-              }).empty();
-    }
-
     class TemplateStoreAdapter final : public VirtualGridAdapter {
     public:
       explicit TemplateStoreAdapter(float scale) : m_scale(scale) {}
@@ -280,9 +271,9 @@ namespace settings {
         continue;
       }
       if (!m_searchQuery.empty()) {
-        const bool match = containsInsensitive(entry.displayName, m_searchQuery)
-            || containsInsensitive(entry.id, m_searchQuery)
-            || containsInsensitive(entry.category, m_searchQuery);
+        const bool match = StringUtils::containsInsensitive(entry.displayName, m_searchQuery)
+            || StringUtils::containsInsensitive(entry.id, m_searchQuery)
+            || StringUtils::containsInsensitive(entry.category, m_searchQuery);
         if (!match) {
           continue;
         }

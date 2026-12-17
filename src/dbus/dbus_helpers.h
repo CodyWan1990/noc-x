@@ -86,4 +86,34 @@ namespace noctalia::dbus {
     return {};
   }
 
+  template <typename T>
+  std::optional<T> getOptionalProperty(sdbus::IProxy& proxy, std::string_view iface, std::string_view propertyName) {
+    try {
+      const sdbus::Variant value = proxy.getProperty(propertyName).onInterface(iface);
+      return tryGet<T>(value);
+    } catch (const sdbus::Error&) {
+      return std::nullopt;
+    }
+  }
+
+  template <typename T>
+  T getPropertyOr(sdbus::IProxy& proxy, std::string_view iface, std::string_view propertyName, T fallback = {}) {
+    if (auto value = getOptionalProperty<T>(proxy, iface, propertyName)) {
+      return std::move(*value);
+    }
+    return fallback;
+  }
+
+  inline std::map<std::string, sdbus::Variant> getAllProperties(sdbus::IProxy& proxy, std::string_view iface) {
+    std::map<std::string, sdbus::Variant> props;
+    try {
+      proxy.callMethod("GetAll")
+          .onInterface("org.freedesktop.DBus.Properties")
+          .withArguments(std::string(iface))
+          .storeResultsTo(props);
+    } catch (const sdbus::Error&) {
+    }
+    return props;
+  }
+
 } // namespace noctalia::dbus

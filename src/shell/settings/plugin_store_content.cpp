@@ -65,15 +65,6 @@ namespace settings {
       return 2;
     }
 
-    bool containsIgnoreCase(std::string_view haystack, std::string_view needle) {
-      if (needle.empty()) {
-        return true;
-      }
-      return !std::ranges::search(haystack, needle, [](char a, char b) {
-                return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-              }).empty();
-    }
-
     int hexDigitValue(char ch) {
       if (ch >= '0' && ch <= '9') {
         return ch - '0';
@@ -586,7 +577,7 @@ namespace settings {
       }
       if (!m_searchQuery.empty()) {
         const std::string haystack = e.entry.name + " " + e.entry.description + " " + e.entry.author;
-        if (!containsIgnoreCase(haystack, m_searchQuery)) {
+        if (!StringUtils::containsInsensitive(haystack, m_searchQuery)) {
           continue;
         }
       }

@@ -1,6 +1,7 @@
 #include "dbus/accounts/accounts_service.h"
 
 #include "core/log.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/system_bus.h"
 
 #include <cstdint>
@@ -22,15 +23,7 @@ namespace {
   constexpr auto kUserInterface = "org.freedesktop.Accounts.User";
   constexpr auto kPropertiesInterface = "org.freedesktop.DBus.Properties";
 
-  template <typename T>
-  T getPropertyOr(sdbus::IProxy& proxy, std::string_view iface, std::string_view propertyName, T fallback) {
-    try {
-      const sdbus::Variant value = proxy.getProperty(propertyName).onInterface(iface);
-      return value.get<T>();
-    } catch (const sdbus::Error&) {
-      return fallback;
-    }
-  }
+  using noctalia::dbus::getPropertyOr;
 
   std::optional<uid_t> readUserUid(sdbus::IProxy& userProxy) {
     try {
@@ -79,14 +72,8 @@ AccountsService::AccountsService(SystemBus& bus) : m_bus(bus) {
         if (interfaceName != kUserInterface) {
           return;
         }
-        const auto it = changedProperties.find("IconFile");
-        if (it == changedProperties.end()) {
-          return;
-        }
-        try {
-          emitChangedIfNeeded(it->second.get<std::string>());
-        } catch (const sdbus::Error& e) {
-          kLog.warn("failed to decode IconFile property change: {}", e.what());
+        if (const auto icon = noctalia::dbus::propGet<std::string>(changedProperties, "IconFile")) {
+          emitChangedIfNeeded(*icon);
         }
       });
 

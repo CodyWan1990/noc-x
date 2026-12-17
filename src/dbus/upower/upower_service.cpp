@@ -1,6 +1,7 @@
 #include "dbus/upower/upower_service.h"
 
 #include "core/log.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/system_bus.h"
 #include "dbus/upower/upower_charge_limit_support.h"
 #include "i18n/i18n.h"
@@ -113,25 +114,8 @@ const char* batteryDeviceGlyphName(UPowerDeviceType type) {
 
 namespace {
 
-  template <typename T>
-  T getPropertyOr(sdbus::IProxy& proxy, std::string_view iface, std::string_view propertyName, T fallback) {
-    try {
-      const sdbus::Variant value = proxy.getProperty(propertyName).onInterface(iface);
-      return value.get<T>();
-    } catch (const sdbus::Error&) {
-      return fallback;
-    }
-  }
-
-  template <typename T>
-  std::optional<T> getOptionalProperty(sdbus::IProxy& proxy, std::string_view iface, std::string_view propertyName) {
-    try {
-      const sdbus::Variant value = proxy.getProperty(propertyName).onInterface(iface);
-      return value.get<T>();
-    } catch (const sdbus::Error&) {
-      return std::nullopt;
-    }
-  }
+  using noctalia::dbus::getOptionalProperty;
+  using noctalia::dbus::getPropertyOr;
 
   std::optional<std::uint32_t> thresholdProperty(sdbus::IProxy& proxy, std::string_view propertyName) {
     const auto value = getOptionalProperty<std::uint32_t>(proxy, kDeviceInterface, propertyName);
