@@ -695,12 +695,11 @@ namespace {
   }
 
   int luau_setWallpaperEnabled(lua_State* L) {
-    size_t len = 0;
-    const char* connector = luaL_checklstring(L, 1, &len);
+    const std::string_view connector = checkStringView(L, 1);
     luaL_checktype(L, 2, LUA_TBOOLEAN);
     const bool enabled = lua_toboolean(L, 2) != 0;
     if (auto* host = hostForState(L)) {
-      host->scriptSetWallpaperEnabled(std::string(connector, len), enabled);
+      host->scriptSetWallpaperEnabled(std::string(connector), enabled);
     }
     return 0;
   }
@@ -711,16 +710,10 @@ namespace {
     std::string connector;
     std::string path;
     if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) {
-      size_t connectorLen = 0;
-      const char* connectorStr = luaL_checklstring(L, 1, &connectorLen);
-      size_t pathLen = 0;
-      const char* pathStr = luaL_checklstring(L, 2, &pathLen);
-      connector.assign(connectorStr, connectorLen);
-      path.assign(pathStr, pathLen);
+      connector = std::string(checkStringView(L, 1));
+      path = std::string(checkStringView(L, 2));
     } else {
-      size_t pathLen = 0;
-      const char* pathStr = luaL_checklstring(L, 1, &pathLen);
-      path.assign(pathStr, pathLen);
+      path = std::string(checkStringView(L, 1));
     }
     if (auto* host = hostForState(L)) {
       host->scriptSetWallpaper(std::move(connector), std::move(path));
@@ -729,10 +722,9 @@ namespace {
   }
 
   int luau_wallpaperPath(lua_State* L) {
-    size_t len = 0;
-    const char* outputName = luaL_checklstring(L, 1, &len);
+    const std::string_view outputName = checkStringView(L, 1);
     auto* host = hostForState(L);
-    const auto path = host != nullptr ? host->api().wallpaperPath(std::string(outputName, len)) : std::nullopt;
+    const auto path = host != nullptr ? host->api().wallpaperPath(std::string(outputName)) : std::nullopt;
     if (!path.has_value() || path->empty()) {
       lua_pushnil(L);
       return 1;
@@ -742,58 +734,51 @@ namespace {
   }
 
   int luau_setWallpaperMask(lua_State* L) {
-    size_t outputLen = 0;
-    const char* outputName = luaL_checklstring(L, 1, &outputLen);
+    const std::string_view outputName = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host == nullptr) {
       return 0;
     }
     if (lua_isnoneornil(L, 2)) {
-      host->scriptSetWallpaperMask(std::string(outputName, outputLen), {}, {});
+      host->scriptSetWallpaperMask(std::string(outputName), {}, {});
       return 0;
     }
 
     luaL_checktype(L, 2, LUA_TTABLE);
     lua_getfield(L, 2, "path");
-    size_t pathLen = 0;
-    const char* path = luaL_checklstring(L, -1, &pathLen);
+    std::string path(checkStringView(L, -1));
     lua_pop(L, 1);
     lua_getfield(L, 2, "wallpaperPath");
-    size_t wallpaperLen = 0;
-    const char* wallpaperPath = luaL_checklstring(L, -1, &wallpaperLen);
+    std::string wallpaperPath(checkStringView(L, -1));
     lua_pop(L, 1);
-    host->scriptSetWallpaperMask(
-        std::string(outputName, outputLen), std::string(path, pathLen), std::string(wallpaperPath, wallpaperLen)
-    );
+    host->scriptSetWallpaperMask(std::string(outputName), std::move(path), std::move(wallpaperPath));
     return 0;
   }
 
   // Any effective shell config value by dotted path. Array indices in the path are zero-based.
   int luau_getSetting(lua_State* L) {
-    size_t len = 0;
-    const char* path = luaL_checklstring(L, 1, &len);
+    const std::string_view path = checkStringView(L, 1);
     auto* host = hostForState(L);
     if (host != nullptr) {
-      host->recordSettingRead(std::string_view(path, len));
+      host->recordSettingRead(path);
     }
     const auto snapshot = host != nullptr ? host->api().configSnapshot() : nullptr;
     if (snapshot == nullptr) {
       lua_pushnil(L);
       return 1;
     }
-    scripting::pushConfigSetting(L, *snapshot, std::string_view(path, len));
+    scripting::pushConfigSetting(L, *snapshot, path);
     if (lua_isnil(L, -1)) {
-      kLog.warn("plugin {}: getSetting('{}') matched no config key", host->runtimeName(), std::string_view(path, len));
+      kLog.warn("plugin {}: getSetting('{}') matched no config key", host->runtimeName(), path);
     }
     return 1;
   }
 
   // togglePanel("author/plugin:panel"): toggle a host panel by id.
   int luau_togglePanel(lua_State* L) {
-    size_t len = 0;
-    const char* panelId = luaL_checklstring(L, 1, &len);
+    const std::string_view panelId = checkStringView(L, 1);
     if (auto* host = hostForState(L)) {
-      host->scriptTogglePanel(std::string(panelId, len));
+      host->scriptTogglePanel(std::string(panelId));
     }
     return 0;
   }
@@ -817,9 +802,8 @@ namespace {
   // Resolves a color role (e.g. "primary", "surface", "on_surface") against the
   // active theme palette. Returns nil for unknown role names.
   int luau_getColor(lua_State* L) {
-    size_t len = 0;
-    const char* role = luaL_checklstring(L, 1, &len);
-    const auto colorRole = colorRoleFromPluginToken(std::string_view(role, len));
+    const std::string_view role = checkStringView(L, 1);
+    const auto colorRole = colorRoleFromPluginToken(role);
     if (!colorRole.has_value()) {
       lua_pushnil(L);
       return 1;
@@ -979,18 +963,13 @@ namespace {
   }
 
   int luau_copyToClipboard(lua_State* L) {
-    size_t textLen = 0;
-    const char* text = luaL_checklstring(L, 1, &textLen);
-    size_t mimeLen = 0;
-    const char* mimeType = luaL_checklstring(L, 2, &mimeLen);
+    const std::string_view text = checkStringView(L, 1);
+    const std::string_view mimeType = checkStringView(L, 2);
 
-    bool ok = textLen > 0 && mimeLen > 0;
+    bool ok = !text.empty() && !mimeType.empty();
     if (ok) {
-      if (auto* host = hostForState(L)) {
-        ok = host->scriptCopyToClipboard(std::string(text, textLen), std::string(mimeType, mimeLen));
-      } else {
-        ok = false;
-      }
+      auto* host = hostForState(L);
+      ok = host != nullptr && host->scriptCopyToClipboard(std::string(text), std::string(mimeType));
     }
 
     lua_pushboolean(L, ok ? 1 : 0);

@@ -1,6 +1,7 @@
 #include "dbus/modem/modem_manager_service.h"
 
 #include "core/log.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/system_bus.h"
 #include "i18n/i18n.h"
 
@@ -35,30 +36,12 @@ namespace {
   using ObjectInterfaces = std::map<std::string, InterfaceProps>;
   using ManagedObjects = std::map<sdbus::ObjectPath, ObjectInterfaces>;
 
-  template <typename T> std::optional<T> variantGet(const sdbus::Variant& value) {
-    try {
-      return value.get<T>();
-    } catch (const sdbus::Error&) {
-      return std::nullopt;
-    }
-  }
-
   void mergeModemProps(const InterfaceProps& props, CellularModemInfo& out) {
     // Manufacturer and model arrive together in the initial seed; either alone is
     // still a better label than none. They are static hardware info and never show
     // up in PropertiesChanged without the other.
-    std::string manufacturer;
-    std::string model;
-    if (auto it = props.find("Manufacturer"); it != props.end()) {
-      if (auto v = variantGet<std::string>(it->second)) {
-        manufacturer = std::move(*v);
-      }
-    }
-    if (auto it = props.find("Model"); it != props.end()) {
-      if (auto v = variantGet<std::string>(it->second)) {
-        model = std::move(*v);
-      }
-    }
+    auto manufacturer = noctalia::dbus::propOr<std::string>(props, "Manufacturer");
+    const auto model = noctalia::dbus::propOr<std::string>(props, "Model");
     if (!manufacturer.empty() || !model.empty()) {
       out.name = std::move(manufacturer);
       if (!model.empty()) {
@@ -68,30 +51,18 @@ namespace {
         out.name += model;
       }
     }
-    if (auto it = props.find("State"); it != props.end()) {
-      if (auto v = variantGet<std::int32_t>(it->second)) {
-        out.state = static_cast<CellularModemState>(*v);
-      }
+    if (const auto v = noctalia::dbus::propGet<std::int32_t>(props, "State")) {
+      out.state = static_cast<CellularModemState>(*v);
     }
-    if (auto it = props.find("AccessTechnologies"); it != props.end()) {
-      if (auto v = variantGet<std::uint32_t>(it->second)) {
-        out.accessTechnologies = *v;
-      }
-    }
-    if (auto it = props.find("SignalQuality"); it != props.end()) {
-      // (ub): percent plus a "recent" flag; the percent is all the UI needs.
-      if (auto v = variantGet<sdbus::Struct<std::uint32_t, bool>>(it->second)) {
-        out.signalQuality = static_cast<std::uint8_t>(std::min(v->get<0>(), 100U));
-      }
+    noctalia::dbus::readProp(props, "AccessTechnologies", out.accessTechnologies);
+    // (ub): percent plus a "recent" flag; the percent is all the UI needs.
+    if (const auto v = noctalia::dbus::propGet<sdbus::Struct<std::uint32_t, bool>>(props, "SignalQuality")) {
+      out.signalQuality = static_cast<std::uint8_t>(std::min(v->get<0>(), 100U));
     }
   }
 
   void merge3gppProps(const InterfaceProps& props, CellularModemInfo& out) {
-    if (auto it = props.find("OperatorName"); it != props.end()) {
-      if (auto v = variantGet<std::string>(it->second)) {
-        out.operatorName = std::move(*v);
-      }
-    }
+    noctalia::dbus::readProp(props, "OperatorName", out.operatorName);
   }
 
 } // namespace

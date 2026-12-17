@@ -62,6 +62,9 @@ public:
       return *this;
     }
 
+    explicit operator bool() const noexcept { return m_id != 0; }
+    void reset() { disconnect(); }
+
     void disconnect() {
       if (m_id == 0) {
         return;

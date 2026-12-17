@@ -1,6 +1,7 @@
 #include "dbus/power/power_profiles_service.h"
 
 #include "core/log.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/system_bus.h"
 #include "i18n/i18n.h"
 #include "ipc/ipc_service.h"
@@ -40,42 +41,23 @@ namespace {
 
   std::vector<std::string> decodeProfiles(const sdbus::Variant& value) {
     std::vector<std::string> profiles;
-
-    try {
-      const auto profileMaps = value.get<std::vector<std::map<std::string, sdbus::Variant>>>();
-      profiles.reserve(profileMaps.size());
-      for (const auto& profileMap : profileMaps) {
-        auto it = profileMap.find("Profile");
-        if (it == profileMap.end()) {
-          continue;
-        }
-        try {
-          const auto profile = it->second.get<std::string>();
-          if (!profile.empty()) {
-            profiles.push_back(profile);
-          }
-        } catch (const sdbus::Error&) {
+    if (const auto profileMaps =
+            noctalia::dbus::tryGet<std::vector<std::map<std::string, sdbus::Variant>>>(value)) {
+      profiles.reserve(profileMaps->size());
+      for (const auto& profileMap : *profileMaps) {
+        if (auto profile = noctalia::dbus::propGet<std::string>(profileMap, "Profile");
+            profile.has_value() && !profile->empty()) {
+          profiles.push_back(std::move(*profile));
         }
       }
-    } catch (const sdbus::Error&) {
     }
-
     std::ranges::sort(profiles);
     profiles.erase(std::ranges::unique(profiles).begin(), profiles.end());
     return profiles;
   }
 
   std::string stringProperty(const VariantMap& properties, std::string_view name) {
-    const auto it = properties.find(std::string{name});
-    if (it == properties.end()) {
-      return {};
-    }
-
-    try {
-      return it->second.get<std::string>();
-    } catch (const sdbus::Error&) {
-      return {};
-    }
+    return noctalia::dbus::propOr<std::string>(properties, name);
   }
 
   PowerProfilesState decodeState(const VariantMap& properties) {

@@ -11,7 +11,6 @@ Box::Box() {
   auto rect = std::make_unique<RectNode>();
   m_rect = static_cast<RectNode*>(addChild(std::move(rect)));
   m_style = m_rect->style();
-  m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
 }
 
 const RoundedRectStyle& Box::style() const noexcept { return m_style; }
@@ -183,4 +182,12 @@ void Box::setCardStyle(float scale, float fillOpacity, bool showBorder) {
   setStyleRadius(Style::radiusXl, scale);
 }
 
-void Box::syncStyle() { m_rect->setStyle(m_style); }
+void Box::syncStyle() {
+  const bool needsPalette = (m_resolveFill && m_fill.role.has_value()) || (m_resolveBorder && m_border.role.has_value());
+  if (needsPalette && !m_paletteConn) {
+    m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
+  } else if (!needsPalette && m_paletteConn) {
+    m_paletteConn.reset();
+  }
+  m_rect->setStyle(m_style);
+}

@@ -1,6 +1,7 @@
 #include "dbus/network/iwd_service.h"
 
 #include "core/log.h"
+#include "dbus/dbus_helpers.h"
 #include "dbus/network/iwd_diagnostics.h"
 #include "dbus/network/iwd_secret_agent.h"
 #include "dbus/system_bus.h"
@@ -36,11 +37,7 @@ namespace {
   using OrderedNetwork = sdbus::Struct<sdbus::ObjectPath, std::int16_t>;
 
   template <typename T> std::optional<T> variantGet(const sdbus::Variant& value) {
-    try {
-      return value.get<T>();
-    } catch (const sdbus::Error&) {
-      return std::nullopt;
-    }
+    return noctalia::dbus::tryGet<T>(value);
   }
 
   constexpr auto kPropertiesInterface = "org.freedesktop.DBus.Properties";
@@ -48,19 +45,11 @@ namespace {
   std::uint8_t signalFromIwdStrength(std::int16_t centiDbm) { return iwd_diagnostics::signalToPercent(centiDbm / 100); }
 
   std::optional<std::string> stringProp(const VariantMap& props, std::string_view name) {
-    const auto it = props.find(std::string{name});
-    if (it == props.end()) {
-      return std::nullopt;
-    }
-    return variantGet<std::string>(it->second);
+    return noctalia::dbus::propGet<std::string>(props, name);
   }
 
   std::optional<bool> boolProp(const VariantMap& props, std::string_view name) {
-    const auto it = props.find(std::string{name});
-    if (it == props.end()) {
-      return std::nullopt;
-    }
-    return variantGet<bool>(it->second);
+    return noctalia::dbus::propGet<bool>(props, name);
   }
 
   std::optional<sdbus::ObjectPath> objectPathProp(const VariantMap& props, std::string_view name) {

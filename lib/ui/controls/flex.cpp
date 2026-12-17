@@ -291,6 +291,12 @@ void Flex::applyPalette() {
   if (m_background == nullptr) {
     return;
   }
+  const bool needsPalette = m_fill.role.has_value() || m_border.role.has_value();
+  if (needsPalette && !m_paletteConn) {
+    m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
+  } else if (!needsPalette && m_paletteConn) {
+    m_paletteConn.reset();
+  }
   auto style = m_background->style();
   style.fill = resolveColorSpec(m_fill);
   style.border = resolveColorSpec(m_border);
@@ -426,7 +432,6 @@ void Flex::ensureBackground() {
   m_background->setZIndex(-1);
   m_background->setParticipatesInLayout(false);
   m_background->setFrameSize(width(), height());
-  m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
   applyPalette();
 }
 

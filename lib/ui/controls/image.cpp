@@ -108,7 +108,6 @@ Image::Image() {
 
   auto image = std::make_unique<ImageNode>();
   m_image = static_cast<ImageNode*>(addChild(std::move(image)));
-  m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
 }
 
 Image::~Image() {
@@ -537,6 +536,15 @@ void Image::doInvalidateGpuResources(Renderer& renderer) {
 }
 
 void Image::applyPalette() {
+  const bool needsPalette = m_border.role.has_value()
+      || (m_foregroundTint.has_value() && m_foregroundTint->role.has_value())
+      || m_appIconColorizeTint.has_value();
+  if (needsPalette && !m_paletteConn) {
+    m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
+  } else if (!needsPalette && m_paletteConn) {
+    m_paletteConn.reset();
+  }
+
   m_image->setBorder(resolveColorSpec(m_border), m_borderWidth);
 
   if (m_appIconColorizeTint.has_value()) {
