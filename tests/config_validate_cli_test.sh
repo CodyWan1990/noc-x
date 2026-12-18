@@ -105,3 +105,10 @@ case "$export_output" in
   *"Config is valid"*) ;;
   *) fail "exported full config did not print success" ;;
 esac
+
+# An empty widget capsule_border means "no border", as the runtime accepts it.
+border_output=$("$noctalia_bin" config validate tests/config_validate/empty-capsule-border.toml 2>&1) \
+  || fail "empty widget capsule_border should validate: $border_output"
+case "$border_output" in
+  *"WARN"* | *"ERROR"*) fail "empty widget capsule_border reported a diagnostic: $border_output" ;;
+esac

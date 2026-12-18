@@ -365,6 +365,10 @@ namespace noctalia::config {
       }
       case WidgetSettingType::Color:
         if (auto v = node.value<std::string>()) {
+          // Matches the runtime: an empty capsule_border means "no border on this widget".
+          if (f.key == "capsule_border" && v->find_first_not_of(" \t\r\n") == std::string::npos) {
+            break;
+          }
           try {
             colorSpecFromConfigString(*v); // empty context: diag already carries the path
           } catch (const std::exception& e) {
