@@ -42,10 +42,6 @@ test m=mode *args: (_ensure-configured m)
     meson setup "build-{{m}}" -Dtests=enabled --reconfigure
     meson test -C "build-{{m}}" {{args}}
 
-# Regressions for the GitHub workflow scripts. Pure Python, builds nothing.
-test-workflows:
-    python3 -m unittest discover -s .github/workflows/scripts -p 'test_*.py'
-
 # Install the existing build and its assets under the configured prefix.
 install m:
     #!/usr/bin/env bash

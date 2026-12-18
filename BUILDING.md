@@ -51,26 +51,6 @@ sudo dnf install git meson ninja-build pkgconf-pkg-config gcc-c++ just \
   jemalloc-devel
 ```
 
-### openSUSE Tumbleweed / Slowroll
-
-```sh
-sudo zypper install git meson ninja pkg-config gcc-c++ just \
-  libX11-devel libXrandr-devel libXext-devel libxcb-devel \
-  libev-devel uthash-devel 'pkgconfig(libconfig) >= 1.7' 'pkgconfig(epoxy)' 'pkgconfig(pixman-1)' \
-  'pkgconfig(libpcre2-8)' 'pkgconfig(x11-xcb)' 'pkgconfig(xcb-util)' 'pkgconfig(xcb-image)' 'pkgconfig(xcb-renderutil)' \
-  Mesa-libEGL-devel Mesa-libGLESv2-devel \
-  freetype2-devel fontconfig-devel \
-  cairo-devel pango-devel harfbuzz-devel \
-  libxkbcommon-devel glib2-devel \
-  libsecret-devel libsodium-devel \
-  sdbus-cpp-devel pipewire-devel wireplumber-devel \
-  polkit-devel libcurl-devel libwebp-devel libjxl-devel libsndfile-devel librsvg-devel \
-  libqalculate-devel libxml2-devel \
-  md4c-devel tomlplusplus-devel libical-devel \
-  nlohmann_json-devel stb-devel \
-  jemalloc-devel
-```
-
 ### Debian / Ubuntu
 
 ```sh
@@ -91,50 +71,6 @@ sudo apt install git meson ninja-build pkg-config g++ just \
   libmd4c-dev libtomlplusplus-dev libical-dev \
   nlohmann-json3-dev libstb-dev \
   libjemalloc-dev
-```
-
-### Void Linux
-
-The compositor dependencies follow the [Void picom package](https://github.com/void-linux/void-packages/blob/master/srcpkgs/picom/template).
-
-```sh
-sudo xbps-install base-devel meson ninja pkg-config git \
-  libX11-devel libXrandr-devel libXext-devel libxcb-devel libepoxy-devel \
-  libev-devel libconfig-devel pixman-devel pcre2-devel uthash xcb-util-devel xcb-util-image-devel xcb-util-renderutil-devel \
-  MesaLib-devel libglvnd-devel cairo-devel \
-  pango-devel fontconfig-devel freetype-devel \
-  harfbuzz-devel libxkbcommon-devel pipewire-devel wireplumber-devel \
-  libsecret-devel libsodium-devel \
-  libcurl-devel libwebp-devel libjxl-devel libsndfile-devel \
-  basu-devel sdbus-c++-devel \
-  libmd4c-devel tomlplusplus-devel libical-devel \
-  json-c++ stb \
-  polkit-devel librsvg-devel libqalculate-devel libxml2-devel jemalloc-devel
-```
-
-### aerynOS
-
-The command below covers the base shell libraries. Install Git, Ninja, pkg-config and the [X11 and nx-picom development dependencies](#dependencies) separately. Check the compositor modules before configuring the default build.
-
-```sh
-pkg-config --print-errors --exists 'libconfig >= 1.7' epoxy pixman-1 libpcre2-8 x11-xcb xcb-util xcb-image xcb-renderutil \
-  xcb-composite xcb-damage xcb-glx xcb-present xcb-randr xcb-render xcb-shape xcb-sync xcb-xfixes
-```
-
-You also need libev and the `uthash.h` header.
-
-```sh
-sudo moss pkg add meson gcc clang just \
-  libglvnd-devel freetype-devel fontconfig-devel \
-  cairo-devel pango-devel harfbuzz-devel \
-  libxkbcommon-devel glib2-devel \
-  libsecret-devel libsodium-devel \
-  sdbus-cpp-devel pipewire-devel wireplumber-devel polkit-devel \
-  curl libwebp-devel libjxl-devel libsndfile-devel librsvg-devel \
-  libqalculate-devel libxml2-devel \
-  md4c-devel tomlplusplus-devel libical-devel \
-  nlohmann-json stb \
-  jemalloc-devel
 ```
 
 ### Common requirements

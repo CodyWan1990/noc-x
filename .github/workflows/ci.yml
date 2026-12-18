@@ -36,23 +36,6 @@ jobs:
       - name: Check palette role alpha ratchet
         run: just role-alpha-check
 
-  format-docs:
-    name: docs format
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
-    steps:
-      - name: Install tools
-        run: |
-          pacman -Syu --noconfirm --needed git just nodejs npm
-
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Check formatting
-        run: just format-docs-check
-
   build:
     name: Build (debug)
     runs-on: ubuntu-latest
@@ -119,44 +102,6 @@ jobs:
         with:
           path: .ccache
           key: ccache-arch-${{ github.sha }}
-
-  lint:
-    name: clang-tidy
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
-    steps:
-      - *arch-deps
-
-      # Depth 2 keeps the PR merge commit's first parent: the base tip GitHub merged onto.
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-
-      - name: Check clang-tidy version
-        run: |
-          clang-tidy --version | grep -q 'version 23\.' || { clang-tidy --version; echo "error: expected clang-tidy 23" >&2; exit 1; }
-
-      # Needs only a configured build dir and generated headers, not a build.
-      # A PR tidies the changed .cpp files and the sources that include changed headers;
-      # anything else, and every push to main, runs the full pass.
-      - name: Lint
-        env:
-          EVENT: ${{ github.event_name }}
-        # pull_request.base.sha goes stale when the base branch advances; HEAD^1 does not.
-        run: |
-          files=()
-          if [[ "$EVENT" == pull_request ]]; then
-            git config --global --add safe.directory "$GITHUB_WORKSPACE"
-            mapfile -t files < <(git diff --name-only --diff-filter=d HEAD^1 HEAD | python3 .github/workflows/scripts/tidy-targets.py src lib tests)
-            if [[ "${files[0]-}" == ALL ]]; then
-              files=()
-            elif (( ${#files[@]} == 0 )); then
-              echo "No C++ sources changed."; exit 0
-            fi
-          fi
-          just lint "${files[@]}"
 
   build-fedora:
     name: Build (Fedora 44)

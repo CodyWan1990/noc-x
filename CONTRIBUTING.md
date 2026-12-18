@@ -4,17 +4,11 @@ Use this guide for changes to [Noc-X](https://github.com/CodyWan1990/noc-x), the
 
 For dependencies and normal build commands, start with [BUILDING.md](BUILDING.md). For the architecture and the invariants reviewers enforce (UI phases, layer boundaries, rendering, surfaces, config, plugins), read [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Read [SCOPE.md](SCOPE.md) before proposing a new feature. Check the [reporting guidelines](README.md#reporting-issues) before opening an issue.
-
-Please use the [Noc-X issue tracker](https://github.com/CodyWan1990/noc-x/issues/new/choose) for the shell, nx-picom, and the bundled XRandR, bspwm, and sxhkd plugins. The Noctalia team is unaffiliated with this fork and does not maintain it. Please keep Noc-X questions and reports here.
-
-If you suspect a store or third-party plugin, try disabling it and repeating the steps. If the problem persists, include those steps in your Noc-X report. For issues specific to that plugin, check its documentation and contact its maintainer only if they support Noc-X.
-
 ## Design Principles
 
 - Direct X11 + OpenGL ES only -- no toolkit overhead
 - Minimal scene graph, domain-specific to shell UI
-- Packaging should work across all major Linux distros: Arch, NixOS, Fedora, Gentoo, Debian, Void, openSUSE
+- Packaging targets Arch, Fedora, Debian and Nix
 
 ## Stack
 
@@ -192,12 +186,6 @@ Write test checks with `TEST_CHECK` from `tests/test_check.h`, never `assert`. `
 
 Compare parsed floating-point values with an appropriate tolerance, not exact equality to a decimal literal. For double-precision fixtures near 1, use `std::abs(actual - expected) <= std::numeric_limits<double>::epsilon()`, as in the plugin manifest tests. This also accommodates excess precision on 32-bit x87 builds.
 
-## Releases
-
-Use [VERSION](VERSION) for the release number. Check the [source archive contents](PACKAGING.md#source-releases), build from a clean tree and test a staged install before publishing. See [MAINTAINERS.md](MAINTAINERS.md) for the release destination.
-
-[CI](.github/workflows/ci.yml) builds debug versions of `noc-x` and `nx-picom` on Arch Linux and runs the test suite. Pushes to `main` or `master` also build on Fedora 44. CI does not publish packages, tags or releases.
-
 ## Commit Messages
 
 Follow the Conventional Commits style used in the history: `type(scope): summary`, or `type: summary` when no scope helps. Use lowercase types such as `feat`, `fix`, `refactor`, `chore`, `test`, `i18n`, `ui`, or `config`, and a focused subsystem scope when useful, for example `refactor(bar): use widget option structs`. Keep the summary concise, imperative, and specific.
@@ -206,13 +194,9 @@ Default to the summary line alone. Add a body only when it carries information a
 
 AI-assisted contributions are welcome. You may credit tools such as Codex in the commit message or a `Co-authored-by` trailer. Review and test what you submit. You remain responsible for every change.
 
-## Pull Request Template
-
-Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) to describe the change and the checks you ran. Include screenshots for visible changes.
-
 ## Translations
 
-Noc-X inherits translations from Noctalia. Use `assets/translations/en.json` as the source catalog for new strings and keep locale updates in separate translation changes. The optional import and export scripts require `NOC_X_TRANSLATION_API_URL`. Uploads also require `NOC_X_TRANSLATION_PUSH_SECRET` and target the `noc-x` project.
+Noc-X inherits translations from Noctalia. Use `assets/translations/en.json` as the source catalog for new strings and keep locale updates in separate translation changes.
 
 Keep the `common` namespace narrow, for actions shared across the UI. Settings labels live under `settings.widgets.settings.<config_key>.label` and `settings.widgets.settings.<config_key>.description`.
 
