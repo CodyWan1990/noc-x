@@ -3688,7 +3688,7 @@
       "export-config-saved": "Konfiguráció exportálása mentve.",
       "filter-overridden": "Felülírva",
       "legacy-config-warning": "A régi konfiguráció átvitel alatt áll a memóriában: {issue}. Futtasd a noctalia beállítások érvényesítése parancsot a szükséges változtatásokhoz.",
-      "native-title": "Noctalia Beállítások",
+      "native-title": "Noc-X Beállítások",
       "no-results": "Nincsenek beállítások",
       "no-results-hint": "Próbálj meg egy másik beállításnevet vagy konfigurációs kulcsot.",
       "reset-page": "Oldal visszaállítása",

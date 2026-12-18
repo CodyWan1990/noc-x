@@ -244,9 +244,9 @@ def check_shell(binary):
     msg("caffeine-enable")
     msg("caffeine-disable")
     msg("settings-open")
-    window("Noctalia Settings")
-    check_window_depth("Noctalia Settings")
-    wait_for(lambda: run("xdotool", "getactivewindow", "getwindowname").strip() == b"Noctalia Settings",
+    window("Noc-X Settings")
+    check_window_depth("Noc-X Settings")
+    wait_for(lambda: run("xdotool", "getactivewindow", "getwindowname").strip() == b"Noc-X Settings",
              "focused settings window")
     if importlib.util.find_spec("Xlib"):
         from Xlib import Xatom, display
@@ -267,7 +267,7 @@ def check_shell(binary):
     run("xdotool", "key", "Escape")
     window("noctalia-window-switcher", False)
     msg("settings-close")
-    window("Noctalia Settings", False)
+    window("Noc-X Settings", False)
     if importlib.util.find_spec("Xlib"):
         from Xlib import X, display
         connection = display.Display()
@@ -399,14 +399,14 @@ def check_plugins(msg, window, wait_for):
         wait_for(lambda: plugin_status(plugin) == "enabled", plugin)
         title = "Noc-X - " + title
         msg("settings-open-plugin", plugin)
-        window("Noctalia Settings")
+        window("Noc-X Settings")
         if name == "bspwm":
             wait_for((bspwm_data / "settings.lock").exists, "embedded bspwm settings loaded")
         window(title, False)
         msg("panel-open", plugin + ":settings")
         wid, = window(title)
         msg("settings-close")
-        window("Noctalia Settings", False)
+        window("Noc-X Settings", False)
         assert window(title) == [wid]
         wait_for(lambda: wid in [int(node, 16) for node in run("bspc", "query", "-N", "-n", ".window").split()],
                  f"{title} managed by bspwm")
@@ -467,7 +467,7 @@ def check_plugins(msg, window, wait_for):
     bspwm("restore", {})
     assert run("bspc", "rule", "-l") == saved
     msg("settings-open-plugin", "x11/bspwm")
-    settings_id, = window("Noctalia Settings")
+    settings_id, = window("Noc-X Settings")
     msg("plugins", "disable", "x11/bspwm")
     wait_for(lambda: plugin_status("x11/bspwm") == "disabled", "disabled bspwm plugin")
     try:
@@ -476,9 +476,9 @@ def check_plugins(msg, window, wait_for):
         assert b"not enabled or has no settings" in error.output
     else:
         raise AssertionError("disabled bspwm settings page is still available")
-    assert window("Noctalia Settings") == [settings_id]
+    assert window("Noc-X Settings") == [settings_id]
     msg("settings-close")
-    window("Noctalia Settings", False)
+    window("Noc-X Settings", False)
     run("bspc", "rule", "-r", "tail")
     msg("plugins", "enable", "x11/bspwm")
     wait_for(lambda: run("bspc", "rule", "-l") == saved, "bspwm service restoring rules")

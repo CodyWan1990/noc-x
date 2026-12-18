@@ -3923,7 +3923,7 @@
       "export-config-saved": "ייצוא ה-Config נשמר.",
       "filter-overridden": "עוקף",
       "legacy-config-warning": "הגדרה מיושנת: {issue}. ערוך את רשומת המקור הזו; Noctalia מחילה את ההחלפה באופן זמני בלבד. הרץ noc-x config validate כדי להציג את כל השינויים הנדרשים.",
-      "native-title": "הגדרות Noctalia",
+      "native-title": "הגדרות Noc-X",
       "no-results": "לא נמצאו הגדרות",
       "no-results-hint": "נסה שם הגדרה או מפתח תצורה אחר.",
       "offline-mode-notice": {
