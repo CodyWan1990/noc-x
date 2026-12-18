@@ -1,2 +1,5 @@
 # remark reformat of Markdown and MDX
 313aeb401bc12fa58bf9e8ae8339455d63a14cd5
+
+# style: apply clang-format
+7b56f78e63c1f3511f8d108695317cdf48c7258f
