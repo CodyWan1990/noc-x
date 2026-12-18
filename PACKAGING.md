@@ -160,7 +160,7 @@ With `-Dsystem_libraries=true`, Meson uses system copies of all four instead; th
 | Library                  | Libraries                                                                             | Headers                          |
 | ------------------------ | ------------------------------------------------------------------------------------- | -------------------------------- |
 | Wuffs                    | none (single-file release, compiled into Noc-X)                                       | `wuffs-v0.4.c`                   |
-| fzy                      | `libfzy` (built from `src/match.c`)                                                   | `fzy/match.h`                    |
+| fzy                      | `libfzy` (built from `third_party/fzy/src/match.c`)                                   | `fzy/match.h`                    |
 | Material Color Utilities | `libmaterial-color-utilities` (C++ implementation)                                    | `cpp/...` (upstream layout)      |
 | Luau                     | `libLuau.Compiler`, `libLuau.Bytecode`, `libLuau.Ast`, `libLuau.VM`, `libLuau.Common` | `lua.h`, `lualib.h`, `luacode.h` |
 

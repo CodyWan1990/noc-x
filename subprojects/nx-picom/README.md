@@ -1,6 +1,6 @@
 # nx-picom
 
-This directory contains the source needed to build a standalone compositor based on [picom v13](https://github.com/yshui/picom/tree/v13) at revision `d87a5ba3af7a9ee3c4e040ee29b2dea7e9e46317`. The upstream v13 tarball has SHA-256 `db9791a54255742c924ef82a6a882042636d61de0fa61bc14c5e56279cf5791c`. See [COPYING](COPYING), [LICENSES](LICENSES/) and [CONTRIBUTORS](CONTRIBUTORS).
+This directory contains the source needed to build a standalone compositor based on [picom v13](https://github.com/yshui/picom/tree/v13) at revision `d87a5ba3af7a9ee3c4e040ee29b2dea7e9e46317`. The upstream v13 tarball has SHA-256 `db9791a54255742c924ef82a6a882042636d61de0fa61bc14c5e56279cf5791c`. See [COPYING](COPYING), [LICENSES](LICENSES/) and [CONTRIBUTORS](CONTRIBUTORS). The Noc-X modifications are by CodyWan Kenobi and are released under the same MPL-2.0 and MIT terms.
 
 From the noc-x build tree, run `meson compile -C build-release nx-picom` and launch `build-release/subprojects/nx-picom/src/nx-picom`. The install target provides `bin/nx-picom`. XRender and GLX are built in. The optional upstream D-Bus control interface is off by default.
 

@@ -71,6 +71,8 @@ External tools Noc-X integrates with at runtime when present:
 
 ## License
 
-Noc-X is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+Noc-X is licensed under the MIT License. See [LICENSE](LICENSE) for details. The original Noctalia code is © Noctalia Authors; the Noc-X changes, the bspwm and sxhkd plugins, and the Noc-X artwork are © CodyWan Kenobi.
+
+`nx-picom` is a modified picom and stays under picom's MPL-2.0 and MIT licenses ([COPYING](subprojects/nx-picom/COPYING)). The vendored libraries keep the licenses shipped in their directories. The launcher's character names in `assets/unicode.json` come from the Unicode Character Database, © Unicode, Inc., under the [Unicode License v3](https://www.unicode.org/license.txt).
 
 Each dependency listed above is governed by its own respective license. Please refer to their individual projects for licensing information.

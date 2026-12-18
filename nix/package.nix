@@ -157,7 +157,7 @@ lib.warnIf cudaSupport
   meta = with lib; {
     description = "Noc-X desktop shell for X11 and bspwm with the nx-picom compositor";
     homepage = "https://github.com/CodyWan1990/noc-x";
-    license = [ licenses.mit licenses.mpl20 ];
+    license = [ licenses.mit licenses.mpl20 licenses.asl20 ];
     platforms = platforms.linux;
     mainProgram = "noc-x";
   };
