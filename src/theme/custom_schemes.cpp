@@ -682,8 +682,8 @@ namespace noctalia::theme {
 
     TokenMap generateHslScheme(const std::vector<Color>& palette, HslStyle style, bool dark) {
       SchemeColors colors;
-      const Color fallbackPrimary = style == HslStyle::Muted ? Color(128, 128, 128)
-                                                             : (dark ? Color(255, 245, 155) : Color(93, 101, 245));
+      const Color fallbackPrimary =
+          style == HslStyle::Muted ? Color(128, 128, 128) : (dark ? Color(255, 245, 155) : Color(93, 101, 245));
       const Color primary = palette.empty() ? fallbackPrimary : palette[0];
       const auto [primary_h, primary_s, primary_l] = primary.toHsl();
       (void)primary_l;
@@ -715,7 +715,7 @@ namespace noctalia::theme {
         const double adjS = style == HslStyle::Normal ? std::max(s, normSatMin)
             : style == HslStyle::Soft                 ? std::clamp(s, softLo, softHi)
                                                       : std::min(s, mutedMax);
-        const double adjL = dark ? std::max(l, darkLMin)
+        const double adjL = dark       ? std::max(l, darkLMin)
             : style == HslStyle::Muted ? std::min(l, lightLHi)
                                        : std::clamp(l, lightLLo, lightLHi);
         return fromHsl(h, adjS, adjL);

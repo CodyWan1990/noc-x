@@ -54,7 +54,9 @@ namespace ui {
       applyIf(props.fill, [&](const auto& v) { flex.setFill(v); });
       if (props.styleRadius.has_value()) {
         flex.setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-      } else applyIf(props.radius, [&](const auto& v) { flex.setRadius(v); });
+      } else {
+        applyIf(props.radius, [&](const auto& v) { flex.setRadius(v); });
+      }
       if (props.border.has_value()) {
         flex.setBorder(*props.border, props.borderWidth.value_or(1.0F));
       }
@@ -226,7 +228,9 @@ namespace ui {
     applyIf(props.gap, [&](const auto& v) { control->setGap(v); });
     if (props.styleRadius.has_value()) {
       control->setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-    } else applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    } else {
+      applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    }
     applyNodeProps(*control, props);
     if (props.configure) {
       props.configure(*control);
@@ -279,7 +283,9 @@ namespace ui {
     }
     if (props.styleRadius.has_value()) {
       control->setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-    } else applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    } else {
+      applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    }
     applyIf(props.softness, [&](const auto& v) { control->setSoftness(v); });
     applyNodeProps(*control, props);
     return finish(std::move(control), props);
@@ -404,7 +410,9 @@ namespace ui {
     applyIf(props.fill, [&](const auto& v) { control->setFill(v); });
     if (props.styleRadius.has_value()) {
       control->setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-    } else applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    } else {
+      applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    }
     applyIf(props.softness, [&](const auto& v) { control->setSoftness(v); });
     applyIf(props.minWidth, [&](const auto& v) { control->setMinWidth(v); });
     applyIf(props.minHeight, [&](const auto& v) { control->setMinHeight(v); });
@@ -551,7 +559,9 @@ namespace ui {
     applyIf(props.track, [&](const auto& v) { control->setTrack(v); });
     if (props.styleRadius.has_value()) {
       control->setStyleRadius(*props.styleRadius, props.styleRadiusScale.value_or(1.0F));
-    } else applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    } else {
+      applyIf(props.radius, [&](const auto& v) { control->setRadius(v); });
+    }
     applyIf(props.softness, [&](const auto& v) { control->setSoftness(v); });
     applyIf(props.orientation, [&](const auto& v) { control->setOrientation(v); });
     applyIf(props.progress, [&](const auto& v) { control->setProgress(v); });

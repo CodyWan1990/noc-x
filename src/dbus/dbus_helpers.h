@@ -1,11 +1,10 @@
 #pragma once
 
-#include <sdbus-c++/sdbus-c++.h>
-
 #include <cstdint>
 #include <limits>
 #include <map>
 #include <optional>
+#include <sdbus-c++/sdbus-c++.h>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -45,9 +44,8 @@ namespace noctalia::dbus {
     return false;
   }
 
-  inline std::int64_t propInt64Or(
-      const std::map<std::string, sdbus::Variant>& props, std::string_view key, std::int64_t fallback = 0
-  ) {
+  inline std::int64_t
+  propInt64Or(const std::map<std::string, sdbus::Variant>& props, std::string_view key, std::int64_t fallback = 0) {
     const auto it = props.find(std::string(key));
     if (it == props.end()) {
       return fallback;

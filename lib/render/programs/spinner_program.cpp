@@ -126,8 +126,8 @@ void SpinnerProgram::destroy() {
 void SpinnerProgram::abandon() noexcept { m_program.abandon(); }
 
 void SpinnerProgram::draw(
-    float surfaceWidth, float surfaceHeight, float width, float height, const SpinnerStyle& style, const Mat3& transform,
-    GLuint unitQuadVbo
+    float surfaceWidth, float surfaceHeight, float width, float height, const SpinnerStyle& style,
+    const Mat3& transform, GLuint unitQuadVbo
 ) const {
   if (!m_program.isValid() || width <= 0.0F || height <= 0.0F) {
     return;

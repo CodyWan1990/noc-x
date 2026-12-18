@@ -90,8 +90,7 @@ namespace noctalia::sysmon {
     return std::chrono::duration<float>(clamped).count() / std::chrono::duration<float>(sampleInterval).count();
   }
 
-  template <typename StatEnum>
-  inline void retainSensors(SystemMonitorService* monitor, StatEnum stat) {
+  template <typename StatEnum> inline void retainSensors(SystemMonitorService* monitor, StatEnum stat) {
     if (monitor == nullptr) {
       return;
     }
@@ -106,8 +105,7 @@ namespace noctalia::sysmon {
     }
   }
 
-  template <typename StatEnum>
-  inline void releaseSensors(SystemMonitorService* monitor, StatEnum stat) {
+  template <typename StatEnum> inline void releaseSensors(SystemMonitorService* monitor, StatEnum stat) {
     if (monitor == nullptr) {
       return;
     }

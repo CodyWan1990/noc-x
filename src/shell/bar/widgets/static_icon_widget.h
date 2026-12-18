@@ -81,12 +81,8 @@ inline const auto& colorPickerWidgetDefinition() {
 inline const auto& controlCenterWidgetDefinition() {
   return noctalia::bar::makeStaticIconDefinition<"noctalia">("control-center");
 }
-inline const auto& launcherWidgetDefinition() {
-  return noctalia::bar::makeStaticIconDefinition<"search">("launcher");
-}
-inline const auto& sessionWidgetDefinition() {
-  return noctalia::bar::makeStaticIconDefinition<"shutdown">("session");
-}
+inline const auto& launcherWidgetDefinition() { return noctalia::bar::makeStaticIconDefinition<"search">("launcher"); }
+inline const auto& sessionWidgetDefinition() { return noctalia::bar::makeStaticIconDefinition<"shutdown">("session"); }
 inline const auto& settingsWidgetDefinition() {
   return noctalia::bar::makeStaticIconDefinition<"settings">("settings");
 }

@@ -470,7 +470,9 @@ void WeatherTab::beginForecastSlideOut(ForecastView nextView) {
     PanelManager::instance().refresh();
   };
   const int direction = nextView == ForecastView::Hourly ? 1 : -1;
-  if (!m_forecastSlide.beginSlideOut(m_forecastColumn, m_forecastColumn, m_forecastRowsContainer, direction, applyView)) {
+  if (!m_forecastSlide.beginSlideOut(
+          m_forecastColumn, m_forecastColumn, m_forecastRowsContainer, direction, applyView
+      )) {
     applyView();
   }
 }

@@ -858,41 +858,47 @@ namespace settings {
           ));
         }
 
-        row->addChild(ui::label({
-            .text = rowSummary((*state)[idx]),
-            .fontSize = Style::fontSizeBody * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
-            .flexGrow = 1.0F,
-        }));
+        row->addChild(
+            ui::label({
+                .text = rowSummary((*state)[idx]),
+                .fontSize = Style::fontSizeBody * scale,
+                .color = colorSpecFromRole(ColorRole::OnSurface),
+                .flexGrow = 1.0F,
+            })
+        );
 
-        row->addChild(ui::button({
-            .glyph = "settings",
-            .glyphSize = Style::fontSizeCaption * scale,
-            .variant = ButtonVariant::Ghost,
-            .minWidth = Style::controlHeightSm * scale,
-            .minHeight = Style::controlHeightSm * scale,
-            .padding = Style::spaceXs * scale,
-            .styleRadius = Style::radiusSm,
-            .styleRadiusScale = scale,
-            .onClick = [openEntry, rowIndex = idx] {
-              if (openEntry) {
-                openEntry(rowIndex);
-              }
-            },
-        }));
-
-        row->addChild(ui::toggle({
-            .checked = (*state)[idx].enabled,
-            .scale = scale,
-            .onChange =
-                [state, rowIndex = idx, commit](bool v) {
-                  (*state)[rowIndex].enabled = v;
-                  commit();
+        row->addChild(
+            ui::button({
+                .glyph = "settings",
+                .glyphSize = Style::fontSizeCaption * scale,
+                .variant = ButtonVariant::Ghost,
+                .minWidth = Style::controlHeightSm * scale,
+                .minHeight = Style::controlHeightSm * scale,
+                .padding = Style::spaceXs * scale,
+                .styleRadius = Style::radiusSm,
+                .styleRadiusScale = scale,
+                .onClick = [openEntry, rowIndex = idx] {
+                  if (openEntry) {
+                    openEntry(rowIndex);
+                  }
                 },
-            .configure = [idx, prefix = std::string(focusPrefix)](Toggle& toggle) {
-              toggle.setTabFocusKey(prefix + std::to_string(idx) + ".enabled");
-            },
-        }));
+            })
+        );
+
+        row->addChild(
+            ui::toggle({
+                .checked = (*state)[idx].enabled,
+                .scale = scale,
+                .onChange =
+                    [state, rowIndex = idx, commit](bool v) {
+                      (*state)[rowIndex].enabled = v;
+                      commit();
+                    },
+                .configure = [idx, prefix = std::string(focusPrefix)](
+                                 Toggle& toggle
+                             ) { toggle.setTabFocusKey(prefix + std::to_string(idx) + ".enabled"); },
+            })
+        );
 
         if (draggable) {
           itemNodes->push_back(rowPtr);
@@ -904,23 +910,25 @@ namespace settings {
         block->addChild(std::move(listColumn));
       }
 
-      block->addChild(ui::button({
-          .text = i18n::tr(addLabelKey),
-          .glyph = "add",
-          .fontSize = Style::fontSizeBody * scale,
-          .glyphSize = Style::fontSizeBody * scale,
-          .variant = ButtonVariant::Default,
-          .minHeight = Style::controlHeight * scale,
-          .paddingV = Style::spaceSm * scale,
-          .paddingH = Style::spaceMd * scale,
-          .styleRadius = Style::radiusMd,
-          .styleRadiusScale = scale,
-          .onClick = [openCreate] {
-            if (openCreate) {
-              openCreate();
-            }
-          },
-      }));
+      block->addChild(
+          ui::button({
+              .text = i18n::tr(addLabelKey),
+              .glyph = "add",
+              .fontSize = Style::fontSizeBody * scale,
+              .glyphSize = Style::fontSizeBody * scale,
+              .variant = ButtonVariant::Default,
+              .minHeight = Style::controlHeight * scale,
+              .paddingV = Style::spaceSm * scale,
+              .paddingH = Style::spaceMd * scale,
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
+              .onClick = [openCreate] {
+                if (openCreate) {
+                  openCreate();
+                }
+              },
+          })
+      );
 
       section.addChild(std::move(block));
     };

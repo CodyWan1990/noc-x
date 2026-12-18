@@ -183,7 +183,8 @@ void Box::setCardStyle(float scale, float fillOpacity, bool showBorder) {
 }
 
 void Box::syncStyle() {
-  const bool needsPalette = (m_resolveFill && m_fill.role.has_value()) || (m_resolveBorder && m_border.role.has_value());
+  const bool needsPalette =
+      (m_resolveFill && m_fill.role.has_value()) || (m_resolveBorder && m_border.role.has_value());
   if (needsPalette && !m_paletteConn) {
     m_paletteConn = paletteChanged().connect([this] { applyPalette(); });
   } else if (!needsPalette && m_paletteConn) {

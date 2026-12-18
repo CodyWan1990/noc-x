@@ -1189,7 +1189,8 @@ void SettingsWindow::onKeyboardEvent(const KeyboardEvent& event) {
     }
     return;
   }
-  Node* content = m_pluginPage ? m_pluginPage->root() : (m_contentScrollView ? m_contentScrollView->content() : nullptr);
+  Node* content =
+      m_pluginPage ? m_pluginPage->root() : (m_contentScrollView ? m_contentScrollView->content() : nullptr);
   if (m_sidebarNav != nullptr && m_sidebarScrollView != nullptr && content != nullptr) {
     const SplitPaneFocusConfig panes{
         .sidebarFocus = m_sidebarNav->focusArea(),

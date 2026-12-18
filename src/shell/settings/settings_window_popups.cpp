@@ -982,14 +982,15 @@ namespace {
     configureCtx(ctx, editIndex.has_value(), persist, createCommit);
 
     (void)window;
-    modal->open(settings::SettingsSheetRequest{
-        .sheetTitle = editIndex.has_value() ? titleForItem(*rowState) : std::move(createTitle),
-        .removeAction = std::move(removeRow),
-        .populateSheetBody = [ctx, rowState, persist, buildBody](Flex& body) mutable {
-          buildBody(body, ctx, *rowState, persist);
-        },
-        .scale = scale,
-    });
+    modal->open(
+        settings::SettingsSheetRequest{
+            .sheetTitle = editIndex.has_value() ? titleForItem(*rowState) : std::move(createTitle),
+            .removeAction = std::move(removeRow),
+            .populateSheetBody = [ctx, rowState, persist,
+                                  buildBody](Flex& body) mutable { buildBody(body, ctx, *rowState, persist); },
+            .scale = scale,
+        }
+    );
   }
 
 } // namespace
@@ -1006,8 +1007,7 @@ void SettingsWindow::openIdleBehaviorEntryEditor(std::size_t index) {
         ctx.openSessionActionEntryEditor = {};
         ctx.openIdleBehaviorEntryEditor = {};
       },
-      settings::buildIdleBehaviorEntryDetailContent,
-      [this](const Config& c) { return makeHostedEditorContext(c); },
+      settings::buildIdleBehaviorEntryDetailContent, [this](const Config& c) { return makeHostedEditorContext(c); },
       [this](std::vector<std::string> p, ConfigOverrideValue v) { setSettingOverride(std::move(p), std::move(v)); },
       [this] { requestContentRebuild(); }
   );
@@ -1036,8 +1036,7 @@ void SettingsWindow::openIdleBehaviorCreateEditor() {
         ctx.openIdleBehaviorEntryEditor = {};
         ctx.afterIdleBehaviorApply = createCommit;
       },
-      settings::buildIdleBehaviorEntryDetailContent,
-      [this](const Config& c) { return makeHostedEditorContext(c); },
+      settings::buildIdleBehaviorEntryDetailContent, [this](const Config& c) { return makeHostedEditorContext(c); },
       [this](std::vector<std::string> p, ConfigOverrideValue v) { setSettingOverride(std::move(p), std::move(v)); },
       [this] { requestContentRebuild(); }
   );

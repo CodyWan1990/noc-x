@@ -234,9 +234,7 @@ namespace noctalia::theme {
     }
 
     bool isLowerIdentChar(char ch) noexcept { return (ch >= 'a' && ch <= 'z') || ch == '_'; }
-    bool isLowerIdentDigitChar(char ch) noexcept {
-      return isLowerIdentChar(ch) || (ch >= '0' && ch <= '9');
-    }
+    bool isLowerIdentDigitChar(char ch) noexcept { return isLowerIdentChar(ch) || (ch >= '0' && ch <= '9'); }
     bool isHexDigit(char ch) noexcept {
       return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
     }
@@ -822,7 +820,9 @@ namespace noctalia::theme {
             tokens.emplace_back(std::string(text.substr(lastEnd, adjustedStart - lastEnd)));
           }
           tokens.emplace_back(
-              std::make_pair(std::string("block"), std::string(StringUtils::trim(text.substr(start + 2, close - start - 2))))
+              std::make_pair(
+                  std::string("block"), std::string(StringUtils::trim(text.substr(start + 2, close - start - 2)))
+              )
           );
           lastEnd = adjustedEnd;
           searchPos = end;
@@ -879,7 +879,9 @@ namespace noctalia::theme {
         }
         size_t inPos = std::string_view::npos;
         for (size_t i = varStart + 1; i + 3 < cmd.size(); ++i) {
-          if (std::isspace(static_cast<unsigned char>(cmd[i])) && cmd[i + 1] == 'i' && cmd[i + 2] == 'n'
+          if (std::isspace(static_cast<unsigned char>(cmd[i]))
+              && cmd[i + 1] == 'i'
+              && cmd[i + 2] == 'n'
               && std::isspace(static_cast<unsigned char>(cmd[i + 3]))) {
             inPos = i;
             break;
@@ -1178,7 +1180,8 @@ namespace noctalia::theme {
         const std::string_view colorNameSv = sv.substr(d1 + 1, d2 - d1 - 1);
         const std::string_view modeSv = sv.substr(d2 + 1, d3 - d2 - 1);
         const std::string_view formatTypeSv = sv.substr(d3 + 1);
-        if (!isAllChars(colorNameSv, isLowerIdentDigitChar) || !isAllChars(modeSv, isLowerIdentDigitChar)
+        if (!isAllChars(colorNameSv, isLowerIdentDigitChar)
+            || !isAllChars(modeSv, isLowerIdentDigitChar)
             || !isAllChars(formatTypeSv, isLowerIdentDigitChar)) {
           logError();
           return "{{" + base + "}}";
@@ -1226,8 +1229,10 @@ namespace noctalia::theme {
           toneSv.remove_prefix(1);
         }
         int tone = 0;
-        if (!isAllChars(familySv, isLowerIdentChar) || !isAllChars(formatTypeSv, isLowerIdentChar)
-            || toneSv.empty() || !std::ranges::all_of(toneSv, [](char c) { return c >= '0' && c <= '9'; })
+        if (!isAllChars(familySv, isLowerIdentChar)
+            || !isAllChars(formatTypeSv, isLowerIdentChar)
+            || toneSv.empty()
+            || !std::ranges::all_of(toneSv, [](char c) { return c >= '0' && c <= '9'; })
             || !parseIntStrict(toneSv, tone)) {
           logError();
           return "{{" + base + "}}";

@@ -1531,7 +1531,8 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
                           return;
                         }
                         const auto flags = metaErr.has_value() ? 0U : propOr<std::uint32_t>(metaProps, "Flags", 0U);
-                        const auto filename = metaErr.has_value() ? std::string{} : propOr<std::string>(metaProps, "Filename");
+                        const auto filename =
+                            metaErr.has_value() ? std::string{} : propOr<std::string>(metaProps, "Filename");
                         if (metaErr.has_value()
                             || ((flags & kNmSettingsConnectionFlagUnsaved) != 0U && filename.empty())) {
                           finishOne();
@@ -1662,9 +1663,8 @@ void NetworkManagerService::refreshVpnAndActiveConnections(const std::function<v
                     return;
                   }
 
-                  const auto activePaths = tryGet<std::vector<sdbus::ObjectPath>>(activeListValue).value_or(
-                      std::vector<sdbus::ObjectPath>{}
-                  );
+                  const auto activePaths = tryGet<std::vector<sdbus::ObjectPath>>(activeListValue)
+                                               .value_or(std::vector<sdbus::ObjectPath>{});
 
                   if (activePaths.empty()) {
                     m_anyVpnConnected = false;
@@ -2620,10 +2620,12 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
                             return;
                           }
                           if (!ip4Err.has_value()) {
-                            if (auto addressData =
-                                    propGet<std::vector<std::map<std::string, sdbus::Variant>>>(ip4Properties, "AddressData")) {
+                            if (auto addressData = propGet<std::vector<std::map<std::string, sdbus::Variant>>>(
+                                    ip4Properties, "AddressData"
+                                )) {
                               for (const auto& entry : *addressData) {
-                                if (auto addr = propGet<std::string>(entry, "address"); addr.has_value() && !addr->empty()) {
+                                if (auto addr = propGet<std::string>(entry, "address");
+                                    addr.has_value() && !addr->empty()) {
                                   next->ipv4 = std::move(*addr);
                                   break;
                                 }
@@ -2631,7 +2633,8 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
                             }
 
                             if (next->ipv4.empty()) {
-                              if (auto addresses = propGet<std::vector<std::vector<std::uint32_t>>>(ip4Properties, "Addresses");
+                              if (auto addresses =
+                                      propGet<std::vector<std::vector<std::uint32_t>>>(ip4Properties, "Addresses");
                                   addresses.has_value() && !addresses->empty() && !addresses->front().empty()) {
                                 next->ipv4 = ipv4FromUint(addresses->front().front());
                               }

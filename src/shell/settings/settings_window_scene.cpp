@@ -85,13 +85,9 @@ namespace {
     }
 
   private:
-    LayoutSize doMeasure(Renderer&, const LayoutConstraints& constraints) override {
-      return constraints.constrain({});
-    }
+    LayoutSize doMeasure(Renderer&, const LayoutConstraints& constraints) override { return constraints.constrain({}); }
 
-    void doLayout(Renderer& renderer) override {
-      m_panel->layout(renderer, width(), height());
-    }
+    void doLayout(Renderer& renderer) override { m_panel->layout(renderer, width(), height()); }
 
     std::unique_ptr<Panel> m_panel;
   };
@@ -1524,15 +1520,19 @@ std::unique_ptr<Flex> SettingsWindow::buildBody(
   if (pluginView) {
     const auto& page = *std::ranges::find(m_pluginPages, m_pluginPageId, &settings::PluginPage::id);
     contentColumn->setPadding(Style::spaceMd * scale);
-    contentColumn->addChild(ui::row(
-        {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
-        ui::glyph({
-            .glyph = page.glyph,
-            .glyphSize = Style::fontSizeHeader * scale,
-            .color = colorSpecFromRole(ColorRole::Primary),
-        }),
-        makeLabel(page.title, Style::fontSizeHeader * scale, colorSpecFromRole(ColorRole::Primary), FontWeight::Bold)
-    ));
+    contentColumn->addChild(
+        ui::row(
+            {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+            ui::glyph({
+                .glyph = page.glyph,
+                .glyphSize = Style::fontSizeHeader * scale,
+                .color = colorSpecFromRole(ColorRole::Primary),
+            }),
+            makeLabel(
+                page.title, Style::fontSizeHeader * scale, colorSpecFromRole(ColorRole::Primary), FontWeight::Bold
+            )
+        )
+    );
     contentColumn->addChild(std::move(pluginView));
     body->addChild(std::move(contentColumn));
     return body;

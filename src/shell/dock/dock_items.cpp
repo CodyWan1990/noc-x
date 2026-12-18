@@ -620,8 +620,8 @@ namespace shell::dock {
             s_iconShadowCache.clear();
           }
           auto mask = makeIconShadow(*loaded, cfg.iconSize, density);
-          cachedShadow = &s_iconShadowCache.emplace(cacheKey, CachedIconShadow{std::move(*loaded), std::move(mask)})
-                              .first->second;
+          cachedShadow =
+              &s_iconShadowCache.emplace(cacheKey, CachedIconShadow{std::move(*loaded), std::move(mask)}).first->second;
         }
       }
       const LoadedImageFile* rawIcon = cachedShadow != nullptr ? &cachedShadow->icon : (source ? &*source : nullptr);

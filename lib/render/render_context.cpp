@@ -68,8 +68,11 @@ namespace {
     const float cx = node->transformOriginX();
     const float cy = node->transformOriginY();
     return parent
-        * (Mat3::translation(tx, ty) * Mat3::translation(cx, cy) * Mat3::rotation(node->rotation())
-           * Mat3::scale(node->scaleX(), node->scaleY()) * Mat3::translation(-cx, -cy));
+        * (Mat3::translation(tx, ty)
+           * Mat3::translation(cx, cy)
+           * Mat3::rotation(node->rotation())
+           * Mat3::scale(node->scaleX(), node->scaleY())
+           * Mat3::translation(-cx, -cy));
   }
 
 } // namespace

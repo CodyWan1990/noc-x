@@ -808,7 +808,9 @@ namespace scripting {
           }
           if (const auto page = entryTable["settings_page"]) {
             if (manifest.pluginApiVersion < kSettingsPagePluginApiVersion) {
-              error = "panel entry '" + entry.id + "': settings_page requires plugin_api >= "
+              error = "panel entry '"
+                  + entry.id
+                  + "': settings_page requires plugin_api >= "
                   + std::to_string(kSettingsPagePluginApiVersion);
               return false;
             }

@@ -2210,8 +2210,8 @@ namespace {
 
   struct PaletteSourceSlot {
     PaletteSource source;
-    std::string WallpaperFavorite::*favField;
-    std::string ThemeConfig::*themeField;
+    std::string WallpaperFavorite::* favField;
+    std::string ThemeConfig::* themeField;
     std::string_view favKey;
     std::string_view themeKey;
   };

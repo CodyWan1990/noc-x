@@ -48,9 +48,8 @@ namespace control_center {
     }
 
     // Returns false if animations are unavailable (caller should apply immediately).
-    bool beginSlideOut(
-        Node* animOwner, Node* travelNode, Node* target, int direction, std::function<void()> onMidpoint
-    ) {
+    bool
+    beginSlideOut(Node* animOwner, Node* travelNode, Node* target, int direction, std::function<void()> onMidpoint) {
       AnimationManager* animations = animOwner != nullptr ? animOwner->animationManager() : nullptr;
       if (animations == nullptr || target == nullptr) {
         return false;

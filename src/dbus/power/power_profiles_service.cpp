@@ -41,8 +41,7 @@ namespace {
 
   std::vector<std::string> decodeProfiles(const sdbus::Variant& value) {
     std::vector<std::string> profiles;
-    if (const auto profileMaps =
-            noctalia::dbus::tryGet<std::vector<std::map<std::string, sdbus::Variant>>>(value)) {
+    if (const auto profileMaps = noctalia::dbus::tryGet<std::vector<std::map<std::string, sdbus::Variant>>>(value)) {
       profiles.reserve(profileMaps->size());
       for (const auto& profileMap : *profileMaps) {
         if (auto profile = noctalia::dbus::propGet<std::string>(profileMap, "Profile");

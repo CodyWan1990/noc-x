@@ -609,13 +609,14 @@ namespace ui {
             "padding", "paddingH", "paddingV", "align", "justify", "stickToBottom", "onScroll", "scrollToBottomRev",
             "revealKey"}},
           {"drag_source",
-           {"width", "height", "flexGrow", "opacity", "visible", "gap", "padding", "paddingH", "paddingV", "align",
-            "justify", "fill", "radius", "border", "borderWidth", "minWidth", "minHeight", "dragType", "payload",
-            "enabled", "tooltip", "previewAncestor", "liftFromLayout", "grabCursor", "onClick", "clip"}},
-          {"drop_zone",
-           {"width", "height", "flexGrow", "opacity", "visible", "gap", "padding", "paddingH", "paddingV", "align",
-            "justify", "fill", "radius", "border", "borderWidth", "minWidth", "minHeight", "accepts", "value", "onDrop",
-            "direction", "enabled", "expandOnDrag", "hitSlop", "clip", "dropOffset"}},
+           {"width",           "height",         "flexGrow",   "opacity",  "visible", "gap",     "padding",
+            "paddingH",        "paddingV",       "align",      "justify",  "fill",    "radius",  "border",
+            "borderWidth",     "minWidth",       "minHeight",  "dragType", "payload", "enabled", "tooltip",
+            "previewAncestor", "liftFromLayout", "grabCursor", "onClick",  "clip"}},
+          {"drop_zone", {"width",       "height",       "flexGrow",  "opacity", "visible",   "gap",    "padding",
+                         "paddingH",    "paddingV",     "align",     "justify", "fill",      "radius", "border",
+                         "borderWidth", "minWidth",     "minHeight", "accepts", "value",     "onDrop", "direction",
+                         "enabled",     "expandOnDrag", "hitSlop",   "clip",    "dropOffset"}},
       };
 
       if (type == "column" || type == "row") {

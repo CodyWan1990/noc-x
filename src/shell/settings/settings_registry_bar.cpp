@@ -19,9 +19,8 @@ namespace settings::registry {
 
   namespace {
 
-    std::optional<BarConfig> resolveEffectiveBar(
-        const Config& cfg, std::string_view barName, const std::optional<std::string>& monitorMatch
-    ) {
+    std::optional<BarConfig>
+    resolveEffectiveBar(const Config& cfg, std::string_view barName, const std::optional<std::string>& monitorMatch) {
       const BarConfig* base = findBar(cfg, barName);
       if (base == nullptr) {
         return std::nullopt;
@@ -34,8 +33,8 @@ namespace settings::registry {
     }
 
     void addBarPage(
-        std::vector<SettingEntry>& entries, const Config& cfg, const BarConfig& baseBar,
-        const BarMonitorOverride* ovr, const RegistryEnvironment& env
+        std::vector<SettingEntry>& entries, const Config& cfg, const BarConfig& baseBar, const BarMonitorOverride* ovr,
+        const RegistryEnvironment& env
     ) {
       using i18n::tr;
       constexpr SettingsSection section = SettingsSection::Bar;
@@ -234,9 +233,8 @@ namespace settings::registry {
       const std::string fontValue =
           isMonitor ? (ovr->fontFamily.value_or(baseBar.fontFamily.value_or(""))) : bar.fontFamily.value_or("");
       {
-        SettingControl fontFamilyControl = TextSetting{
-            .value = fontValue, .placeholder = fontPlaceholder, .browseFileExtensions = {}
-        };
+        SettingControl fontFamilyControl =
+            TextSetting{.value = fontValue, .placeholder = fontPlaceholder, .browseFileExtensions = {}};
         if (!env.fontFamilies.empty()) {
           fontFamilyControl = SearchPickerSetting{
               .options = env.fontFamilies,

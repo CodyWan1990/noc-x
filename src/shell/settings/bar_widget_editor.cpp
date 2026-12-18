@@ -17,8 +17,8 @@
 #include "shell/settings/font_weight_catalog.h"
 #include "shell/settings/path_browse.h"
 #include "shell/settings/settings_content.h"
-#include "shell/settings/settings_control_factory.h"
 #include "shell/settings/settings_content_common.h"
+#include "shell/settings/settings_control_factory.h"
 #include "shell/settings/widget_settings_registry.h"
 #include "system/directory_scanner.h"
 #include "ui/builders.h"
@@ -109,9 +109,8 @@ namespace settings {
     // One row per bindable gesture, built by the shared factory so this matches every other
     // gesture-binding surface.
     void addGestureActionRows(
-        Flex& panel, SettingsControlFactory& factory, const SettingEntry& entry,
-        const WidgetSettingStringMap& defaults, const WidgetSettingStringMap& configured,
-        noctalia::bar::GestureMask reserved
+        Flex& panel, SettingsControlFactory& factory, const SettingEntry& entry, const WidgetSettingStringMap& defaults,
+        const WidgetSettingStringMap& configured, noctalia::bar::GestureMask reserved
     ) {
       for (const auto gesture : noctalia::bar::allGestures()) {
         if (reserved.contains(gesture)) {
@@ -2667,9 +2666,8 @@ namespace settings {
     selection.swap(kept);
   }
 
-  void buildWidgetInspectorBody(
-      Flex& body, const std::vector<std::string>& laneListPath, SettingsControlFactory& factory
-  ) {
+  void
+  buildWidgetInspectorBody(Flex& body, const std::vector<std::string>& laneListPath, SettingsControlFactory& factory) {
     addInspectorPane(body, laneListPath, factory);
   }
 
@@ -3293,8 +3291,7 @@ namespace settings {
                   .padding = iconPad,
                   .styleRadius = Style::radiusSm,
                   .styleRadiusScale = ctx.scale,
-                  .onClick = [openCapsuleGroupInspector = ctx.openCapsuleGroupEditor, laneListPath = entry.path,
-                              gid] {
+                  .onClick = [openCapsuleGroupInspector = ctx.openCapsuleGroupEditor, laneListPath = entry.path, gid] {
                     if (openCapsuleGroupInspector) {
                       openCapsuleGroupInspector(laneListPath, gid);
                     }

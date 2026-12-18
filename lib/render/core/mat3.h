@@ -36,8 +36,7 @@ struct Mat3 {
   }
 
   bool isTranslationOnly() const noexcept {
-    return m[0] == 1.0F && m[1] == 0.0F && m[2] == 0.0F && m[3] == 0.0F && m[4] == 1.0F && m[5] == 0.0F
-        && m[8] == 1.0F;
+    return m[0] == 1.0F && m[1] == 0.0F && m[2] == 0.0F && m[3] == 0.0F && m[4] == 1.0F && m[5] == 0.0F && m[8] == 1.0F;
   }
 
   Mat3 translated(float tx, float ty) const noexcept {

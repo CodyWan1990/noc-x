@@ -846,14 +846,13 @@ int main() {
   TEST_CHECK(error == R"(panel entry 'panel': persistent = true requires placement = "floating")");
 
   const auto windowPath = root / "window/plugin.toml";
-  const std::string windowManifest =
-      "id = \"me/window\"\n"
-      "name = \"Window\"\n"
-      "plugin_api = 61\n"
-      "[[panel]]\n"
-      "id = \"settings\"\n"
-      "entry = \"settings.luau\"\n"
-      "managed_window = true\n";
+  const std::string windowManifest = "id = \"me/window\"\n"
+                                     "name = \"Window\"\n"
+                                     "plugin_api = 61\n"
+                                     "[[panel]]\n"
+                                     "id = \"settings\"\n"
+                                     "entry = \"settings.luau\"\n"
+                                     "managed_window = true\n";
   TEST_CHECK(writeManifest(windowPath, windowManifest));
   const auto window = scripting::parsePluginManifest(windowPath, &error);
   TEST_CHECK(window.has_value());

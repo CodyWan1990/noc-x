@@ -2841,8 +2841,9 @@ bool LuauHost::startAsyncProcessMatch(std::vector<std::string> needles, int call
     return false;
   }
 
-  const bool queued = scripting::ScriptIoPool::instance().post(
-      [hostId = m_hostId, callbackRef, needles = std::move(needles), handler = std::move(handler)] mutable {
+  const bool queued =
+      scripting::ScriptIoPool::instance().post([hostId = m_hostId, callbackRef, needles = std::move(needles),
+                                                handler = std::move(handler)] mutable {
         bool matched = false;
         try {
           matched = process::commandLineMatchesAll(needles);
@@ -2850,8 +2851,7 @@ bool LuauHost::startAsyncProcessMatch(std::vector<std::string> needles, int call
         }
         inFlightAsyncProcessMatches().fetch_sub(1, std::memory_order_relaxed);
         handler(hostId, callbackRef, matched);
-      }
-  );
+      });
   if (!queued) {
     m_asyncProcessMatchCallbackRefs.erase(callbackRef);
     globalInFlight.fetch_sub(1, std::memory_order_relaxed);

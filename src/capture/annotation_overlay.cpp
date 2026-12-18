@@ -1565,10 +1565,12 @@ namespace capture {
       inst.cursorButton->setCustomPalette(palette);
     }
     inst.freezeButton = addGhostButton("snowflake", "bar.annotate.freeze", [this] { requestFreeze(); });
-    inst.captureButton = addGhostButton("camera", "bar.annotate.capture", [this] { togglePanel(PopoverPanel::Capture); });
+    inst.captureButton =
+        addGhostButton("camera", "bar.annotate.capture", [this] { togglePanel(PopoverPanel::Capture); });
 
     inst.exportSeparator = addSeparator();
-    inst.backdropButton = addGhostButton("background", "bar.annotate.backdrop", [this] { togglePanel(PopoverPanel::Backdrop); });
+    inst.backdropButton =
+        addGhostButton("background", "bar.annotate.backdrop", [this] { togglePanel(PopoverPanel::Backdrop); });
     inst.copyButton = addGhostButton("copy", "bar.annotate.copy", [this] { requestExport(AnnotationExport::Copy); });
     inst.saveButton =
         addGhostButton("device-floppy", "bar.annotate.save", [this] { requestExport(AnnotationExport::Save); });
@@ -3454,12 +3456,14 @@ namespace capture {
     }
 
     void addPopoverGhostButton(Flex& panel, const char* glyph, const char* tooltipKey, std::function<void()> onClick) {
-      panel.addChild(ui::button({
-          .glyph = std::string(glyph),
-          .variant = ButtonVariant::Ghost,
-          .tooltip = i18n::tr(tooltipKey),
-          .onClick = std::move(onClick),
-      }));
+      panel.addChild(
+          ui::button({
+              .glyph = std::string(glyph),
+              .variant = ButtonVariant::Ghost,
+              .tooltip = i18n::tr(tooltipKey),
+              .onClick = std::move(onClick),
+          })
+      );
     }
 
     void syncPopoverVisibility(Flex* panel, bool open, Renderer* renderer) {
@@ -3485,12 +3489,14 @@ namespace capture {
     addPopoverGhostButton(*panel, "zoom-out", "bar.annotate.zoom-out", [this, instPtr] {
       zoomViewByButton(*instPtr, 1.0 / kToolbarZoomStep);
     });
-    inst.zoomLabel = static_cast<Label*>(panel->addChild(ui::label({
-        .fontSize = Style::fontSizeCaption,
-        .color = colorSpecFromRole(ColorRole::OnSurface),
-        .minWidth = kZoomLabelWidth,
-        .textAlign = TextAlign::Center,
-    })));
+    inst.zoomLabel = static_cast<Label*>(panel->addChild(
+        ui::label({
+            .fontSize = Style::fontSizeCaption,
+            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .minWidth = kZoomLabelWidth,
+            .textAlign = TextAlign::Center,
+        })
+    ));
     addPopoverGhostButton(*panel, "zoom-in", "bar.annotate.zoom-in", [this, instPtr] {
       zoomViewByButton(*instPtr, kToolbarZoomStep);
     });
