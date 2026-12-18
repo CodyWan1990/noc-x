@@ -10,14 +10,14 @@ Use this exact short description for package metadata (`pkgdesc`, `Summary`, App
 
 ## Identity
 
-| Component       | Value                                                                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Package         | `noc-x`                                                                                                                                          |
-| Version         | [VERSION](VERSION)                                                                                                                               |
-| License         | [MIT](LICENSE) for the shell, [MPL-2.0 and MIT](subprojects/nx-picom/COPYING) for nx-picom. See [CREDITS.md](CREDITS.md) for other dependencies. |
-| Binaries        | `noc-x` and `nx-picom`                                                                                                                           |
-| Desktop entries | `dev.noctalia.Noctalia.desktop` and `dev.noctalia.Noctalia.Annotator.desktop` retain their upstream IDs.                                         |
-| Icon            | `noc-x` in the hicolor theme, shipped as PNGs from 16 to 512 pixels                                                                              |
+| Component       | Value                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Package         | `noc-x`                                                                                                                                                                  |
+| Version         | [VERSION](VERSION)                                                                                                                                                       |
+| License         | [MIT](LICENSE) for the shell, [MPL-2.0 and MIT](subprojects/nx-picom/COPYING) for nx-picom. See [CREDITS.md](CREDITS.md) for other dependencies.                         |
+| Binaries        | `noc-x` and `nx-picom`                                                                                                                                                   |
+| Desktop entries | `io.github.CodyWan1990.NocX.desktop` and `io.github.CodyWan1990.NocX.Annotator.desktop` use the Noc-X app ID, so they install beside upstream Noctalia without clashing. |
+| Icon            | `noc-x` in the hicolor theme, shipped as PNGs from 16 to 512 pixels                                                                                                      |
 
 ## Source releases
 
@@ -77,8 +77,8 @@ Prefix/datadir are baked into the binary via `NOCTALIA_INSTALL_PREFIX` / `NOCTAL
 <prefix>/bin/noc-x
 <prefix>/bin/nx-picom
 <prefix>/share/noc-x/assets/...
-<prefix>/share/applications/dev.noctalia.Noctalia.desktop
-<prefix>/share/applications/dev.noctalia.Noctalia.Annotator.desktop
+<prefix>/share/applications/io.github.CodyWan1990.NocX.desktop
+<prefix>/share/applications/io.github.CodyWan1990.NocX.Annotator.desktop
 <prefix>/share/icons/hicolor/<size>x<size>/apps/noc-x.png
 ```
 

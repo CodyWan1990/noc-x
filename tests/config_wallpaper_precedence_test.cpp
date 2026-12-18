@@ -23,7 +23,7 @@ namespace {
     ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
     ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
 
-    const auto bundled = paths::assetPath("noctalia-wallpaper.png").string();
+    const auto bundled = paths::assetPath("noc-x-wallpaper.png").string();
     TEST_CHECK(std::filesystem::exists(bundled));
     {
       ConfigService config;

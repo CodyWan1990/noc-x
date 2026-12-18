@@ -6,7 +6,7 @@ Before=graphical-session.target
 
 [Service]
 Type=notify
-ExecStart=@NOCTALIA_EXECUTABLE@
+ExecStart=@NOC_X_EXECUTABLE@
 Restart=on-failure
 
 [Install]

@@ -931,11 +931,11 @@ noc_x_exe = executable('noc-x',
 
 noc_x_session_config = configuration_data()
 noc_x_session_config.set(
-  'NOCTALIA_EXECUTABLE',
+  'NOC_X_EXECUTABLE',
   get_option('prefix') / get_option('bindir') / 'noc-x',
 )
 configure_file(
-  input: 'assets/noctalia.service.in',
+  input: 'assets/noc-x.service.in',
   output: 'noc-x.service',
   configuration: noc_x_session_config,
   install_dir: get_option('datadir') / 'noc-x' / 'assets',
@@ -956,12 +956,12 @@ alias_target('shell', shell_targets)
 install_subdir('assets',
   install_dir: get_option('datadir') / 'noc-x',
   exclude_directories: ['icons'],
-  exclude_files: ['dev.noctalia.Noctalia.desktop', 'dev.noctalia.Noctalia.Annotator.desktop', 'noctalia.service.in'],
+  exclude_files: ['io.github.CodyWan1990.NocX.desktop', 'io.github.CodyWan1990.NocX.Annotator.desktop', 'noc-x.service.in'],
 )
 
 install_data(
-  'assets/dev.noctalia.Noctalia.desktop',
-  'assets/dev.noctalia.Noctalia.Annotator.desktop',
+  'assets/io.github.CodyWan1990.NocX.desktop',
+  'assets/io.github.CodyWan1990.NocX.Annotator.desktop',
   install_dir: get_option('datadir') / 'applications',
 )
 
