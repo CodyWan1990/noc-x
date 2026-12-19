@@ -1430,4 +1430,6 @@ if build_tests
   )
 endif # build_tests
 
-alias_target('generated-headers', _generated_headers)
+if _generated_headers.length() > 0
+  alias_target('generated-headers', _generated_headers)
+endif
